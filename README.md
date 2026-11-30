@@ -1,36 +1,50 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# TeeSlot
 
-## Getting Started
+Tee time booking for golf clubs. One web app that installs on phones (members) and runs on the desk computer (staff tee sheet). Each club has its own link, name, colour and rules, e.g. `/pilikula`.
 
-First, run the development server:
+## What it does (v1)
+
+- **Members**: sign in with mobile number and code, pick a day (booking window set by the club) and a starting hole, add members and guests, see and share bookings on WhatsApp, change players, cancel before the cutoff.
+- **Desk staff**: day tee sheet, book for a member (skips window and limits), check in, move, cancel, block times (tournaments, maintenance), guest fee list with "paid" marks.
+- **Secretary (admin)**: club name, colour, desk phone, tee times, booking rules, guest fees, paste the member list from Excel, deactivate members.
+
+Not in v1: online payment, ballots, waitlists, no-show penalties, real SMS codes.
+
+## Stack
+
+- Next.js 15 (App Router, server actions), Tailwind CSS
+- Postgres on Supabase (Mumbai), accessed only from the server with the `postgres` driver
+- Hosted on Cloudflare Workers via `@opennextjs/cloudflare`
+
+## Run locally
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+# create a Postgres database, then:
+psql "$DATABASE_URL" -f db/001_init.sql -f db/seed_pilikula.sql -f db/seed_demo_members.sql
+cp .env.example .env.local   # fill in DATABASE_URL and SESSION_SECRET
+npm run dev                  # http://localhost:3000/pilikula
+npm test                     # booking rule tests
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Demo numbers (test code `123456`): member 9000000001, staff 9000000010, secretary 9000000020.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Deploy (Cloudflare)
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+npx wrangler secret put DATABASE_URL     # Supabase pooler URL, port 6543
+npx wrangler secret put SESSION_SECRET   # any random 32+ characters
+npm run deploy
+```
 
-## Learn More
+## Sign-in codes
 
-To learn more about Next.js, take a look at the following resources:
+`OTP_MODE=test` accepts the fixed code `123456` for any number on the member list. **Anyone who knows a member's number can sign in as them**, so this is only for trying the pilot. Before members use it, set up MSG91 (DLT registration) and replace `sendCode`/`verifyCode` in `src/lib/otp.ts`.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Where things are
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- `db/` – database schema and seed data
+- `src/lib/rules.ts` – all booking rules (pure, tested in `tests/`)
+- `src/lib/actions.ts` – every change to data (sign in, book, cancel, staff and admin actions)
+- `src/lib/data.ts` – reads
+- `src/app/[club]/` – screens: book, bookings, staff (tee sheet), admin
