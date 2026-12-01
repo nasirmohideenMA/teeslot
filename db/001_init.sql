@@ -74,3 +74,10 @@ alter table members enable row level security;
 alter table bookings enable row level security;
 alter table booking_players enable row level security;
 alter table blocks enable row level security;
+
+-- On Supabase, also remove the public API roles' access entirely.
+do $$ begin
+  if exists (select 1 from pg_roles where rolname = 'anon') then
+    revoke all on clubs, members, bookings, booking_players, blocks from anon, authenticated;
+  end if;
+end $$;
