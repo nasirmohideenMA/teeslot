@@ -12,7 +12,7 @@ import {
 } from "../src/lib/rules";
 import { clubNow } from "../src/lib/time";
 
-const rules = normalizeRules({ intervalMin: 10, windowDays: 7, releaseTime: "06:00" });
+const rules = normalizeRules({ intervalMin: 10, windowDays: 7, releaseTime: "06:00", maxUpcoming: 3 });
 const base: BookingCheck = {
   rules,
   now: { date: "2026-12-01", minutes: 8 * 60 },
@@ -21,6 +21,7 @@ const base: BookingCheck = {
   tee: "1",
   bookerCategory: "Member",
   playerCount: 2,
+  guestCount: 0,
   memberDayCounts: [{ name: "You", count: 0 }],
   bookerUpcoming: 0,
   slotTaken: false,
@@ -81,4 +82,17 @@ test("members can cancel only before the cutoff", () => {
 
 test("club clock uses India time", () => {
   assert.deepEqual(clubNow("Asia/Kolkata", new Date("2026-11-30T18:45:00Z")), { date: "2026-12-01", minutes: 15 });
+});
+
+test("guests per booking are capped, staff included", () => {
+  assert.deepEqual(checkBooking({ ...base, playerCount: 4, guestCount: 3 }), []);
+  const r = normalizeRules({ maxGuests: 2, maxUpcoming: 3 });
+  assert.ok(checkBooking({ ...base, rules: r, playerCount: 4, guestCount: 3 }).length);
+});
+
+test("Pilikula defaults: day opens at midnight, no upcoming limit", () => {
+  const r = normalizeRules({});
+  assert.equal(bookableDates(r, { date: "2026-12-01", minutes: 0 }).at(-1), "2026-12-08");
+  assert.deepEqual(checkBooking({ ...base, rules: r, bookerUpcoming: 50 }), []);
+  assert.equal(r.maxGuests, 3);
 });

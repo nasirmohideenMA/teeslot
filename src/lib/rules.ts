@@ -7,8 +7,9 @@ export type Rules = {
   windowDays: number; // how many days ahead members can book
   releaseTime: string; // the furthest day opens at this time each day
   maxPlayers: number; // players per tee time
-  maxBookingsPerDay: number; // per member, counting every booking they play in
-  maxUpcoming: number; // per member, future bookings they made
+  maxGuests: number; // guests per booking
+  maxBookingsPerDay: number; // per member, counting every booking they play in (0 = no limit)
+  maxUpcoming: number; // per member, future bookings they made (0 = no limit)
   cancelCutoffHours: number; // members cannot cancel later than this
   startTees: string[]; // e.g. ["1", "3"]
   weekday: DayHours;
@@ -21,10 +22,11 @@ export type Rules = {
 export const DEFAULT_RULES: Rules = {
   intervalMin: 10,
   windowDays: 7,
-  releaseTime: "06:00",
+  releaseTime: "00:00",
   maxPlayers: 4,
+  maxGuests: 3,
   maxBookingsPerDay: 1,
-  maxUpcoming: 3,
+  maxUpcoming: 0,
   cancelCutoffHours: 2,
   startTees: ["1", "3"],
   weekday: { first: "05:30", last: "18:30" },
@@ -132,6 +134,7 @@ export type BookingCheck = {
   tee: string;
   bookerCategory: string;
   playerCount: number;
+  guestCount: number;
   /** For each member playing: how many live bookings they already play in that day. */
   memberDayCounts: { name: string; count: number }[];
   /** Future live bookings the booker has made. */
@@ -153,6 +156,8 @@ export function checkBooking(c: BookingCheck): string[] {
   if (c.block) errors.push(`This time is blocked: ${c.block.reason}.`);
   if (c.playerCount < 1) errors.push("Add at least one player.");
   if (c.playerCount > rules.maxPlayers) errors.push(`A group can have at most ${rules.maxPlayers} players.`);
+  if (c.guestCount > rules.maxGuests)
+    errors.push(rules.maxGuests === 0 ? "Guests cannot be added." : `A booking can have at most ${rules.maxGuests} ${rules.maxGuests === 1 ? "guest" : "guests"}.`);
   if (minutesUntil(c.now, c.date, c.time) <= 0) errors.push("This tee time has already passed.");
 
   if (!c.staffOverride) {
@@ -160,12 +165,12 @@ export function checkBooking(c: BookingCheck): string[] {
       errors.push("This date is not open for booking yet.");
     }
     for (const m of c.memberDayCounts) {
-      if (m.count >= rules.maxBookingsPerDay) {
+      if (rules.maxBookingsPerDay > 0 && m.count >= rules.maxBookingsPerDay) {
         const has = m.name === "You" ? "You already have" : `${m.name} already has`;
         errors.push(`${has} ${rules.maxBookingsPerDay === 1 ? "a booking" : `${m.count} bookings`} that day.`);
       }
     }
-    if (c.bookerUpcoming >= rules.maxUpcoming) {
+    if (rules.maxUpcoming > 0 && c.bookerUpcoming >= rules.maxUpcoming) {
       errors.push(`You can hold at most ${rules.maxUpcoming} upcoming bookings.`);
     }
   }

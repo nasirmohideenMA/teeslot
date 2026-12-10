@@ -13,6 +13,7 @@ export default function BookingForm({
   me,
   members,
   maxPlayers,
+  maxGuests,
   guestFee,
   staffMode,
 }: {
@@ -23,6 +24,7 @@ export default function BookingForm({
   me: { id: string; name: string };
   members: MemberOption[];
   maxPlayers: number;
+  maxGuests: number;
   guestFee: number;
   staffMode: boolean;
 }) {
@@ -55,7 +57,7 @@ export default function BookingForm({
         </div>
       )}
 
-      <PlayerPicker members={members} exclude={[bookerId]} slotsLeft={maxPlayers - 1} guestFee={guestFee} />
+      <PlayerPicker members={members} exclude={[bookerId]} slotsLeft={maxPlayers - 1} maxGuests={staffMode ? maxPlayers : maxGuests} guestFee={guestFee} />
 
       {staffMode && (
         <div>

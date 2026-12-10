@@ -73,10 +73,11 @@ export default async function BookingPage({
         <ManageBooking
           slug={slug}
           bookingId={b.id}
-          players={b.players.map((p) => ({ id: p.id, name: p.name, locked: p.member_id === b.booked_by }))}
+          players={b.players.map((p) => ({ id: p.id, name: p.name, locked: p.member_id === b.booked_by, guest: p.is_guest }))}
           members={(await clubMembers(club.id)).map((m) => ({ id: m.id, name: m.name, category: m.category }))}
           exclude={b.players.map((p) => p.member_id).filter((x): x is string => !!x)}
           maxPlayers={club.rules.maxPlayers}
+          maxGuests={staff ? club.rules.maxPlayers : club.rules.maxGuests}
           guestFee={fee}
           canCancel={canCancel}
           cutoffHours={club.rules.cancelCutoffHours}

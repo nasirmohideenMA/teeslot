@@ -93,6 +93,7 @@ export async function createBooking(slug: string, _: FormState, form: FormData):
     tee,
     bookerCategory: booker.category,
     playerCount: memberIds.length + guests.length,
+    guestCount: guests.length,
     memberDayCounts: players.map((p) => ({ name: p.id === member.id ? "You" : p.name, count: counts.get(p.id) ?? 0 })),
     bookerUpcoming: await upcomingMadeBy(club.id, bookerId, now.date),
     slotTaken: !!taken,
@@ -151,7 +152,10 @@ export async function updatePlayers(slug: string, bookingId: string, _: FormStat
     return { error: "The member who made the booking has to stay in the group. Cancel the booking instead." };
   const total = remaining.length + addMembers.length + addGuests.length;
   if (total > club.rules.maxPlayers) return { error: `A group can have at most ${club.rules.maxPlayers} players.` };
-  if (addMembers.length && !isStaff(member)) {
+  const guestTotal = remaining.filter((p) => p.is_guest).length + addGuests.length;
+  if (!isStaff(member) && guestTotal > club.rules.maxGuests)
+    return { error: `A booking can have at most ${club.rules.maxGuests} guests.` };
+  if (addMembers.length && !isStaff(member) && club.rules.maxBookingsPerDay > 0) {
     const counts = await memberDayCounts(club.id, b.play_date, addMembers);
     if ([...counts.values()].some((n) => n >= club.rules.maxBookingsPerDay))
       return { error: "One of those members already has a booking that day." };
@@ -233,6 +237,7 @@ export async function saveClub(slug: string, _: FormState, form: FormData): Prom
     windowDays: num("windowDays"),
     releaseTime: str("releaseTime"),
     maxPlayers: num("maxPlayers"),
+    maxGuests: num("maxGuests"),
     maxBookingsPerDay: num("maxBookingsPerDay"),
     maxUpcoming: num("maxUpcoming"),
     cancelCutoffHours: num("cancelCutoffHours"),
@@ -250,10 +255,12 @@ export async function saveClub(slug: string, _: FormState, form: FormData): Prom
     ),
   });
   const bad =
-    [rules.intervalMin, rules.windowDays, rules.maxPlayers, rules.maxBookingsPerDay, rules.maxUpcoming].some(
-      (n) => !Number.isInteger(n) || n < 1,
-    ) || !rules.startTees.length;
-  if (bad) return { error: "Please check the numbers: they must be whole numbers of 1 or more." };
+    [rules.intervalMin, rules.windowDays, rules.maxPlayers].some((n) => !Number.isInteger(n) || n < 1) ||
+    [rules.maxGuests, rules.maxBookingsPerDay, rules.maxUpcoming, rules.cancelCutoffHours].some(
+      (n) => !Number.isInteger(n) || n < 0,
+    ) ||
+    !rules.startTees.length;
+  if (bad) return { error: "Please check the numbers: they must be whole numbers (use 0 for no limit)." };
   const color = /^#[0-9a-fA-F]{6}$/.test(str("brandColor")) ? str("brandColor") : club.brand_color;
   await db()`update clubs set name = ${str("name") || club.name}, brand_color = ${color},
     desk_phone = ${str("deskPhone") || null}, rules = ${db().json(rules as never)} where id = ${club.id}`;

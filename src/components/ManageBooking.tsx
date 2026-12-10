@@ -12,6 +12,7 @@ export default function ManageBooking({
   members,
   exclude,
   maxPlayers,
+  maxGuests,
   guestFee,
   canCancel,
   cutoffHours,
@@ -19,10 +20,11 @@ export default function ManageBooking({
 }: {
   slug: string;
   bookingId: string;
-  players: { id: string; name: string; locked: boolean }[];
+  players: { id: string; name: string; locked: boolean; guest: boolean }[];
   members: MemberOption[];
   exclude: string[];
   maxPlayers: number;
+  maxGuests: number;
   guestFee: number;
   canCancel: boolean;
   cutoffHours: number;
@@ -75,6 +77,7 @@ export default function ManageBooking({
             members={members}
             exclude={exclude}
             slotsLeft={maxPlayers - players.length + remove.length}
+            maxGuests={maxGuests - players.filter((p) => p.guest && !remove.includes(p.id)).length}
             guestFee={guestFee}
           />
           <Message state={state} />

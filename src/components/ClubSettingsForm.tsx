@@ -40,8 +40,9 @@ export default function ClubSettingsForm({
         <Field label="Days ahead members can book" name="windowDays" type="number" defaultValue={rules.windowDays} />
         <Field label="New day opens at" name="releaseTime" type="time" defaultValue={rules.releaseTime} />
         <Field label="Players per group" name="maxPlayers" type="number" defaultValue={rules.maxPlayers} />
-        <Field label="Bookings per member per day" name="maxBookingsPerDay" type="number" defaultValue={rules.maxBookingsPerDay} />
-        <Field label="Upcoming bookings per member" name="maxUpcoming" type="number" defaultValue={rules.maxUpcoming} />
+        <Field label="Guests per booking" name="maxGuests" type="number" defaultValue={rules.maxGuests} />
+        <Field label="Bookings per member per day (0 = no limit)" name="maxBookingsPerDay" type="number" defaultValue={rules.maxBookingsPerDay} />
+        <Field label="Upcoming bookings per member (0 = no limit)" name="maxUpcoming" type="number" defaultValue={rules.maxUpcoming} />
         <Field label="Cancel up to (hours before)" name="cancelCutoffHours" type="number" defaultValue={rules.cancelCutoffHours} />
         <div className="col-span-2">
           <label className="label" htmlFor="cat">Different booking window by category (optional)</label>

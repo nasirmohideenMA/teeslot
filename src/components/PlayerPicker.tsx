@@ -9,11 +9,14 @@ export default function PlayerPicker({
   members,
   exclude,
   slotsLeft,
+  maxGuests = Infinity,
   guestFee,
 }: {
   members: MemberOption[];
   exclude: string[];
   slotsLeft: number;
+  /** Guests that can still be added. */
+  maxGuests?: number;
   guestFee: number;
 }) {
   const [picked, setPicked] = useState<MemberOption[]>([]);
@@ -79,6 +82,7 @@ export default function PlayerPicker({
               </ul>
             )}
           </div>
+          {guests.length < maxGuests && (
           <div>
             <label className="label" htmlFor="guest-name">Add a guest</label>
             <div className="flex gap-2">
@@ -102,6 +106,7 @@ export default function PlayerPicker({
               </button>
             </div>
           </div>
+          )}
           <p className="text-xs text-neutral-500">{left} more {left === 1 ? "player" : "players"} can join.</p>
         </div>
       )}

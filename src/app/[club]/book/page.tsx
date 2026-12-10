@@ -34,6 +34,7 @@ export default async function ConfirmPage({
         me={{ id: member.id, name: member.name }}
         members={members}
         maxPlayers={club.rules.maxPlayers}
+        maxGuests={club.rules.maxGuests}
         guestFee={guestFeeFor(club.rules, date)}
         staffMode={staffMode}
       />

@@ -4,7 +4,7 @@ Tee time booking for golf clubs. One web app that installs on phones (members) a
 
 ## What it does (v1)
 
-- **Members**: sign in with mobile number and code, pick a day (booking window set by the club) and a starting hole, add members and guests, see and share bookings on WhatsApp, change players, cancel before the cutoff.
+- **Members**: sign in with mobile number and code, pick a day (booking window set by the club) and a starting hole, add members and guests (guest limit set by the club), see and share bookings on WhatsApp, change players, cancel before the cutoff.
 - **Desk staff**: day tee sheet, book for a member (skips window and limits), check in, move, cancel, block times (tournaments, maintenance), guest fee list with "paid" marks.
 - **Secretary (admin)**: club name, colour, desk phone, tee times, booking rules, guest fees, paste the member list from Excel, deactivate members.
 
