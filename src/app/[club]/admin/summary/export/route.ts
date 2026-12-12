@@ -1,4 +1,5 @@
 import { currentMember, getClub } from "@/lib/data";
+import { can } from "@/lib/permissions";
 import { guestMonths, monthRows } from "@/lib/booking-data";
 import { DAY_NAMES_LONG, summarize, toCsv } from "@/lib/booking";
 import { clubNow } from "@/lib/time";
@@ -8,9 +9,9 @@ export async function GET(req: Request, { params }: { params: Promise<{ club: st
   const slug = (await params).club;
   const club = await getClub(slug);
   const { member } = club ? await currentMember(slug) : { member: null };
-  if (!club || member?.role !== "admin") return new Response("Not allowed", { status: 403 });
+  if (!club || !can(member, "reports")) return new Response("Not allowed", { status: 403 });
   const m = new URL(req.url).searchParams.get("month") ?? "";
-  const month = /^\d{4}-\d{2}$/.test(m) ? m : clubNow(club.timezone).date.slice(0, 7);
+  const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(m) ? m : clubNow(club.timezone).date.slice(0, 7);
   const [rows, guests] = await Promise.all([monthRows(club.id, month), guestMonths(club.id, month)]);
   const s = summarize(rows);
   const rupees = (p: number) => (p / 100).toFixed(2);

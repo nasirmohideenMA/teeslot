@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { isClubMember } from "@/lib/permissions";
 import { clubMembers, requireMember } from "@/lib/data";
 import { db } from "@/lib/db";
 import { groupsOf, reservedTimes } from "@/lib/booking-data";
@@ -19,7 +20,7 @@ export default async function ReservedPage({ params }: { params: Promise<{ club:
          where s.club_id = ${club.id} and s.status = 'pending' order by s.created_at`,
   ]);
   const groups = [...reservedGroups, ...regular];
-  const options = members.filter((m) => m.role === "member").map((m) => ({ id: m.id, name: m.name, category: m.category }));
+  const options = members.filter((m) => isClubMember(m)).map((m) => ({ id: m.id, name: m.name, category: m.category }));
 
   return (
     <div className="mx-auto max-w-2xl">

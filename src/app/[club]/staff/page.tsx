@@ -2,7 +2,7 @@ import Link from "next/link";
 import Fold from "@/components/ui/Fold";
 import { dayBlocks, dayBookings, requirePermission } from "@/lib/data";
 import { addDays, blockFor, slotTimes } from "@/lib/rules";
-import { formatDate, formatTime } from "@/lib/time";
+import { formatDate, formatTime, isDay } from "@/lib/time";
 import { removeBlock } from "@/lib/actions";
 import SheetBooking from "@/components/SheetBooking";
 import BlockForm from "@/components/BlockForm";
@@ -20,7 +20,7 @@ export default async function TeeSheet({
   const slug = (await params).club;
   const { club, now } = await requirePermission(slug, "teesheet");
   const sp = await searchParams;
-  const date = /^\d{4}-\d{2}-\d{2}$/.test(sp.date ?? "") ? sp.date! : now.date;
+  const date = isDay(sp.date ?? "") ? sp.date! : now.date;
   const { rules } = club;
   const [bookings, blocks, reserved] = await Promise.all([
     dayBookings(club.id, date),

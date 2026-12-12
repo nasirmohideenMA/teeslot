@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { requirePermission } from "@/lib/data";
 import { daySheet } from "@/lib/booking-data";
-import { formatDate, formatTime } from "@/lib/time";
+import { formatDate, formatTime, isDay } from "@/lib/time";
 import PrintButton from "@/components/billing/PrintButton";
 
 /** The day's tee sheet on paper, for the desk in case the internet goes down. */
@@ -15,7 +15,7 @@ export default async function PrintSheet({
   const slug = (await params).club;
   const { club, now } = await requirePermission(slug, "teesheet");
   const sp = await searchParams;
-  const date = /^\d{4}-\d{2}-\d{2}$/.test(sp.date ?? "") ? sp.date! : now.date;
+  const date = isDay(sp.date ?? "") ? sp.date! : now.date;
   const lines = await daySheet(club, date);
   const used = lines.filter((l) => l.players || l.note);
 

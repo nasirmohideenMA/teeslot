@@ -1,4 +1,5 @@
 import Fold from "@/components/ui/Fold";
+import { isClubMember } from "@/lib/permissions";
 import { PageHead } from "@/components/ui/Rows";
 import { clubMembers, requireMember } from "@/lib/data";
 import { db } from "@/lib/db";
@@ -68,7 +69,7 @@ export default async function GroupsPage({ params }: { params: Promise<{ club: s
         <NewGroupForm
           slug={slug}
           me={member.id}
-          members={members.filter((m) => m.role === "member").map((m) => ({ id: m.id, name: m.name, category: m.category }))}
+          members={members.filter((m) => isClubMember(m)).map((m) => ({ id: m.id, name: m.name, category: m.category }))}
           maxPlayers={club.rules.maxPlayers}
         />
       </Fold>

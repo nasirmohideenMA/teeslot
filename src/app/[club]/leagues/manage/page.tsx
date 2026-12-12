@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { isClubMember } from "@/lib/permissions";
 import Fold from "@/components/ui/Fold";
 import { clubMembers, requirePermission } from "@/lib/data";
 import { matchesBetween, resultsBetween, seasons } from "@/lib/league-data";
@@ -13,7 +14,7 @@ export default async function ManageLeagues({ params }: { params: Promise<{ club
   const slug = (await params).club;
   const { club, now } = await requirePermission(slug, "tournaments");
   const [all, members] = await Promise.all([seasons(club.id), clubMembers(club.id)]);
-  const players = members.filter((m) => m.role === "member").map((m) => ({ id: m.id, name: m.name }));
+  const players = members.filter((m) => isClubMember(m)).map((m) => ({ id: m.id, name: m.name }));
   const fy = financialYear(now.date);
   const from = addDays(now.date, -365);
   const [results, matches] = await Promise.all([resultsBetween(club.id, from, now.date), matchesBetween(club.id, from, addDays(now.date, 365))]);

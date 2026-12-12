@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { isClubMember } from "@/lib/permissions";
 import { clubMembers, requireMember } from "@/lib/data";
 import { clubIndexes } from "@/lib/scores";
 import { formatIndex } from "@/lib/handicap";
@@ -18,7 +19,7 @@ export default async function Players({
   const { club } = await requireMember(slug);
   const [members, indexes] = await Promise.all([clubMembers(club.id), clubIndexes(club.id)]);
   const list = members
-    .filter((m) => m.role === "member" || indexes.has(m.id))
+    .filter((m) => isClubMember(m) || indexes.has(m.id))
     .filter((m) => !q || m.name.toLowerCase().includes(q))
     .map((m) => ({ ...m, h: indexes.get(m.id) }))
     .sort((a, b) => (a.h?.index ?? 99) - (b.h?.index ?? 99) || a.name.localeCompare(b.name));

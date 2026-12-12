@@ -9,6 +9,7 @@ import { db } from "@/lib/db";
 import { listNotices } from "@/lib/extras-data";
 import { sortNotices } from "@/lib/extras";
 import Icon from "@/components/ui/Icon";
+import { landingFor, landingLabel } from "@/lib/permissions";
 
 export default async function BookPage({
   params,
@@ -25,7 +26,7 @@ export default async function BookPage({
   const date = sp.date && dates.includes(sp.date) ? sp.date : dates[0];
   const tee = sp.tee && rules.startTees.includes(sp.tee) ? sp.tee : rules.startTees[0];
 
-  const [bookings, blocks, blocked, reserved, waits, allNotices, mine] = await Promise.all([
+  const [bookings, blocks, blocked, reserved, waits, allNotices, mine, coach] = await Promise.all([
     dayBookings(club.id, date),
     dayBlocks(club.id, date),
     bookingBlock(club, member, now.date),
@@ -35,7 +36,12 @@ export default async function BookPage({
         and (status = 'waiting' or (status = 'offered' and offer_until > now()))`,
     listNotices(club.id),
     myBookings(club.id, member.id, now.date),
+    member.role === "staff"
+      ? db()`select 1 from coaches where club_id = ${club.id} and member_id = ${member.id} and active`.then((r) => r.length > 0)
+      : false,
   ]);
+  // Committee, staff and the secretary also play: their own screen comes first, then booking as usual.
+  const desk = member.role === "member" ? null : landingFor(member, { coach });
   const next = mine.find((b) => minutesUntil(now, b.play_date, b.tee_time) > -60);
   const notices = sortNotices(allNotices, now.date);
   const heldFor = (t: string) => waits.filter((w) => w.time === t && w.status === "offered" && w.member_id !== member.id).length;
@@ -46,6 +52,22 @@ export default async function BookPage({
 
   return (
     <div className="mx-auto max-w-lg">
+      <p className="mb-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-lg font-semibold">
+        <span className="min-w-0 truncate">Hello, {member.name}</span>
+        {member.club_role && <span className="pill">{member.club_role}</span>}
+      </p>
+      {desk && (
+        <Link href={`/${slug}${desk}`} className="card mb-4 flex items-center gap-4 p-4" data-testid="my-desk">
+          <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-brand-soft text-brand">
+            <Icon name="manage" className="size-5" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-xs font-medium tracking-wide text-muted uppercase">Your work</span>
+            <span className="block truncate font-semibold">{landingLabel(desk)}</span>
+          </span>
+          <Icon name="chevron" className="size-4 shrink-0 text-brand" />
+        </Link>
+      )}
       {next && (
         <Link
           href={`/${slug}/bookings/${next.id}`}

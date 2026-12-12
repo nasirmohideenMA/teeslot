@@ -4,7 +4,7 @@ import { clubExtras, rangeDay } from "@/lib/extras-data";
 import { cancelRange, deskRange, setRangePaid } from "@/lib/extras-actions";
 import { addDays, rangeSlots } from "@/lib/extras";
 import { formatMoney, gstOn } from "@/lib/billing";
-import { formatDate, formatTime } from "@/lib/time";
+import { formatDate, formatTime, isDay } from "@/lib/time";
 import { ActionButton, RangeDeskForm } from "@/components/extras/forms";
 
 /** Range desk: every bay and slot for a day; book walk-ins and members, mark walk-ins paid. */
@@ -19,7 +19,7 @@ export default async function RangeDesk({
   const sp = await searchParams;
   const { club, now } = await requirePermission(slug, "teesheet");
   const { range } = await clubExtras(club.id);
-  const date = /^\d{4}-\d{2}-\d{2}$/.test(sp.date ?? "") ? sp.date! : now.date;
+  const date = isDay(sp.date ?? "") ? sp.date! : now.date;
   const [day, members] = await Promise.all([rangeDay(club.id, date), clubMembers(club.id)]);
   const slots = rangeSlots(range);
   const at = new Map(day.map((b) => [`${b.start_time}|${b.bay}`, b]));

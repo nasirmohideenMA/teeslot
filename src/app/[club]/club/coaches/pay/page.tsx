@@ -21,7 +21,7 @@ export default async function CoachPay({
   const slug = (await params).club;
   const sp = await searchParams;
   const { club, now } = await requirePermission(slug, "academy");
-  const month = /^\d{4}-\d{2}$/.test(sp.month ?? "") ? sp.month! : now.date.slice(0, 7);
+  const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(sp.month ?? "") ? sp.month! : now.date.slice(0, 7);
   const rows = await coachStatements(club, month, now.date);
   const total = rows.reduce((n, r) => n + r.pay.total, 0);
 

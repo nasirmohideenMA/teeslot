@@ -12,8 +12,12 @@ export default async function LoginPage({ params }: { params: Promise<{ club: st
   if (await currentVisitor(slug)) redirect(`/${slug}/club`);
   return (
     <div className="mx-auto max-w-sm pt-6">
-      <h1 className="text-2xl font-semibold">Sign in</h1>
-      <p className="mt-1 text-neutral-600">Use the mobile number registered with {club.name}.</p>
+      {club.logo && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={`${club.logo}/logo-512.png`} alt={`${club.name} logo`} width={112} height={112} className="mx-auto mb-5 size-28 rounded-3xl shadow-sm" />
+      )}
+      <h1 className={`text-2xl font-semibold ${club.logo ? "text-center" : ""}`}>Sign in</h1>
+      <p className={`mt-1 text-neutral-600 ${club.logo ? "text-center" : ""}`}>Use the mobile number registered with {club.name}.</p>
       <LoginForm slug={slug} testMode={otpMode() === "test"} />
       <p className="mt-6 text-sm text-neutral-600">
         Not a member? To book a golf lesson or join the junior academy,{" "}

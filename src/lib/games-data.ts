@@ -56,7 +56,7 @@ export async function bookedGames(clubId: string, posts: GamePost[]) {
 export async function partnerSuggestions(clubId: string, memberId: string, today: string) {
   const [indexes, members, times] = await Promise.all([
     clubIndexes(clubId),
-    db()`select id, name, phone from members where club_id = ${clubId} and active and role = 'member'`,
+    db()`select id, name, phone from members where club_id = ${clubId} and active and (role = 'member' or lower(category) <> 'staff')`,
     db()`
       select p.member_id, to_char(b.tee_time, 'HH24:MI') as t from bookings b join booking_players p on p.booking_id = b.id
       where b.club_id = ${clubId} and b.status <> 'cancelled' and p.member_id is not null

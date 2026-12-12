@@ -34,7 +34,7 @@ export default async function AdminPage({ params }: { params: Promise<{ club: st
           <LinkRow href={c("/billing/accounts")} icon="doc" title="Accounts and Tally" />
         </RowGroup>
         <RowGroup title="Course and club">
-          <LinkRow href={a("/club")} icon="club" title="Club name and colour" />
+          <LinkRow href={a("/club")} icon="club" title="Club details and privacy" />
           <LinkRow href={a("/tees")} icon="golf" title="Course and tees" />
           <LinkRow href={c("/club/settings")} icon="lessons" title="Lessons and range" />
           <LinkRow href={c("/leagues/manage")} icon="chart" title="Leagues and interclub" />

@@ -25,7 +25,7 @@ export default async function MembersAdmin({
   const byId = new Map(members.map((m) => [m.id, m]));
   const matches = members
     .filter((m) => (show === "staff" ? m.role !== "member" && m.active : show === "inactive" ? !m.active : true))
-    .filter((m) => !q || m.name.toLowerCase().includes(q) || m.phone.includes(q));
+    .filter((m) => !q || m.name.toLowerCase().includes(q) || m.phone.includes(q) || !!m.club_role?.toLowerCase().includes(q));
   const list = matches.slice(0, n);
   const href = (o: Record<string, string | number | undefined>) => {
     const p = new URLSearchParams();
@@ -64,7 +64,10 @@ export default async function MembersAdmin({
           <li key={m.id} className={`p-4 text-sm ${m.active ? "" : "text-neutral-400"}`}>
             <div className="flex items-center justify-between gap-3">
               <div className="min-w-0">
-                <div className="truncate font-medium">{m.name}</div>
+                <div className="truncate font-medium">
+                  {m.name}
+                  {m.club_role && <span className="pill ml-2">{m.club_role}</span>}
+                </div>
                 <div className="truncate text-muted">
                   {m.phone} · {m.category}
                   {m.role !== "member" ? ` · ${m.role}` : ""}
@@ -77,16 +80,33 @@ export default async function MembersAdmin({
               )}
             </div>
             {m.family_of && <div className="mt-1 text-xs text-muted">Family of {byId.get(m.family_of)?.name ?? "?"}</div>}
-            {m.role === "staff" && m.active && (
+            {m.active && (
               <details className="fold mt-1">
-                <summary className="text-sm text-brand">Can use</summary>
+                <summary className="text-sm text-brand">{m.role === "staff" ? "Title and access" : "Title"}</summary>
                 <form action={setPermissions.bind(null, slug, m.id)} className="grid grid-cols-2 gap-2 pb-2 text-sm">
-                  {(Object.keys(PERMISSIONS) as Permission[]).map((p) => (
-                    <label key={p} className="flex min-h-11 items-center gap-2">
-                      <input type="checkbox" name={p} className="size-5" defaultChecked={!m.permissions.length || m.permissions.includes(p)} />
-                      {PERMISSIONS[p]}
-                    </label>
-                  ))}
+                  <div className="col-span-2">
+                    <label className="label" htmlFor={`role-${m.id}`}>Title shown with the name</label>
+                    <input
+                      id={`role-${m.id}`}
+                      name="clubRole"
+                      defaultValue={m.club_role ?? ""}
+                      placeholder="e.g. Captain, Treasurer, Coach"
+                      maxLength={40}
+                      className="input"
+                    />
+                  </div>
+                  {m.role === "staff" && (
+                    <>
+                      <input type="hidden" name="access" value="1" />
+                      <p className="col-span-2 mt-1 text-xs text-muted">Can use</p>
+                      {(Object.keys(PERMISSIONS) as Permission[]).map((p) => (
+                        <label key={p} className="flex min-h-11 items-center gap-2">
+                          <input type="checkbox" name={p} className="size-5" defaultChecked={!m.permissions.length || m.permissions.includes(p)} />
+                          {PERMISSIONS[p]}
+                        </label>
+                      ))}
+                    </>
+                  )}
                   <button className="btn col-span-2">Save</button>
                 </form>
               </details>

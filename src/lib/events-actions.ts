@@ -167,7 +167,7 @@ export async function announceEvent(slug: string, eventId: string): Promise<Form
   const { club } = await requirePermission(slug, "events");
   const e = await getEvent(club.id, eventId);
   if (!e || e.status !== "open") return { error: "Event not found." };
-  const members = await db()`select id from members where club_id = ${club.id} and active and role = 'member'`;
+  const members = await db()`select id from members where club_id = ${club.id} and active and (role = 'member' or lower(category) <> 'staff')`;
   const price = e.price_member ? `${formatMoney(e.price_member)} per member + GST` : "Free";
   const body = [
     `${club.name}: ${e.title}`,

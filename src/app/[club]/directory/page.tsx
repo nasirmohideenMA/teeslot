@@ -19,7 +19,7 @@ export default async function Directory({
   const n = shownCount(sp.n);
   const rows = await db()`
     select id, name, category, photo, case when show_phone then phone end as phone from members
-    where club_id = ${club.id} and active and role = 'member'
+    where club_id = ${club.id} and active and (role = 'member' or lower(category) <> 'staff')
       ${q ? db()`and name ilike ${"%" + q.replace(/[%_\\]/g, "\\$&") + "%"}` : db()``}
     order by name limit ${n + 1}`;
   const more = rows.length > n;

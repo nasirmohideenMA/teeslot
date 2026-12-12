@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { requireMember } from "@/lib/data";
+import { requirePermission } from "@/lib/data";
+import { can } from "@/lib/permissions";
 import { db } from "@/lib/db";
 import { allAccounts } from "@/lib/ledger";
 import { financialYear, fyStart, formatMoney } from "@/lib/billing";
@@ -9,7 +10,9 @@ import { formatDate } from "@/lib/time";
 
 export default async function Dashboard({ params }: { params: Promise<{ club: string }> }) {
   const slug = (await params).club;
-  const { club, now } = await requireMember(slug, ["admin"]);
+  const { club, member, now } = await requirePermission(slug, "reports"); // committee: view only
+  const admin = member.role === "admin";
+  const money = can(member, "billing");
   const sql = db();
   const today = now.date;
   const from = addDays(today, -30);
@@ -38,7 +41,7 @@ export default async function Dashboard({ params }: { params: Promise<{ club: st
         from members m
         left join booking_players p on p.member_id = m.id
         left join bookings b on b.id = p.booking_id and b.status <> 'cancelled' and b.play_date <= ${today}
-        where m.club_id = ${club.id} and m.active and m.role = 'member'
+        where m.club_id = ${club.id} and m.active and (m.role = 'member' or lower(m.category) <> 'staff')
         group by m.id
         having max(b.play_date) is null or max(b.play_date) < ${addDays(today, -60)}::date
         order by max(b.play_date) desc nulls last, m.name`,
@@ -79,7 +82,9 @@ export default async function Dashboard({ params }: { params: Promise<{ club: st
   return (
     <div className="space-y-8">
       <div>
-        <Link href={`/${slug}/admin`} className="inline-flex min-h-11 items-center text-sm text-muted">← Club settings</Link>
+        <Link href={`/${slug}${admin ? "/admin" : "/manage"}`} className="inline-flex min-h-11 items-center text-sm text-muted">
+          ← {admin ? "Club settings" : "Club at a glance"}
+        </Link>
         <h1 className="mt-2">Committee dashboard</h1>
         <p className="text-sm text-neutral-600">As of {formatDate(today, "long")}. Money is before GST unless marked.</p>
       </div>
@@ -111,7 +116,11 @@ export default async function Dashboard({ params }: { params: Promise<{ club: st
           <ul className="card mt-2 max-h-96 divide-y divide-neutral-100 overflow-y-auto text-sm">
             {stopped.map((m) => (
               <li key={m.id} className="flex justify-between gap-2 p-3">
-                <Link href={`/${slug}/billing/${m.id}`} className="font-medium">{m.name}</Link>
+                {money ? (
+                  <Link href={`/${slug}/billing/${m.id}`} className="font-medium">{m.name}</Link>
+                ) : (
+                  <span className="font-medium">{m.name}</span>
+                )}
                 <span className="text-neutral-500">last played {formatDate(m.last)}</span>
               </li>
             ))}

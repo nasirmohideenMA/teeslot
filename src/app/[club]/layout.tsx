@@ -1,13 +1,39 @@
+import type { Metadata, Viewport } from "next";
 import Link from "next/link";
-import { currentMember } from "@/lib/data";
+import { currentMember, getClub, needsConsent } from "@/lib/data";
 import { signOut } from "@/lib/actions";
 import { AppNav, SubTabs, type Tab } from "@/components/ui/AppNav";
 import ConsentScreen from "@/components/booking/ConsentScreen";
 import { currentVisitor } from "@/lib/extras-data";
+import InstallPrompt from "@/components/ui/InstallPrompt";
+import { appName } from "@/lib/app-icons";
 
-export async function generateMetadata({ params }: { params: Promise<{ club: string }> }) {
-  const { club } = await currentMember((await params).club);
-  return { title: `${club.name} · TeeSlot` };
+// Installed on a phone's home screen, the app opens full screen (no browser bar): see manifest.webmanifest.
+export async function generateMetadata({ params }: { params: Promise<{ club: string }> }): Promise<Metadata> {
+  const slug = (await params).club;
+  const club = await getClub(slug);
+  if (!club) return { title: "TeeSlot" };
+  const icons = club.logo ?? "";
+  return {
+    title: `${club.name} · TeeSlot`,
+    manifest: `/${slug}/manifest.webmanifest`,
+    icons: {
+      icon: club.logo ? [{ url: `${icons}/icon-192.png`, sizes: "192x192", type: "image/png" }] : undefined,
+      apple: club.logo ? `${icons}/apple-touch-icon.png` : "/apple-icon.png",
+    },
+    appleWebApp: { capable: true, title: appName(club.name), statusBarStyle: "black-translucent" },
+    other: { "apple-mobile-web-app-capable": "yes" },
+  };
+}
+
+export async function generateViewport({ params }: { params: Promise<{ club: string }> }): Promise<Viewport> {
+  const club = await getClub((await params).club);
+  return {
+    width: "device-width",
+    initialScale: 1,
+    viewportFit: "cover",
+    themeColor: club?.brand_color ?? "#1f6f43",
+  };
 }
 
 export default async function ClubLayout({
@@ -41,13 +67,22 @@ export default async function ClubLayout({
           { href: "/club/payments", label: "Payments", icon: "pay", match: ["/club/payments"] },
         ]
       : [];
-  const showNav = !!((member && member.consent_at) || visitor);
+  // Privacy consent is asked once, at first sign-in, only after the club turns it on (at rollout).
+  const consent = needsConsent(club, member);
+  const showNav = !!((member && !consent) || visitor);
   return (
     <div style={{ ["--brand" as string]: club.brand_color }} className="min-h-dvh">
-      <header className="sticky top-0 z-30 bg-brand text-white print:hidden">
-        <div className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-3 px-4">
-          <Link href={visitor ? `/${slug}/club` : `/${slug}`} className="truncate text-base font-semibold">
-            {club.name}
+      <header className="sticky top-0 z-30 bg-brand pt-[env(safe-area-inset-top)] text-white print:hidden">
+        <div className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-3 px-[max(1rem,env(safe-area-inset-left))]">
+          <Link
+            href={visitor ? `/${slug}/club` : `/${slug}`}
+            className="flex min-w-0 items-center gap-2.5 text-base font-semibold"
+          >
+            {club.logo && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={`${club.logo}/logo-96.png`} alt="" width={36} height={36} className="size-9 shrink-0 rounded-lg" />
+            )}
+            <span className="truncate">{club.name}</span>
           </Link>
           {showNav && <AppNav slug={slug} tabs={tabs} place="top" />}
           {visitor && (
@@ -57,8 +92,8 @@ export default async function ClubLayout({
           )}
         </div>
       </header>
-      <main className={`mx-auto max-w-5xl px-4 pt-5 ${showNav ? "pb-[calc(var(--nav-h)+env(safe-area-inset-bottom)+2rem)] md:pb-10" : "pb-10"}`}>
-        {member && member.consent_at && (
+      <main className={`mx-auto max-w-5xl px-[max(1rem,env(safe-area-inset-left))] pt-5 ${showNav ? "pb-[calc(var(--nav-h)+env(safe-area-inset-bottom)+2rem)] md:pb-10" : "pb-10"}`}>
+        {member && !consent && (
           <SubTabs
             slug={slug}
             items={[
@@ -70,9 +105,10 @@ export default async function ClubLayout({
           />
         )}
         {/* First sign-in: members accept the privacy notice before using the app (DPDP Act). */}
-        {member && !member.consent_at ? <ConsentScreen slug={slug} club={club.name} /> : children}
+        {consent ? <ConsentScreen slug={slug} club={club.name} /> : children}
       </main>
       {showNav && <AppNav slug={slug} tabs={tabs} place="bottom" />}
+      <InstallPrompt name={appName(club.name)} raised={showNav} />
     </div>
   );
 }

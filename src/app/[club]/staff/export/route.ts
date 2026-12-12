@@ -2,7 +2,7 @@ import { currentMember, getClub } from "@/lib/data";
 import { can } from "@/lib/permissions";
 import { daySheet } from "@/lib/booking-data";
 import { toCsv } from "@/lib/booking";
-import { clubNow } from "@/lib/time";
+import { clubNow, isDay } from "@/lib/time";
 
 /** The day's tee sheet as a CSV that opens in Excel. */
 export async function GET(req: Request, { params }: { params: Promise<{ club: string }> }) {
@@ -11,7 +11,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ club: st
   const { member } = club ? await currentMember(slug) : { member: null };
   if (!club || !can(member, "teesheet")) return new Response("Not allowed", { status: 403 });
   const d = new URL(req.url).searchParams.get("date") ?? "";
-  const date = /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : clubNow(club.timezone).date;
+  const date = isDay(d) ? d : clubNow(club.timezone).date;
   const lines = await daySheet(club, date);
   const csv = toCsv([
     ["Date", "Time", "Hole", "Players", "Holes", "Buggies", "Caddies", "Booked by", "Note"],

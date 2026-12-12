@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { dayBlocks, dayBookings, requireMember } from "@/lib/data";
 import { blockFor, minutesUntil } from "@/lib/rules";
-import { formatDate, formatTime } from "@/lib/time";
+import { formatDate, formatTime, isClock, isDay } from "@/lib/time";
 import { db } from "@/lib/db";
 import { reservedAt, reservedTimes } from "@/lib/booking-data";
 import { spotsForMe, weekdayOf } from "@/lib/booking";
@@ -19,7 +19,7 @@ export default async function SlotPage({
   const slug = (await params).club;
   const { date = "", time = "", tee = "" } = await searchParams;
   const { club, member, now } = await requireMember(slug);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(time) || !club.rules.startTees.includes(tee)) redirect(`/${slug}`);
+  if (!isDay(date) || !isClock(time) || !club.rules.startTees.includes(tee)) redirect(`/${slug}`);
   const [bookings, blocks, reserved, waits] = await Promise.all([
     dayBookings(club.id, date),
     dayBlocks(club.id, date),

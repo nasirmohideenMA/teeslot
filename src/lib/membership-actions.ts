@@ -47,7 +47,7 @@ export async function submitApplication(slug: string, _: FormState, form: FormDa
     const typed = str(`${who}Name`);
     const mobile = await cleanPhone(str(`${who}Phone`));
     if (!typed || mobile.length !== 10) return { error: `Enter your ${who}'s name and mobile number.` };
-    const [m] = await db()`select id, name from members where club_id = ${club.id} and phone = ${mobile} and active and role = 'member'`;
+    const [m] = await db()`select id, name from members where club_id = ${club.id} and phone = ${mobile} and active and (role = 'member' or lower(category) <> 'staff')`;
     if (!m || !namesMatch(typed, m.name))
       return { error: `We couldn't find a member called ${typed} with mobile ${mobile}. Please check with your ${who}.` };
     return { id: m.id as string, name: m.name as string };
