@@ -31,11 +31,7 @@ Demo numbers (test code `123456`): member 9000000001, staff 9000000010, secretar
 
 ## Deploy (Cloudflare)
 
-```bash
-npx wrangler secret put DATABASE_URL     # Supabase pooler URL, port 6543
-npx wrangler secret put SESSION_SECRET   # any random 32+ characters
-npm run deploy
-```
+Every push to `main` deploys automatically (`.github/workflows/deploy.yml`). It needs two repository secrets, `CLOUDFLARE_API_TOKEN` (the "Edit Cloudflare Workers" template) and `SUPABASE_DB_PASSWORD`. The workflow finds the database address, sets `DATABASE_URL`, `SESSION_SECRET` and `CRON_SECRET` on the worker, and prints the live address. `.github/workflows/cron.yml` runs the scheduled jobs every 15 minutes with the same secrets.
 
 ## Scheduled jobs
 
