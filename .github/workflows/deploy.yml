@@ -1,5 +1,5 @@
 # Puts the app online on Cloudflare every time main changes.
-# Needs two repository secrets: CLOUDFLARE_API_TOKEN and SUPABASE_DB_PASSWORD.
+# Needs two repository secrets: CLOUDFLARE_API_TOKEN and SUPABASE_DB_PASSWORD. Nothing else.
 name: Deploy
 
 on:
@@ -40,12 +40,21 @@ jobs:
         run: npx opennextjs-cloudflare deploy
 
       - name: Set secrets
+        env:
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
         run: |
+          # The scheduled-jobs key is worked out from the database password, so the Cron workflow
+          # can work out the same key without another secret.
+          cron=$(printf 'teeslot-cron:%s' "$SUPABASE_DB_PASSWORD" | sha256sum | cut -d' ' -f1)
           # Keep the sign-in secret the same across deploys so nobody is signed out.
           if npx wrangler secret list | grep -q '"SESSION_SECRET"'; then
-            printf '{"DATABASE_URL":"%s"}' "$DATABASE_URL" > secrets.json
+            printf '{"DATABASE_URL":"%s","CRON_SECRET":"%s"}' "$DATABASE_URL" "$cron" > secrets.json
           else
-            printf '{"DATABASE_URL":"%s","SESSION_SECRET":"%s"}' "$DATABASE_URL" "$(openssl rand -hex 32)" > secrets.json
+            printf '{"DATABASE_URL":"%s","CRON_SECRET":"%s","SESSION_SECRET":"%s"}' "$DATABASE_URL" "$cron" "$(openssl rand -hex 32)" > secrets.json
           fi
           npx wrangler secret bulk secrets.json
           rm secrets.json
+
+      - name: Show the address
+        run: |
+          url=$(node scripts/app-url.mjs) && echo "::notice title=TeeSlot is live::$url/pilikula" || echo "Address not found (the app is still deployed)."
