@@ -41,7 +41,46 @@ export default function CourseEditor({ slug, initial, paceMinutes }: { slug: str
   const [msg, setMsg] = useState<FormState>(undefined);
   const [saving, startSaving] = useTransition();
   const [goTo, setGoTo] = useState("");
+  const [walked, setWalked] = useState<Set<number>>(new Set());
+  const [gps, setGps] = useState<{ busy: boolean; text: string } | null>(null);
   const hole = holes[sel];
+
+  /** Walk mode: stand on the spot, hold still, and record it with the phone's GPS. */
+  const recordHere = () => {
+    if (!("geolocation" in navigator)) return setGps({ busy: false, text: "This device has no GPS." });
+    const fixes: { lat: number; lng: number; acc: number }[] = [];
+    setGps({ busy: true, text: "Hold still, finding your position…" });
+    let id = 0;
+    const finish = () => {
+      navigator.geolocation.clearWatch(id);
+      clearTimeout(timer);
+      if (!fixes.length) return setGps({ busy: false, text: "No GPS fix. Step into the open and try again." });
+      // Average the best readings.
+      const best = Math.min(...fixes.map((f) => f.acc));
+      const good = fixes.filter((f) => f.acc <= best * 1.5);
+      const p = {
+        lat: Math.round((good.reduce((a, f) => a + f.lat, 0) / good.length) * 1e7) / 1e7,
+        lng: Math.round((good.reduce((a, f) => a + f.lng, 0) / good.length) * 1e7) / 1e7,
+      };
+      place(p);
+      setWalked((w) => new Set(w).add(sel));
+      setGps({ busy: false, text: `Recorded to within about ${Math.round(best)} m.${best > 10 ? " That is rough; try again in a more open spot." : ""}` });
+    };
+    const timer = setTimeout(finish, 15_000);
+    id = navigator.geolocation.watchPosition(
+      (pos) => {
+        fixes.push({ lat: pos.coords.latitude, lng: pos.coords.longitude, acc: pos.coords.accuracy });
+        setGps({ busy: true, text: `Hold still… GPS ±${Math.round(pos.coords.accuracy)} m` });
+        if (fixes.filter((f) => f.acc <= 6).length >= 4) finish();
+      },
+      () => {
+        navigator.geolocation.clearWatch(id);
+        clearTimeout(timer);
+        setGps({ busy: false, text: "Location is off. Allow location for this site and try again." });
+      },
+      { enableHighAccuracy: true, maximumAge: 0, timeout: 15_000 },
+    );
+  };
 
   const update = (h: HoleMap) => {
     setHoles((all) => ({ ...all, [h.hole]: h }));
@@ -69,9 +108,12 @@ export default function CourseEditor({ slug, initial, paceMinutes }: { slug: str
 
   const save = (h: HoleMap) =>
     startSaving(async () => {
-      const r = await saveHoleMap(slug, h);
+      const r = await saveHoleMap(slug, h, walked.has(h.hole));
       setMsg(r);
-      if (r?.ok) setDirty((d) => { const n = new Set(d); n.delete(h.hole); return n; });
+      if (r?.ok) {
+        setDirty((d) => { const n = new Set(d); n.delete(h.hole); return n; });
+        setHoles((all) => ({ ...all, [h.hole]: { ...all[h.hole], source: walked.has(h.hole) ? "walk" : "map" } }));
+      }
     });
 
   const exportJson = () => {
@@ -129,7 +171,7 @@ export default function CourseEditor({ slug, initial, paceMinutes }: { slug: str
         </div>
         <EditorMap holes={holes} sel={sel} onPlace={place} onMove={update} goTo={goTo} />
         <p className="mt-1 text-xs text-neutral-500">
-          Choose what to place on the right, then click the map. Drag a marker to move it. Imagery: Esri World Imagery.
+          Choose what to place, then tap the map, or record it standing on the spot. Drag a marker to move it. Imagery: Esri World Imagery.
         </p>
       </div>
 
@@ -139,6 +181,12 @@ export default function CourseEditor({ slug, initial, paceMinutes }: { slug: str
             <h2 className="font-semibold">Hole {sel}</h2>
             <span className="text-sm text-neutral-500">{length ? `${Math.round(length / 0.9144)} yd tee to middle` : ""}</span>
           </div>
+          {hole.source === "estimate" && !dirty.has(sel) && (
+            <p className="rounded-lg bg-amber-50 p-2 text-xs text-amber-900" data-testid="estimate">
+              Rough positions traced from a satellite photo. Drag them onto the right spots, or record them on a course walk, then save.
+            </p>
+          )}
+          {hole.source === "walk" && !dirty.has(sel) && <p className="text-xs text-green-800">Recorded on a course walk.</p>}
           <div>
             <span className="label">Click the map to place</span>
             <div className="flex flex-wrap gap-1">
@@ -154,6 +202,14 @@ export default function CourseEditor({ slug, initial, paceMinutes }: { slug: str
                 </button>
               ))}
             </div>
+          </div>
+          <div className="rounded-lg border border-green-200 bg-green-50 p-3">
+            <button type="button" className="btn w-full" disabled={gps?.busy} onClick={recordHere} data-testid="record-here">
+              {gps?.busy ? "Recording…" : `Record ${MODES.find(([m]) => m === mode)?.[1].toLowerCase()} where I'm standing`}
+            </button>
+            <p className="mt-1 text-xs text-green-900" data-testid="gps-text">
+              {gps?.text ?? "On the course: stand on the spot, hold the phone still and tap. Most exact way to map a hole."}
+            </p>
           </div>
           {mode === "tee" && (
             <div>

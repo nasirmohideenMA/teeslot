@@ -7,20 +7,20 @@ import { courseHoles } from "./course-data";
 import { nearestHole, parseCourse, parseHole, type HoleMap } from "./course";
 import type { FormState } from "./actions";
 
-async function writeHole(clubId: string, h: HoleMap) {
+async function writeHole(clubId: string, h: HoleMap, source: "map" | "walk" = "map") {
   await db()`
-    insert into course_holes (club_id, hole, tees, green, hazards, updated_at)
-    values (${clubId}, ${h.hole}, ${db().json(h.tees as never)}, ${db().json(h.green as never)}, ${db().json(h.hazards as never)}, now())
+    insert into course_holes (club_id, hole, tees, green, hazards, source, updated_at)
+    values (${clubId}, ${h.hole}, ${db().json(h.tees as never)}, ${db().json(h.green as never)}, ${db().json(h.hazards as never)}, ${source}, now())
     on conflict (club_id, hole) do update set tees = excluded.tees, green = excluded.green,
-      hazards = excluded.hazards, updated_at = now()`;
+      hazards = excluded.hazards, source = excluded.source, updated_at = now()`;
 }
 
-/** Secretary saves one hole from the course map editor. */
-export async function saveHoleMap(slug: string, hole: unknown): Promise<FormState> {
+/** Secretary saves one hole from the course map editor. `walked` when positions were recorded standing on the course. */
+export async function saveHoleMap(slug: string, hole: unknown, walked = false): Promise<FormState> {
   const { club } = await requireMember(slug, ["admin"]);
   const h = parseHole(hole);
   if (typeof h === "string") return { error: h };
-  await writeHole(club.id, h);
+  await writeHole(club.id, h, walked ? "walk" : "map");
   revalidatePath(`/${slug}`, "layout");
   return { ok: `Hole ${h.hole} saved.` };
 }

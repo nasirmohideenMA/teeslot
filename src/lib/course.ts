@@ -5,7 +5,9 @@ export type Tee = LatLng & { name: string };
 export type HazardType = "bunker" | "water" | "dogleg" | "other";
 export type Hazard = LatLng & { type: HazardType; label: string };
 export type Green = { front: LatLng | null; middle: LatLng | null; back: LatLng | null };
-export type HoleMap = { hole: number; tees: Tee[]; green: Green; hazards: Hazard[] };
+/** Where a hole's positions came from: traced from a satellite photo (rough), placed on the map, or recorded on a course walk. */
+export type MapSource = "estimate" | "map" | "walk";
+export type HoleMap = { hole: number; tees: Tee[]; green: Green; hazards: Hazard[]; source?: MapSource };
 export type Unit = "yd" | "m";
 
 export const HAZARD_TYPES: Record<HazardType, string> = {
@@ -158,6 +160,48 @@ export function paceOf(o: {
 export function formatDuration(minutes: number): string {
   const m = Math.max(0, Math.round(minutes));
   return m >= 60 ? `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, "0")}m` : `${m} min`;
+}
+
+/** Compass bearing in degrees (0 = north, 90 = east) from a to b. */
+export function bearing(a: LatLng, b: LatLng): number {
+  const y = Math.sin(rad(b.lng - a.lng)) * Math.cos(rad(b.lat));
+  const x = Math.cos(rad(a.lat)) * Math.sin(rad(b.lat)) - Math.sin(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.cos(rad(b.lng - a.lng));
+  return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
+}
+
+// ---------- suggested club ----------
+
+/** Typical carry of each club in yards for a player whose 7 iron goes 150 yards. Scaled for each player. */
+export const CLUBS: [string, number][] = [
+  ["Driver", 230],
+  ["3 wood", 210],
+  ["5 wood", 195],
+  ["Hybrid", 180],
+  ["5 iron", 170],
+  ["6 iron", 160],
+  ["7 iron", 150],
+  ["8 iron", 140],
+  ["9 iron", 130],
+  ["Pitching wedge", 120],
+  ["Gap wedge", 105],
+  ["Sand wedge", 90],
+  ["Lob wedge", 70],
+];
+export const DEFAULT_SEVEN_IRON = 150;
+
+/**
+ * The club to hit a given distance, for a player whose 7 iron carries `sevenIron` yards.
+ * Picks the shortest club that gets there; past the driver it is still the driver.
+ */
+export function suggestClub(metres: number | null | undefined, sevenIron = DEFAULT_SEVEN_IRON): string | null {
+  if (metres == null || !Number.isFinite(metres) || metres <= 0) return null;
+  const k = (Number.isFinite(sevenIron) && sevenIron >= 60 && sevenIron <= 250 ? sevenIron : DEFAULT_SEVEN_IRON) / 150;
+  const yards = metres / 0.9144;
+  if (yards <= 15) return "Putter or chip";
+  if (yards <= 45 * k) return "Chip or pitch";
+  if (yards <= 60 * k) return "Lob wedge, part swing";
+  for (let i = CLUBS.length - 1; i >= 0; i--) if (CLUBS[i][1] * k >= yards - 4) return CLUBS[i][0];
+  return "Driver";
 }
 
 // ---------- reading and checking map data (editor, import) ----------
