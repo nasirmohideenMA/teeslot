@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 import "./globals.css";
+import ErrorReporter from "@/components/ErrorReporter";
 
 const inter = Inter({ variable: "--font-inter", subsets: ["latin"] });
 
@@ -16,7 +17,10 @@ export const viewport: Viewport = { themeColor: "#1f6f43", width: "device-width"
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en">
-      <body className={`${inter.variable} font-sans antialiased`}>{children}</body>
+      <body className={`${inter.variable} font-sans antialiased`}>
+        <ErrorReporter />
+        {children}
+      </body>
     </html>
   );
 }
