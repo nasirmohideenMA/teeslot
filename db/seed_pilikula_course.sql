@@ -1,64 +1,82 @@
--- DEMO course layout for Pilikula Golf Club. NOT THE REAL HOLE POSITIONS.
--- Made-up points around the club (approx. 12.9286, 74.8955) so the course map and GPS screens can be tried.
--- The secretary must map the real course with Club settings > Course map (about a day's work),
--- which replaces these rows. Loading this file never overwrites holes that are already mapped.
--- Load by hand: psql "$DATABASE_URL" -f db/seed_pilikula_course.sql
-insert into course_holes (club_id, hole, tees, green, hazards)
-select c.id, v.hole, v.tees, v.green, v.hazards from clubs c, (values
-  (1, '[{"name":"White","lat":12.9287797,"lng":74.8930115},{"name":"Red","lat":12.9290941,"lng":74.8930115}]'::jsonb,
-   '{"front":{"lat":12.9316183,"lng":74.8930115},"middle":{"lat":12.9317441,"lng":74.8930115},"back":{"lat":12.9318699,"lng":74.8930115}}'::jsonb,
-   '[{"type":"bunker","label":"Left fairway bunker carry","lat":12.930711,"lng":74.8928456},{"type":"bunker","label":"Front left greenside bunker","lat":12.9315644,"lng":74.8928824}]'::jsonb),
-  (2, '[{"name":"White","lat":12.9316363,"lng":74.8936106},{"name":"Red","lat":12.9313219,"lng":74.8936106}]'::jsonb,
-   '{"front":{"lat":12.9289054,"lng":74.8936106},"middle":{"lat":12.9287797,"lng":74.8936106},"back":{"lat":12.9286539,"lng":74.8936106}}'::jsonb,
-   '[{"type":"bunker","label":"Right fairway bunker carry","lat":12.9297049,"lng":74.8937765},{"type":"bunker","label":"Front left greenside bunker","lat":12.9289593,"lng":74.8934815}]'::jsonb),
-  (3, '[{"name":"White","lat":12.9287797,"lng":74.8942097},{"name":"Red","lat":12.9289593,"lng":74.8942097}]'::jsonb,
-   '{"front":{"lat":12.9297858,"lng":74.8942097},"middle":{"lat":12.9299115,"lng":74.8942097},"back":{"lat":12.9300373,"lng":74.8942097}}'::jsonb,
-   '[{"type":"water","label":"Pond short of the green","lat":12.9295073,"lng":74.8942097},{"type":"bunker","label":"Greenside bunker right","lat":12.9299115,"lng":74.8943756}]'::jsonb),
-  (4, '[{"name":"White","lat":12.9327322,"lng":74.8948087},{"name":"Red","lat":12.9324178,"lng":74.8948087}]'::jsonb,
-   '{"front":{"lat":12.9289054,"lng":74.8948087},"middle":{"lat":12.9287797,"lng":74.8948087},"back":{"lat":12.9286539,"lng":74.8948087}}'::jsonb,
-   '[{"type":"dogleg","label":"Dogleg corner","lat":12.9304865,"lng":74.8948825},{"type":"other","label":"Layup point","lat":12.929678,"lng":74.8948087},{"type":"water","label":"Stream crossing","lat":12.9301271,"lng":74.8947627}]'::jsonb),
-  (5, '[{"name":"White","lat":12.9287797,"lng":74.8954078},{"name":"Red","lat":12.9290941,"lng":74.8954078}]'::jsonb,
-   '{"front":{"lat":12.9315105,"lng":74.8954078},"middle":{"lat":12.9316363,"lng":74.8954078},"back":{"lat":12.9317621,"lng":74.8954078}}'::jsonb,
-   '[{"type":"bunker","label":"Left fairway bunker carry","lat":12.930711,"lng":74.8952419},{"type":"bunker","label":"Front left greenside bunker","lat":12.9314566,"lng":74.8952788}]'::jsonb),
-  (6, '[{"name":"White","lat":12.9315285,"lng":74.8960069},{"name":"Red","lat":12.9312141,"lng":74.8960069}]'::jsonb,
-   '{"front":{"lat":12.9289054,"lng":74.8960069},"middle":{"lat":12.9287797,"lng":74.8960069},"back":{"lat":12.9286539,"lng":74.8960069}}'::jsonb,
-   '[{"type":"bunker","label":"Right fairway bunker carry","lat":12.9295971,"lng":74.8961728},{"type":"bunker","label":"Front left greenside bunker","lat":12.9289593,"lng":74.8958779}]'::jsonb),
-  (7, '[{"name":"White","lat":12.9287797,"lng":74.896606},{"name":"Red","lat":12.9289593,"lng":74.896606}]'::jsonb,
-   '{"front":{"lat":12.9300014,"lng":74.896606},"middle":{"lat":12.9301271,"lng":74.896606},"back":{"lat":12.9302529,"lng":74.896606}}'::jsonb,
-   '[{"type":"water","label":"Pond short of the green","lat":12.9297229,"lng":74.896606},{"type":"bunker","label":"Greenside bunker right","lat":12.9301271,"lng":74.8967719}]'::jsonb),
-  (8, '[{"name":"White","lat":12.9326244,"lng":74.8972051},{"name":"Red","lat":12.93231,"lng":74.8972051}]'::jsonb,
-   '{"front":{"lat":12.9289054,"lng":74.8972051},"middle":{"lat":12.9287797,"lng":74.8972051},"back":{"lat":12.9286539,"lng":74.8972051}}'::jsonb,
-   '[{"type":"dogleg","label":"Dogleg corner","lat":12.9303787,"lng":74.8972788},{"type":"other","label":"Layup point","lat":12.929678,"lng":74.8972051},{"type":"water","label":"Stream crossing","lat":12.9301271,"lng":74.897159}]'::jsonb),
-  (9, '[{"name":"White","lat":12.9287797,"lng":74.8978042},{"name":"Red","lat":12.9290941,"lng":74.8978042}]'::jsonb,
-   '{"front":{"lat":12.9314027,"lng":74.8978042},"middle":{"lat":12.9315285,"lng":74.8978042},"back":{"lat":12.9316543,"lng":74.8978042}}'::jsonb,
-   '[{"type":"bunker","label":"Left fairway bunker carry","lat":12.930711,"lng":74.8976383},{"type":"bunker","label":"Front left greenside bunker","lat":12.9313488,"lng":74.8976752}]'::jsonb),
-  (10, '[{"name":"White","lat":12.9284203,"lng":74.893288},{"name":"Red","lat":12.9281059,"lng":74.893288}]'::jsonb,
-   '{"front":{"lat":12.9255817,"lng":74.893288},"middle":{"lat":12.9254559,"lng":74.893288},"back":{"lat":12.9253301,"lng":74.893288}}'::jsonb,
-   '[{"type":"bunker","label":"Left fairway bunker carry","lat":12.926489,"lng":74.8931221},{"type":"bunker","label":"Front left greenside bunker","lat":12.9256356,"lng":74.8931589}]'::jsonb),
-  (11, '[{"name":"White","lat":12.9255637,"lng":74.8938871},{"name":"Red","lat":12.9258781,"lng":74.8938871}]'::jsonb,
-   '{"front":{"lat":12.9282946,"lng":74.8938871},"middle":{"lat":12.9284203,"lng":74.8938871},"back":{"lat":12.9285461,"lng":74.8938871}}'::jsonb,
-   '[{"type":"bunker","label":"Right fairway bunker carry","lat":12.9274951,"lng":74.894053},{"type":"bunker","label":"Front left greenside bunker","lat":12.9282407,"lng":74.893758}]'::jsonb),
-  (12, '[{"name":"White","lat":12.9284203,"lng":74.8944862},{"name":"Red","lat":12.9282407,"lng":74.8944862}]'::jsonb,
-   '{"front":{"lat":12.9274142,"lng":74.8944862},"middle":{"lat":12.9272885,"lng":74.8944862},"back":{"lat":12.9271627,"lng":74.8944862}}'::jsonb,
-   '[{"type":"water","label":"Pond short of the green","lat":12.9276927,"lng":74.8944862},{"type":"bunker","label":"Greenside bunker right","lat":12.9272885,"lng":74.8946521}]'::jsonb),
-  (13, '[{"name":"White","lat":12.9244678,"lng":74.8950852},{"name":"Red","lat":12.9247822,"lng":74.8950852}]'::jsonb,
-   '{"front":{"lat":12.9282946,"lng":74.8950852},"middle":{"lat":12.9284203,"lng":74.8950852},"back":{"lat":12.9285461,"lng":74.8950852}}'::jsonb,
-   '[{"type":"dogleg","label":"Dogleg corner","lat":12.9267135,"lng":74.895159},{"type":"other","label":"Layup point","lat":12.927522,"lng":74.8950852},{"type":"water","label":"Stream crossing","lat":12.9270729,"lng":74.8950392}]'::jsonb),
-  (14, '[{"name":"White","lat":12.9284203,"lng":74.8956843},{"name":"Red","lat":12.9281059,"lng":74.8956843}]'::jsonb,
-   '{"front":{"lat":12.9256895,"lng":74.8956843},"middle":{"lat":12.9255637,"lng":74.8956843},"back":{"lat":12.9254379,"lng":74.8956843}}'::jsonb,
-   '[{"type":"bunker","label":"Left fairway bunker carry","lat":12.926489,"lng":74.8955184},{"type":"bunker","label":"Front left greenside bunker","lat":12.9257434,"lng":74.8955553}]'::jsonb),
-  (15, '[{"name":"White","lat":12.9256715,"lng":74.8962834},{"name":"Red","lat":12.9259859,"lng":74.8962834}]'::jsonb,
-   '{"front":{"lat":12.9282946,"lng":74.8962834},"middle":{"lat":12.9284203,"lng":74.8962834},"back":{"lat":12.9285461,"lng":74.8962834}}'::jsonb,
-   '[{"type":"bunker","label":"Right fairway bunker carry","lat":12.9276029,"lng":74.8964493},{"type":"bunker","label":"Front left greenside bunker","lat":12.9282407,"lng":74.8961544}]'::jsonb),
-  (16, '[{"name":"White","lat":12.9284203,"lng":74.8968825},{"name":"Red","lat":12.9282407,"lng":74.8968825}]'::jsonb,
-   '{"front":{"lat":12.9271986,"lng":74.8968825},"middle":{"lat":12.9270729,"lng":74.8968825},"back":{"lat":12.9269471,"lng":74.8968825}}'::jsonb,
-   '[{"type":"water","label":"Pond short of the green","lat":12.9274771,"lng":74.8968825},{"type":"bunker","label":"Greenside bunker right","lat":12.9270729,"lng":74.8970484}]'::jsonb),
-  (17, '[{"name":"White","lat":12.9245756,"lng":74.8974816},{"name":"Red","lat":12.92489,"lng":74.8974816}]'::jsonb,
-   '{"front":{"lat":12.9282946,"lng":74.8974816},"middle":{"lat":12.9284203,"lng":74.8974816},"back":{"lat":12.9285461,"lng":74.8974816}}'::jsonb,
-   '[{"type":"dogleg","label":"Dogleg corner","lat":12.9268213,"lng":74.8975553},{"type":"other","label":"Layup point","lat":12.927522,"lng":74.8974816},{"type":"water","label":"Stream crossing","lat":12.9270729,"lng":74.8974355}]'::jsonb),
-  (18, '[{"name":"White","lat":12.9284203,"lng":74.8980807},{"name":"Red","lat":12.9281059,"lng":74.8980807}]'::jsonb,
-   '{"front":{"lat":12.9257973,"lng":74.8980807},"middle":{"lat":12.9256715,"lng":74.8980807},"back":{"lat":12.9255457,"lng":74.8980807}}'::jsonb,
-   '[{"type":"bunker","label":"Left fairway bunker carry","lat":12.926489,"lng":74.8979148},{"type":"bunker","label":"Front left greenside bunker","lat":12.9258512,"lng":74.8979517}]'::jsonb)
+-- Pilikula Golf Club course map: ROUGH ESTIMATE traced on 12 Dec 2026 from free Copernicus Sentinel-2
+-- satellite photos (10 m detail; clear shots of 5-30 Jan 2026 and 16 Nov 2026).
+-- Contains modified Copernicus Sentinel data 2026.
+--
+-- What is known and what is guessed:
+--   * The course outline and the nine fairway corridors are visible on the photos.
+--   * Hole numbers and playing direction are a best guess; the club's scorecard lengths were used to choose them.
+--   * Holes 10-18 play the same fairways as 1-9 with the right-hand greens (club local rule: greens on the left
+--     for holes 1-9, on the right for 10-18). Back-nine tees are moved to match the scorecard length.
+--   * Green front/middle/back are ~13 m either side of the end of each fairway; expect errors of 20-30 m.
+--   * Hazards are only light patches and bare strips seen on the photo, not checked.
+-- Rows are marked source = 'estimate' so players see a warning. The club should drag the points into place in
+-- Club settings > Course map, or record them on a course walk; saving a hole replaces its estimate.
+-- Loading this file never overwrites holes the club has already mapped.
+-- Load: psql "$DATABASE_URL" -f db/seed_pilikula_course.sql
+
+insert into course_holes (club_id, hole, tees, green, hazards, source)
+select c.id, v.hole, v.tees, v.green, v.hazards, 'estimate' from clubs c, (values
+  (1, '[{"name":"Blue","lat":12.9250735,"lng":74.8942243},{"name":"Red","lat":12.9250433,"lng":74.8948456}]'::jsonb,
+   '{"front":{"lat":12.92495,"lng":74.8968845},"middle":{"lat":12.9249383,"lng":74.8970037},"back":{"lat":12.9249267,"lng":74.897123}}'::jsonb,
+   '[{"type":"bunker","label":"Light patch right of fairway, maybe a bunker","lat":12.924577,"lng":74.8963448},{"type":"other","label":"Waste strip right","lat":12.9245767,"lng":74.8956073}]'::jsonb),
+  (2, '[{"name":"Blue","lat":12.9243513,"lng":74.8972668},{"name":"Red","lat":12.9243081,"lng":74.8967057}]'::jsonb,
+   '{"front":{"lat":12.9241279,"lng":74.894441},"middle":{"lat":12.9241242,"lng":74.8943212},"back":{"lat":12.9241204,"lng":74.8942014}}'::jsonb,
+   '[{"type":"other","label":"Waste strip left","lat":12.9245315,"lng":74.8956073},{"type":"bunker","label":"Light patch short of green, maybe a bunker","lat":12.9241243,"lng":74.8947778}]'::jsonb),
+  (3, '[{"name":"Blue","lat":12.9233549,"lng":74.8930266},{"name":"Red","lat":12.9233787,"lng":74.8934872}]'::jsonb,
+   '{"front":{"lat":12.9235802,"lng":74.8973288},"middle":{"lat":12.9235827,"lng":74.8974486},"back":{"lat":12.9235852,"lng":74.8975684}}'::jsonb,
+   '[{"type":"other","label":"Waste strip left","lat":12.9235815,"lng":74.8942249},{"type":"other","label":"Waste strip right","lat":12.9231747,"lng":74.8945016}]'::jsonb),
+  (4, '[{"name":"Blue","lat":12.922995,"lng":74.8973595},{"name":"Red","lat":12.9229218,"lng":74.8964694}]'::jsonb,
+   '{"front":{"lat":12.9226827,"lng":74.8936141},"middle":{"lat":12.9226771,"lng":74.8934944},"back":{"lat":12.9226714,"lng":74.8933747}}'::jsonb,
+   '[{"type":"other","label":"Waste strip right","lat":12.9231747,"lng":74.8945016}]'::jsonb),
+  (5, '[{"name":"Blue","lat":12.9236267,"lng":74.8941327},{"name":"Red","lat":12.9244254,"lng":74.8940902}]'::jsonb,
+   '{"front":{"lat":12.9261314,"lng":74.8939934},"middle":{"lat":12.926249,"lng":74.8939933},"back":{"lat":12.9263666,"lng":74.8939933}}'::jsonb,
+   '[{"type":"other","label":"Trees left","lat":12.9248925,"lng":74.8938556}]'::jsonb),
+  (6, '[{"name":"Blue","lat":12.9265203,"lng":74.8939471},{"name":"Red","lat":12.9266038,"lng":74.8938483}]'::jsonb,
+   '{"front":{"lat":12.9270656,"lng":74.8932764},"middle":{"lat":12.9271541,"lng":74.8931975},"back":{"lat":12.9272425,"lng":74.8931185}}'::jsonb,
+   '[]'::jsonb),
+  (7, '[{"name":"Blue","lat":12.9275148,"lng":74.8934857},{"name":"Red","lat":12.9275087,"lng":74.8938429}]'::jsonb,
+   '{"front":{"lat":12.9274786,"lng":74.8959574},"middle":{"lat":12.9274703,"lng":74.8960769},"back":{"lat":12.9274619,"lng":74.8961964}}'::jsonb,
+   '[{"type":"other","label":"Trees left","lat":12.927651,"lng":74.8949607}]'::jsonb),
+  (8, '[{"name":"Blue","lat":12.9268829,"lng":74.8963439},{"name":"Red","lat":12.9268428,"lng":74.8958722}]'::jsonb,
+   '{"front":{"lat":12.92666,"lng":74.893795},"middle":{"lat":12.9266559,"lng":74.8936753},"back":{"lat":12.9266518,"lng":74.8935555}}'::jsonb,
+   '[{"type":"other","label":"Trees left","lat":12.9266112,"lng":74.8951455}]'::jsonb),
+  (9, '[{"name":"Blue","lat":12.927605,"lng":74.8930248},{"name":"Red","lat":12.9272012,"lng":74.8931703}]'::jsonb,
+   '{"front":{"lat":12.9238494,"lng":74.8939797},"middle":{"lat":12.9237326,"lng":74.8939935},"back":{"lat":12.9236158,"lng":74.8940073}}'::jsonb,
+   '[{"type":"dogleg","label":"Dogleg corner","lat":12.926068,"lng":74.8935785}]'::jsonb),
+  (10, '[{"name":"Blue","lat":12.9250735,"lng":74.8942243},{"name":"Red","lat":12.9249901,"lng":74.8947909}]'::jsonb,
+   '{"front":{"lat":12.92468,"lng":74.8968571},"middle":{"lat":12.9246684,"lng":74.8969763},"back":{"lat":12.9246567,"lng":74.8970956}}'::jsonb,
+   '[{"type":"bunker","label":"Light patch right of fairway, maybe a bunker","lat":12.924577,"lng":74.8963448},{"type":"other","label":"Waste strip right","lat":12.9245767,"lng":74.8956073}]'::jsonb),
+  (11, '[{"name":"Blue","lat":12.924352,"lng":74.8972254},{"name":"Red","lat":12.9243603,"lng":74.8966627}]'::jsonb,
+   '{"front":{"lat":12.924399,"lng":74.8944322},"middle":{"lat":12.9243953,"lng":74.8943124},"back":{"lat":12.9243916,"lng":74.8941927}}'::jsonb,
+   '[{"type":"other","label":"Waste strip left","lat":12.9245315,"lng":74.8956073},{"type":"bunker","label":"Light patch short of green, maybe a bunker","lat":12.9241243,"lng":74.8947778}]'::jsonb),
+  (12, '[{"name":"Blue","lat":12.9233544,"lng":74.8930769},{"name":"Red","lat":12.9233499,"lng":74.8935381}]'::jsonb,
+   '{"front":{"lat":12.923309,"lng":74.8973346},"middle":{"lat":12.9233115,"lng":74.8974545},"back":{"lat":12.923314,"lng":74.8975743}}'::jsonb,
+   '[{"type":"other","label":"Waste strip left","lat":12.9235815,"lng":74.8942249},{"type":"other","label":"Waste strip right","lat":12.9231747,"lng":74.8945016}]'::jsonb),
+  (13, '[{"name":"Blue","lat":12.9229946,"lng":74.8973273},{"name":"Red","lat":12.9229838,"lng":74.8964342}]'::jsonb,
+   '{"front":{"lat":12.9229537,"lng":74.8936008},"middle":{"lat":12.922948,"lng":74.8934811},"back":{"lat":12.9229424,"lng":74.8933614}}'::jsonb,
+   '[{"type":"other","label":"Waste strip right","lat":12.9231747,"lng":74.8945016}]'::jsonb),
+  (14, '[{"name":"Blue","lat":12.9245536,"lng":74.8941812},{"name":"Red","lat":12.924968,"lng":74.8942029}]'::jsonb,
+   '{"front":{"lat":12.9261316,"lng":74.8942699},"middle":{"lat":12.9262491,"lng":74.8942699},"back":{"lat":12.9263667,"lng":74.8942698}}'::jsonb,
+   '[{"type":"other","label":"Trees left","lat":12.9248925,"lng":74.8938556}]'::jsonb),
+  (15, '[{"name":"Blue","lat":12.9265203,"lng":74.8939471},{"name":"Red","lat":12.9265203,"lng":74.8939471}]'::jsonb,
+   '{"front":{"lat":12.9272444,"lng":74.8934845},"middle":{"lat":12.9273328,"lng":74.8934055},"back":{"lat":12.9274212,"lng":74.8933266}}'::jsonb,
+   '[]'::jsonb),
+  (16, '[{"name":"Blue","lat":12.9275148,"lng":74.8934857},{"name":"Red","lat":12.9274966,"lng":74.8936341}]'::jsonb,
+   '{"front":{"lat":12.927208,"lng":74.8959378},"middle":{"lat":12.9271997,"lng":74.8960573},"back":{"lat":12.9271913,"lng":74.8961769}}'::jsonb,
+   '[{"type":"other","label":"Trees left","lat":12.927651,"lng":74.8949607}]'::jsonb),
+  (17, '[{"name":"Blue","lat":12.9268829,"lng":74.8963439},{"name":"Red","lat":12.9268862,"lng":74.8961443}]'::jsonb,
+   '{"front":{"lat":12.9269311,"lng":74.8937854},"middle":{"lat":12.926927,"lng":74.8936656},"back":{"lat":12.9269229,"lng":74.8935458}}'::jsonb,
+   '[{"type":"other","label":"Trees left","lat":12.9266112,"lng":74.8951455}]'::jsonb),
+  (18, '[{"name":"Blue","lat":12.9274589,"lng":74.8930774},{"name":"Red","lat":12.9270551,"lng":74.8932229}]'::jsonb,
+   '{"front":{"lat":12.9238181,"lng":74.893705},"middle":{"lat":12.9237014,"lng":74.8937187},"back":{"lat":12.9235846,"lng":74.8937325}}'::jsonb,
+   '[{"type":"dogleg","label":"Dogleg corner","lat":12.926068,"lng":74.8935785}]'::jsonb)
 ) as v(hole, tees, green, hazards)
 where c.slug = 'pilikula'
 on conflict (club_id, hole) do nothing;
+
+-- Scorecard from the club website (pilikulagolfclub.com/golf/scorecard), men's ratings.
+insert into tee_sets (club_id, name, rating, slope, par, stroke_index)
+select c.id, v.name, v.rating, v.slope, '{4,4,5,4,4,3,4,4,4,4,4,5,4,3,3,4,5,4}'::int[], '{15,11,5,1,9,17,13,3,7,16,18,2,4,10,14,12,6,8}'::int[]
+from clubs c, (values ('Blue', 71.9, 128), ('Red', 66.5, 116)) as v(name, rating, slope)
+where c.slug = 'pilikula'
+on conflict (club_id, name) do nothing;

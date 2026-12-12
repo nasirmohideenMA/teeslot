@@ -4,13 +4,16 @@ import Link from "next/link";
 import { startTransition, useActionState, useEffect, useMemo, useRef, useState } from "react";
 import type * as Leaflet from "leaflet";
 import {
+  bearing,
   cardRound,
+  DEFAULT_SEVEN_IRON,
   formatDistance,
   greenMiddle,
   haversine,
   holeBounds,
   holeDistances,
   HAZARD_TYPES,
+  suggestClub,
   type Card,
   type HoleMap,
   type LatLng,
@@ -20,12 +23,31 @@ import { postPosition, setDistanceUnit, setShareLocation } from "@/lib/course-ac
 import { submitRound } from "@/lib/score-actions";
 import type { TeeSet } from "@/lib/handicap";
 import { Message } from "../Message";
-import { dot, esc, GREEN_COLOUR, HAZARD_COLOURS, ll, TEE_COLOUR, useLeafletMap } from "./leaflet";
+import { dot, esc, GREEN_COLOUR, HAZARD_COLOURS, ll, pointUp, TEE_COLOUR, useLeafletMap } from "./leaflet";
 
 type Person = { id: string; name: string };
 type Fix = LatLng & { accuracy: number };
 
 const POST_EVERY_MS = 30_000;
+const SEVEN_IRON_KEY = "teeslot:seven-iron";
+
+/** The player's 7-iron distance in yards, kept on this phone. */
+function useSevenIron(): [number, (n: number) => void] {
+  const [v, setV] = useState(DEFAULT_SEVEN_IRON);
+  useEffect(() => {
+    try {
+      const n = Number(localStorage.getItem(SEVEN_IRON_KEY));
+      if (n >= 60 && n <= 250) setV(n);
+    } catch {}
+  }, []);
+  const set = (n: number) => {
+    setV(n);
+    try {
+      localStorage.setItem(SEVEN_IRON_KEY, String(n));
+    } catch {}
+  };
+  return [v, set];
+}
 
 export default function HoleGps({
   slug,
@@ -58,6 +80,7 @@ export default function HoleGps({
   const [gpsError, setGpsError] = useState<string | null>(null);
   const [tapped, setTapped] = useState<LatLng | null>(null);
   const [onHole, setOnHole] = useState<number | null>(null);
+  const [sevenIron, setSevenIron] = useSevenIron();
 
   // ---- live position from the phone ----
   useEffect(() => {
@@ -109,6 +132,8 @@ export default function HoleGps({
   const measure =
     tapped && dist.origin ? { toPoint: haversine(dist.origin, tapped), toGreen: middle ? haversine(tapped, middle) : null } : null;
   const hazards = [...dist.hazards].sort((a, b) => a.distance - b.distance);
+  const club = suggestClub(dist.middle, sevenIron);
+  const clubToPoint = measure ? suggestClub(measure.toPoint, sevenIron) : null;
   const n = hole.hole;
   const prev = n > 1 ? n - 1 : 18;
   const next = n < 18 ? n + 1 : 1;
@@ -138,6 +163,11 @@ export default function HoleGps({
         <Distance label="Middle" m={dist.middle} unit={unit} big />
         <Distance label="Back" m={dist.back} unit={unit} />
       </div>
+      {club && (
+        <p className="bg-white px-4 pt-2 text-center text-sm" data-testid="club">
+          Suggested club <strong>{club}</strong>
+        </p>
+      )}
       <p className="bg-white px-4 pb-2 pt-1 text-center text-xs text-neutral-500" data-testid="gps-status">
         {dist.fromTee
           ? fix
@@ -145,6 +175,11 @@ export default function HoleGps({
             : (gpsError ?? "Finding your location… distances are from the tee for now.")
           : `Live from your position · GPS ±${Math.round(fix!.accuracy)} m`}
       </p>
+      {hole.source === "estimate" && (
+        <p className="bg-amber-50 px-4 py-1.5 text-center text-xs text-amber-900" data-testid="estimate">
+          Rough map traced from a satellite photo. Distances can be out by 20 to 30 yards until the club checks this hole on the course.
+        </p>
+      )}
 
       <HoleMapView hole={hole} origin={dist.origin} player={dist.fromTee ? null : fix} tapped={tapped} onTap={setTapped} />
 
@@ -152,6 +187,7 @@ export default function HoleGps({
         <div className="flex items-center justify-between gap-2 bg-amber-50 px-4 py-2 text-sm" data-testid="measure">
           <span>
             To that point <strong>{formatDistance(measure.toPoint, unit)}</strong>
+            {clubToPoint && <> ({clubToPoint})</>}
             {measure.toGreen != null && (
               <>
                 {" "}· then to green <strong>{formatDistance(measure.toGreen, unit)}</strong>
@@ -163,7 +199,7 @@ export default function HoleGps({
           </button>
         </div>
       ) : (
-        <p className="bg-white px-4 py-2 text-center text-xs text-neutral-500">Tap the map to measure to any point.</p>
+        <p className="bg-white px-4 py-2 text-center text-xs text-neutral-500">Tap the map to measure to any point and get a club for it.</p>
       )}
 
       <div className="space-y-4 px-4 py-4 sm:px-0">
@@ -216,6 +252,29 @@ export default function HoleGps({
               ))}
             </div>
           </div>
+          <label className="flex items-center justify-between gap-3">
+            <span>
+              My 7 iron goes
+              <span className="block text-xs text-neutral-500">Used for the suggested club. Kept on this phone.</span>
+            </span>
+            <span className="flex items-center gap-1">
+              <input
+                type="number"
+                inputMode="numeric"
+                min={60}
+                max={250}
+                className="input w-20 py-1 text-right"
+                value={sevenIron}
+                onChange={(e) => {
+                  const n = Math.round(Number(e.target.value));
+                  if (n >= 60 && n <= 250) setSevenIron(n);
+                }}
+                aria-label="My 7 iron distance in yards"
+                data-testid="seven-iron"
+              />
+              yd
+            </span>
+          </label>
           <label className="flex items-start justify-between gap-3">
             <span>
               Share my location with the club
@@ -281,7 +340,7 @@ function HoleMapView({
 }) {
   const el = useRef<HTMLDivElement>(null);
   const start = greenMiddle(hole) ?? hole.tees[0] ?? { lat: 0, lng: 0 };
-  const ready = useLeafletMap(el, start, 17);
+  const ready = useLeafletMap(el, start, 17, { rotate: true });
   const fixed = useRef<Leaflet.LayerGroup | null>(null);
   const live = useRef<Leaflet.LayerGroup | null>(null);
   const tapRef = useRef(onTap);
@@ -295,7 +354,9 @@ function HoleMapView({
     fixed.current = g;
     live.current = L.layerGroup().addTo(map);
     const mid = greenMiddle(hole);
-    if (hole.tees[0] && mid) L.polyline([ll(hole.tees[0]), ll(mid)], { color: "#fff", weight: 2, opacity: 0.6, dashArray: "4 6" }).addTo(g);
+    const corners = hole.hazards.filter((z) => z.type === "dogleg");
+    if (hole.tees[0] && mid)
+      L.polyline([hole.tees[0], ...corners, mid].map(ll), { color: "#fff", weight: 2, opacity: 0.7, dashArray: "4 6" }).addTo(g);
     for (const t of hole.tees)
       L.marker(ll(t), { icon: dot(L, TEE_COLOUR, "T", 20, "#111"), keyboard: false }).bindTooltip(esc(`${t.name} tee`)).addTo(g);
     for (const k of ["front", "back"] as const) {
@@ -305,7 +366,9 @@ function HoleMapView({
     if (mid) L.marker(ll(mid), { icon: dot(L, GREEN_COLOUR, "⚑", 24), keyboard: false }).bindTooltip("Middle of green").addTo(g);
     for (const z of hole.hazards)
       L.marker(ll(z), { icon: dot(L, HAZARD_COLOURS[z.type], "", 14), keyboard: false }).bindTooltip(esc(z.label)).addTo(g);
+    // Tee at the bottom, green at the top, like a yardage book.
     const b = holeBounds(hole);
+    if (hole.tees[0] && mid) pointUp(map, bearing(hole.tees[0], mid));
     if (b) map.fitBounds([ll(b[0]), ll(b[1])], { padding: [30, 30], maxZoom: 18 });
     map.on("click", (e: Leaflet.LeafletMouseEvent) => tapRef.current({ lat: e.latlng.lat, lng: e.latlng.lng }));
     return () => {

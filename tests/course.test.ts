@@ -2,6 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   along,
+  bearing,
+  suggestClub,
   cardRound,
   distanceToSegment,
   formatDistance,
@@ -158,4 +160,28 @@ test("which round a phone scorecard makes", () => {
   assert.deepEqual(cardRound({ date: "2026-12-12", scores: s(1, 9) }), { holes: 9, start: 1 });
   assert.deepEqual(cardRound({ date: "2026-12-12", scores: s(10, 18) }), { holes: 9, start: 10 });
   assert.equal(cardRound({ date: "2026-12-12", scores: s(1, 8) }), null);
+});
+
+test("compass bearing from tee to green", () => {
+  near(bearing({ lat: 12.9, lng: 74.9 }, { lat: 12.91, lng: 74.9 }), 0, 0.01);
+  near(bearing({ lat: 12.9, lng: 74.9 }, { lat: 12.9, lng: 74.91 }), 90, 0.01);
+  near(bearing({ lat: 12.9, lng: 74.9 }, { lat: 12.89, lng: 74.9 }), 180, 0.01);
+  near(bearing({ lat: 12.9, lng: 74.9 }, { lat: 12.9, lng: 74.89 }), 270, 0.01);
+});
+
+test("suggested club", () => {
+  const yd = (y: number) => y * 0.9144;
+  assert.equal(suggestClub(yd(150)), "7 iron");
+  assert.equal(suggestClub(yd(152)), "7 iron"); // a few yards over still the same club
+  assert.equal(suggestClub(yd(158)), "6 iron");
+  assert.equal(suggestClub(yd(118)), "Pitching wedge");
+  assert.equal(suggestClub(yd(400)), "Driver");
+  assert.equal(suggestClub(yd(30)), "Chip or pitch");
+  assert.equal(suggestClub(yd(8)), "Putter or chip");
+  // A longer hitter (7 iron 170) takes less club.
+  assert.equal(suggestClub(yd(150), 170), "9 iron");
+  // A shorter hitter (7 iron 120) takes more.
+  assert.equal(suggestClub(yd(150), 120), "5 wood");
+  assert.equal(suggestClub(null), null);
+  assert.equal(suggestClub(yd(150), 9999), "7 iron"); // silly setting ignored
 });
