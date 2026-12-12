@@ -17,9 +17,9 @@ export default async function PlayerPage({ params }: { params: Promise<{ club: s
 
   return (
     <div className="mx-auto max-w-2xl">
-      <Link href={`/${slug}/players`} className="text-sm text-neutral-600">← Players</Link>
+      <Link href={`/${slug}/players`} className="inline-flex min-h-11 items-center text-sm text-muted">← Players</Link>
       <div className="mt-2 flex items-end justify-between">
-        <h1 className="text-xl font-semibold">{p.name as string}</h1>
+        <h1>{p.name as string}</h1>
         <div className="text-right">
           <div className="text-3xl font-semibold">{formatIndex(history.index)}</div>
           <div className="text-xs text-neutral-500">Club handicap index</div>

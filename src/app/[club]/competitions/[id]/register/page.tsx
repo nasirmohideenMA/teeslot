@@ -20,7 +20,7 @@ export default async function RegisterPage({ params }: { params: Promise<{ club:
   return (
     <div className="mx-auto max-w-lg space-y-4">
       <div>
-        <h1 className="text-xl font-semibold">{comp.name}</h1>
+        <h1>{comp.name}</h1>
         <p className="text-sm text-neutral-600">
           {club.name} · {formatDate(comp.play_date, "long")} · {formatName(comp.format, comp.scoring, comp.team_size)} ·{" "}
           {comp.shotgun ? `shotgun ${formatTime(comp.start_time)}` : `from ${formatTime(comp.start_time)}`}

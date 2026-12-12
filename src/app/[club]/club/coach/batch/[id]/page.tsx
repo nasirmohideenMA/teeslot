@@ -32,12 +32,11 @@ export default async function BatchRun({
     const mine = att.filter((a) => a.enrolment_id === eid);
     return `${mine.filter((a) => a.present).length} of ${mine.length}`;
   };
-  const ended = batch.end_date <= u.now.date || past.length >= sessions.length - 2;
 
   return (
     <div className="mx-auto max-w-lg">
-      <Link href={`/${slug}/club/coach${batch.coach_id ? `?coach=${batch.coach_id}` : ""}`} className="text-sm text-neutral-600">← My coaching</Link>
-      <h1 className="mt-2 text-xl font-semibold">{batch.name}</h1>
+      <Link href={`/${slug}/club/coach${batch.coach_id ? `?coach=${batch.coach_id}` : ""}`} className="inline-flex min-h-11 items-center text-sm text-muted">← My coaching</Link>
+      <h1 className="mt-2">{batch.name}</h1>
       <p className="text-sm text-neutral-600">
         {daysLabel(batch.days)} {formatTime(batch.start_time)}–{formatTime(batch.end_time)} · {formatDate(batch.start_date)} to {formatDate(batch.end_date)}
       </p>
@@ -79,7 +78,7 @@ export default async function BatchRun({
 
       <h2 className="mt-8 font-semibold">Progress notes</h2>
       <p className="mt-1 text-sm text-neutral-600">
-        {ended ? "The term is ending: write" : "At the end of term, write"} a short note and a rating for each student. Parents see them in the app.
+        A note and rating per student. Parents see them.
       </p>
       <ul className="mt-2 space-y-3">
         {students.map((s) => (

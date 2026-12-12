@@ -13,7 +13,7 @@ export default async function CheckinQr({ params }: { params: Promise<{ club: st
   return (
     <div className="mx-auto max-w-md text-center">
       <div className="mb-3 flex items-center justify-between print:hidden">
-        <Link href={`/${slug}/staff`} className="text-sm text-neutral-600">← Tee sheet</Link>
+        <Link href={`/${slug}/staff`} className="inline-flex min-h-11 items-center text-sm text-muted">← Tee sheet</Link>
         <PrintButton />
       </div>
       <h1 className="text-2xl font-semibold">{club.name}</h1>

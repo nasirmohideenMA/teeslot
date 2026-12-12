@@ -20,7 +20,7 @@ export default async function EventsPage({ params }: { params: Promise<{ club: s
     <div className="mx-auto max-w-2xl">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold">Events</h1>
+          <h1>Events</h1>
           <p className="text-sm text-neutral-600">
             <Link href={`/${slug}/leagues`} className="underline">Order of merit and interclub matches</Link>
           </p>

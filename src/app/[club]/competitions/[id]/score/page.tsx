@@ -27,7 +27,7 @@ export default async function ScorePage({
   const groupNo = staff && asked ? asked : mine?.group_no;
   const group = groups.find((g) => g.group_no === groupNo);
 
-  const back = <Link href={base} className="text-sm text-neutral-600">← {comp.name}</Link>;
+  const back = <Link href={base} className="inline-flex min-h-11 items-center text-sm text-muted">← {comp.name}</Link>;
   if (comp.results_published)
     return (
       <div className="mx-auto max-w-lg space-y-2">
@@ -41,7 +41,7 @@ export default async function ScorePage({
     return (
       <div className="mx-auto max-w-lg space-y-3">
         {back}
-        <h1 className="text-xl font-semibold">Enter scores</h1>
+        <h1>Enter scores</h1>
         {staff ? (
           groups.length ? (
             <ul className="card divide-y divide-neutral-100">
@@ -95,12 +95,11 @@ export default async function ScorePage({
     <div className="mx-auto max-w-lg space-y-3">
       {back}
       <div className="flex items-baseline justify-between gap-2">
-        <h1 className="text-xl font-semibold">Group {group.group_no} scores</h1>
+        <h1>Group {group.group_no} scores</h1>
         <Link href={`${base}/leaderboard`} className="text-sm text-brand underline">Leaderboard</Link>
       </div>
       <p className="text-sm text-neutral-600">
-        One phone scores the whole group. Tap + or − for each player, then save the hole. Strokes are the real number taken; the app works out net
-        {comp.scoring === "stableford" ? " and points" : ""}.
+        Tap + or − for each player, then save the hole.
       </p>
       <ScoreEntry
         slug={slug}

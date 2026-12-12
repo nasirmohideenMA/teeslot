@@ -18,3 +18,6 @@ insert into clubs (slug, name, brand_color, desk_phone, rules) values (
     "guestFeeWeekend": 1500
   }'::jsonb
 ) on conflict (slug) do nothing;
+
+-- Club logo and app icons (public/clubs/pilikula).
+update clubs set logo = '/clubs/pilikula' where slug = 'pilikula' and logo is null;

@@ -13,7 +13,7 @@ export default function RunBilling({ slug, fy }: { slug: string; fy: string }) {
     start(async () => setState(await runBilling(slug, what)));
   };
   return (
-    <div className="card mt-4 space-y-2 p-4">
+    <div className="space-y-2">
       <div className="flex flex-wrap gap-2">
         <button
           className="btn"
@@ -30,10 +30,7 @@ export default function RunBilling({ slug, fy }: { slug: string; fy: string }) {
           Add this month&apos;s late interest
         </button>
       </div>
-      <p className="text-xs text-neutral-500">
-        Both are safe to press again: nobody is charged twice for the same year or month. New members joining
-        later get their share of the year when you press it again.
-      </p>
+      <p className="text-xs text-neutral-500">Safe to press again: nobody is charged twice.</p>
       <Message state={state} />
     </div>
   );

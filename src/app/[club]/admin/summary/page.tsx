@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { requireMember } from "@/lib/data";
+import { requirePermission } from "@/lib/data";
 import { guestMonths, monthRows } from "@/lib/booking-data";
 import { DAY_NAMES_LONG, summarize } from "@/lib/booking";
 import { formatMoney } from "@/lib/billing";
@@ -23,9 +23,10 @@ export default async function Summary({
   searchParams: Promise<{ month?: string }>;
 }) {
   const slug = (await params).club;
-  const { club, now } = await requireMember(slug, ["admin"]);
+  const { club, member, now } = await requirePermission(slug, "reports"); // committee: view only
+  const admin = member.role === "admin";
   const sp = await searchParams;
-  const month = /^\d{4}-\d{2}$/.test(sp.month ?? "") ? sp.month! : now.date.slice(0, 7);
+  const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(sp.month ?? "") ? sp.month! : now.date.slice(0, 7);
   const [rows, guests] = await Promise.all([monthRows(club.id, month), guestMonths(club.id, month)]);
   const s = summarize(rows);
   const maxHour = Math.max(1, ...s.byHour.map((h) => h.rounds));
@@ -33,9 +34,11 @@ export default async function Summary({
 
   return (
     <div className="mx-auto max-w-2xl">
-      <Link href={`/${slug}/admin`} className="text-sm text-neutral-600">← Club settings</Link>
+      <Link href={`/${slug}${admin ? "/admin" : "/manage"}`} className="inline-flex min-h-11 items-center text-sm text-muted">
+        ← {admin ? "Club settings" : "Club at a glance"}
+      </Link>
       <div className="mt-2 flex flex-wrap items-center gap-2">
-        <h1 className="mr-auto text-xl font-semibold">Monthly summary · {monthName(month)}</h1>
+        <h1 className="mr-auto">Monthly summary · {monthName(month)}</h1>
         <Link className="btn-quiet" href={`/${slug}/admin/summary?month=${shift(month, -1)}`}>‹ Prev</Link>
         <Link className="btn-quiet" href={`/${slug}/admin/summary?month=${shift(month, 1)}`}>Next ›</Link>
         <a className="btn-quiet" href={`/${slug}/admin/summary/export?month=${month}`}>Download CSV</a>

@@ -1,13 +1,39 @@
+import type { Metadata, Viewport } from "next";
 import Link from "next/link";
-import { currentMember } from "@/lib/data";
-import { can } from "@/lib/permissions";
+import { currentMember, getClub, needsConsent } from "@/lib/data";
 import { signOut } from "@/lib/actions";
+import { AppNav, SubTabs, type Tab } from "@/components/ui/AppNav";
 import ConsentScreen from "@/components/booking/ConsentScreen";
 import { currentVisitor } from "@/lib/extras-data";
+import InstallPrompt from "@/components/ui/InstallPrompt";
+import { appName } from "@/lib/app-icons";
 
-export async function generateMetadata({ params }: { params: Promise<{ club: string }> }) {
-  const { club } = await currentMember((await params).club);
-  return { title: `${club.name} · TeeSlot` };
+// Installed on a phone's home screen, the app opens full screen (no browser bar): see manifest.webmanifest.
+export async function generateMetadata({ params }: { params: Promise<{ club: string }> }): Promise<Metadata> {
+  const slug = (await params).club;
+  const club = await getClub(slug);
+  if (!club) return { title: "TeeSlot" };
+  const icons = club.logo ?? "";
+  return {
+    title: `${club.name} · TeeSlot`,
+    manifest: `/${slug}/manifest.webmanifest`,
+    icons: {
+      icon: club.logo ? [{ url: `${icons}/icon-192.png`, sizes: "192x192", type: "image/png" }] : undefined,
+      apple: club.logo ? `${icons}/apple-touch-icon.png` : "/apple-icon.png",
+    },
+    appleWebApp: { capable: true, title: appName(club.name), statusBarStyle: "black-translucent" },
+    other: { "apple-mobile-web-app-capable": "yes" },
+  };
+}
+
+export async function generateViewport({ params }: { params: Promise<{ club: string }> }): Promise<Viewport> {
+  const club = await getClub((await params).club);
+  return {
+    width: "device-width",
+    initialScale: 1,
+    viewportFit: "cover",
+    themeColor: club?.brand_color ?? "#1f6f43",
+  };
 }
 
 export default async function ClubLayout({
@@ -21,67 +47,85 @@ export default async function ClubLayout({
   const { club, member } = await currentMember(slug);
   // Non-member logins (academy parents, lesson clients) only ever see the Club pages.
   const visitor = member ? null : await currentVisitor(slug);
-  // Menu: one line per page. "show" decides who sees it.
-  const nav: { href: string; label: string; show: boolean }[] = member
+  // Menu: a few tabs (bottom bar on phones, top bar on desktop). "match" lists the pages that belong to each tab.
+  const manage = !!member && member.role !== "member";
+  const tabs: Tab[] = member
     ? [
-        { href: "", label: "Book", show: true },
-        { href: "/bookings", label: "My bookings", show: true },
-        { href: "/scores", label: "Scores", show: true },
-        { href: "/course", label: "Course", show: true },
-        { href: "/competitions", label: "Competitions", show: true },
-        // Club hub: events, find a game, order of merit, members, lessons, academy, range, notices.
-        { href: "/club", label: "Club", show: true },
-        { href: "/account", label: "My account", show: true },
-        { href: "/staff", label: "Tee sheet", show: can(member, "teesheet") },
-        { href: "/billing", label: "Billing", show: can(member, "billing") },
-        { href: "/admin", label: "Club settings", show: member.role === "admin" },
+        { href: "", label: "Book", icon: "book", match: ["", "/book", "/slot", "/checkin"] },
+        { href: "/bookings", label: "My golf", icon: "golf", match: ["/bookings", "/scores", "/competitions", "/course", "/players"] },
+        { href: "/club", label: "Club", icon: "club", match: ["/club", "/events", "/games", "/leagues", "/directory"] },
+        { href: "/me", label: "Me", icon: "me", match: ["/me", "/account", "/profile", "/invoices", "/groups", "/privacy", "/sponsor"] },
+        ...(manage
+          ? [{ href: "/manage", label: "Manage", icon: "manage" as const, match: MANAGE_PATHS }]
+          : []),
       ]
     : visitor
       ? [
-          { href: "/club", label: "Club", show: true },
-          { href: "/club/lessons", label: "Lessons", show: true },
-          { href: "/club/academy", label: "Academy", show: true },
-          { href: "/club/payments", label: "Payments", show: true },
+          { href: "/club", label: "Club", icon: "club", match: ["/club"] },
+          { href: "/club/lessons", label: "Lessons", icon: "lessons", match: ["/club/lessons"] },
+          { href: "/club/academy", label: "Academy", icon: "academy", match: ["/club/academy"] },
+          { href: "/club/payments", label: "Payments", icon: "pay", match: ["/club/payments"] },
         ]
       : [];
-  const signedIn = !!(member || visitor);
+  // Privacy consent is asked once, at first sign-in, only after the club turns it on (at rollout).
+  const consent = needsConsent(club, member);
+  const showNav = !!((member && !consent) || visitor);
   return (
     <div style={{ ["--brand" as string]: club.brand_color }} className="min-h-dvh">
-      <header className="bg-brand text-white print:hidden">
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3">
-          <Link href={visitor ? `/${slug}/club` : `/${slug}`} className="text-lg font-semibold">
-            {club.name}
+      <header className="sticky top-0 z-30 bg-brand pt-[env(safe-area-inset-top)] text-white print:hidden">
+        <div className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-3 px-[max(1rem,env(safe-area-inset-left))]">
+          <Link
+            href={visitor ? `/${slug}/club` : `/${slug}`}
+            className="flex min-w-0 items-center gap-2.5 text-base font-semibold"
+          >
+            {club.logo && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={`${club.logo}/logo-96.png`} alt="" width={36} height={36} className="size-9 shrink-0 rounded-lg" />
+            )}
+            <span className="truncate">{club.name}</span>
           </Link>
-          {signedIn && (
+          {showNav && <AppNav slug={slug} tabs={tabs} place="top" />}
+          {visitor && (
             <form action={signOut.bind(null, slug)}>
-              <button className="text-sm text-white/80 hover:text-white">Sign out</button>
+              <button className="min-h-11 px-1 text-sm text-white/80 hover:text-white">Sign out</button>
             </form>
           )}
         </div>
-        {((member && member.consent_at) || visitor) && (
-          <nav className="mx-auto flex max-w-5xl gap-1 overflow-x-auto px-2 pb-2 text-sm">
-            {nav
-              .filter((n) => n.show)
-              .map((n) => (
-                <NavLink key={n.href} href={`/${slug}${n.href}`}>
-                  {n.label}
-                </NavLink>
-              ))}
-          </nav>
-        )}
       </header>
-      <main className="mx-auto max-w-5xl px-4 py-5">
+      <main className={`mx-auto max-w-5xl px-[max(1rem,env(safe-area-inset-left))] pt-5 ${showNav ? "pb-[calc(var(--nav-h)+env(safe-area-inset-bottom)+2rem)] md:pb-10" : "pb-10"}`}>
+        {member && !consent && (
+          <SubTabs
+            slug={slug}
+            items={[
+              { href: "/bookings", label: "Bookings" },
+              { href: "/scores", label: "Scores" },
+              { href: "/competitions", label: "Competitions" },
+              { href: "/course", label: "Course" },
+            ]}
+          />
+        )}
         {/* First sign-in: members accept the privacy notice before using the app (DPDP Act). */}
-        {member && !member.consent_at ? <ConsentScreen slug={slug} club={club.name} /> : children}
+        {consent ? <ConsentScreen slug={slug} club={club.name} /> : children}
       </main>
+      {showNav && <AppNav slug={slug} tabs={tabs} place="bottom" />}
+      <InstallPrompt name={appName(club.name)} raised={showNav} />
     </div>
   );
 }
 
-function NavLink({ href, children }: { href: string; children: React.ReactNode }) {
-  return (
-    <Link href={href} className="whitespace-nowrap rounded-md px-3 py-1.5 text-white/90 hover:bg-white/15">
-      {children}
-    </Link>
-  );
-}
+/** Staff and secretary pages: all reached from the Manage tab. */
+const MANAGE_PATHS = [
+  "/manage",
+  "/staff",
+  "/billing",
+  "/admin",
+  "/club/coaches",
+  "/club/academy/manage",
+  "/club/visitors",
+  "/club/charges",
+  "/club/range/desk",
+  "/club/settings",
+  "/competitions/new",
+  "/leagues/manage",
+  "/events/new",
+];

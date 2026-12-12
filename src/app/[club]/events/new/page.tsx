@@ -7,8 +7,8 @@ export default async function NewEvent({ params }: { params: Promise<{ club: str
   await requirePermission(slug, "events");
   return (
     <div className="mx-auto max-w-lg">
-      <Link href={`/${slug}/events`} className="text-sm text-neutral-600">← Events</Link>
-      <h1 className="mt-2 text-xl font-semibold">New event</h1>
+      <Link href={`/${slug}/events`} className="inline-flex min-h-11 items-center text-sm text-muted">← Events</Link>
+      <h1 className="mt-2">New event</h1>
       <EventForm
         slug={slug}
         id={null}

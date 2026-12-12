@@ -19,6 +19,8 @@ export type Club = {
   billing: BillingSettings;
   tv_key: string;
   checkin_key: string;
+  consent_required: boolean; // ask each person for privacy consent once, at first sign-in
+  logo: string | null; // folder in /public with logo and app icons, e.g. "/clubs/pilikula"
 };
 
 export type Member = {
@@ -36,6 +38,7 @@ export type Member = {
   photo: string | null;
   show_phone: boolean;
   consent_at: string | null;
+  club_role: string | null; // title shown with the name: Captain, Treasurer, Coach…
 };
 
 export type Player = {
@@ -96,6 +99,10 @@ export async function requireMember(slug: string, roles?: Member["role"][]) {
   if (roles && !roles.includes(member.role)) redirect(`/${slug}`);
   return { club, member, now: clubNow(club.timezone) };
 }
+
+/** Must this person accept the privacy notice before using the app? Only once the club has turned consent on. */
+export const needsConsent = (club: Pick<Club, "consent_required">, m: Pick<Member, "consent_at"> | null) =>
+  !!m && club.consent_required && !m.consent_at;
 
 /** Desk staff who run the tee sheet (can book for others and override rules). */
 export const isStaff = (m: Member) => can(m, "teesheet");

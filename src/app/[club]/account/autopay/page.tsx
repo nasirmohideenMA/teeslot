@@ -25,9 +25,9 @@ export default async function MyAutopay({ params }: { params: Promise<{ club: st
 
   return (
     <div className="mx-auto max-w-lg">
-      <Link href={`/${slug}/account`} className="text-sm text-neutral-600">← My account</Link>
-      <h1 className="mt-2 text-xl font-semibold">UPI Autopay</h1>
-      <p className="text-sm text-neutral-600">Pay your club dues automatically from your bank through UPI. You can cancel any time.</p>
+      <Link href={`/${slug}/account`} className="inline-flex min-h-11 items-center text-sm text-muted">← My account</Link>
+      <h1 className="mt-2">UPI Autopay</h1>
+      <p className="text-sm text-neutral-600">Dues paid from your bank by UPI. Cancel any time.</p>
       {test && (
         <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
           <strong>Test mode:</strong> this is a trial of UPI Autopay. No money will be taken from your bank.

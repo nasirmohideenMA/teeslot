@@ -8,6 +8,7 @@ export default function LoginForm({ slug, testMode }: { slug: string; testMode: 
   const [sent, send, sending] = useActionState(requestCode.bind(null, slug), undefined);
   const [checked, verify, verifying] = useActionState(verifySignIn.bind(null, slug), undefined);
   const phone = checked?.phone ?? sent?.phone;
+  const name = sent?.name;
   const codeStep = sent?.step === "code" || checked?.step === "code";
 
   if (!codeStep) {
@@ -23,6 +24,7 @@ export default function LoginForm({ slug, testMode }: { slug: string; testMode: 
   return (
     <form action={verify} className="mt-6 space-y-3">
       <input type="hidden" name="phone" value={phone} />
+      {name && <p className="text-lg font-semibold">Hello, {name}</p>}
       <p className="text-sm text-neutral-600">We sent a 6 digit code to {phone}.</p>
       {testMode && (
         <p className="rounded-lg bg-amber-50 p-2 text-sm text-amber-800">Test mode: the code is 123456.</p>
@@ -31,6 +33,7 @@ export default function LoginForm({ slug, testMode }: { slug: string; testMode: 
       <input id="code" name="code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} className="input tracking-widest" autoFocus required />
       <Message state={checked} />
       <button className="btn w-full" disabled={verifying}>{verifying ? "Checking…" : "Sign in"}</button>
+      <a href={`/${slug}/login`} className="btn-quiet w-full">{name ? "Not you? Use another number" : "Use another number"}</a>
     </form>
   );
 }

@@ -23,7 +23,7 @@ export default async function LeaguesPage({
   if (!season)
     return (
       <div className="mx-auto max-w-2xl">
-        <h1 className="text-xl font-semibold">Order of merit</h1>
+        <h1>Order of merit</h1>
         <p className="mt-2 text-neutral-600">The club hasn&apos;t started a season yet.</p>
         {staff && <Link href={`/${slug}/leagues/manage`} className="btn mt-4">Set up a season</Link>}
       </div>
@@ -43,7 +43,7 @@ export default async function LeaguesPage({
     <div className="mx-auto max-w-2xl space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold">Order of merit {season.name}</h1>
+          <h1>Order of merit {season.name}</h1>
           <p className="text-sm text-neutral-600">
             {formatDate(season.starts_on)} to {formatDate(season.ends_on)} · {events.length} {events.length === 1 ? "event" : "events"}
           </p>

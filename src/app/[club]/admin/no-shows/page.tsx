@@ -18,11 +18,9 @@ export default async function NoShows({ params }: { params: Promise<{ club: stri
     group by m.id order by n desc, m.name`;
   return (
     <div className="mx-auto max-w-2xl">
-      <Link href={`/${slug}/admin`} className="text-sm text-neutral-600">← Club settings</Link>
-      <h1 className="mt-2 text-xl font-semibold">No-shows</h1>
-      <p className="mt-1 text-sm text-neutral-600">
-        Members marked as no-show on the tee sheet since {formatDate(since)} (last 90 days). Each got a WhatsApp warning. Nobody is blocked from booking.
-      </p>
+      <Link href={`/${slug}/admin`} className="inline-flex min-h-11 items-center text-sm text-muted">← Club settings</Link>
+      <h1 className="mt-2">No-shows</h1>
+      <p className="muted mt-1">Since {formatDate(since)} (90 days).</p>
       {rows.length === 0 ? (
         <p className="mt-4 text-neutral-600">No no-shows in the last 90 days.</p>
       ) : (

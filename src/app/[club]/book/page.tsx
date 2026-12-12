@@ -1,7 +1,8 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { clubMembers, isStaff, requireMember } from "@/lib/data";
 import { guestFeeFor } from "@/lib/rules";
-import { formatDate, formatTime } from "@/lib/time";
+import { formatDate, formatTime, isClock, isDay } from "@/lib/time";
 import BookingForm from "@/components/BookingForm";
 import { dayBuggyUse, groupsOf } from "@/lib/booking-data";
 import { buggiesFree, greenFeeFor } from "@/lib/booking";
@@ -17,6 +18,12 @@ export default async function ConfirmPage({
   const { date = "", time = "", tee = "", staff, with: withIds = "" } = await searchParams;
   const { club, member } = await requireMember(slug);
   const staffMode = staff === "1" && isStaff(member);
+  // A tee time is needed: an old or hand-typed link without one goes back to the tee time picker.
+  const okDate = isDay(date);
+  if (!okDate || !isClock(time) || !club.rules.startTees.includes(tee)) {
+    const q = okDate ? `?date=${date}` : "";
+    redirect(staffMode ? `/${slug}/staff${q}` : `/${slug}${q}`);
+  }
   const members = (await clubMembers(club.id)).map((m) => ({ id: m.id, name: m.name, category: m.category }));
   const [groups, use] = await Promise.all([
     staffMode ? [] : groupsOf(club.id, { kind: "regular", ownerId: member.id }),
@@ -37,7 +44,7 @@ export default async function ConfirmPage({
 
   return (
     <div className="mx-auto max-w-lg">
-      <Link href={back} className="text-sm text-neutral-600">← Back</Link>
+      <Link href={back} className="inline-flex min-h-11 items-center text-sm text-muted">← Back</Link>
       <div className="card mt-3 p-4">
         <div className="text-sm text-neutral-500">{formatDate(date, "long")}</div>
         <div className="text-2xl font-semibold">{formatTime(time)}</div>

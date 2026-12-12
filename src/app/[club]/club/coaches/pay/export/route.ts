@@ -12,7 +12,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ club: st
   if (!club || !can(member, "academy")) return new Response("Not allowed", { status: 403 });
   const today = clubNow(club.timezone).date;
   const m = new URL(req.url).searchParams.get("month") ?? "";
-  const month = /^\d{4}-\d{2}$/.test(m) ? m : today.slice(0, 7);
+  const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(m) ? m : today.slice(0, 7);
   const rupees = (p: number) => (p / 100).toFixed(2);
   const rows: unknown[][] = [["Coach", "Line", "Date", "Detail", "Fee", "Coach pay"]];
   for (const s of await coachStatements(club, month, today)) {

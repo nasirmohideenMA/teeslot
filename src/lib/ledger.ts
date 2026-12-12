@@ -205,7 +205,7 @@ export async function runDues(club: Club, today: string, by: string) {
   const s = club.billing;
   const heads = await db()`
     select id, name, category, to_char(joined_on, 'YYYY-MM-DD') as joined_on from members
-    where club_id = ${club.id} and active and family_of is null and role = 'member'`;
+    where club_id = ${club.id} and active and family_of is null and (role = 'member' or lower(category) <> 'staff')`;
   let count = 0;
   let missingFee = 0;
   for (const m of heads) {

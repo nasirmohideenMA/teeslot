@@ -7,10 +7,11 @@ const inter = Inter({ variable: "--font-inter", subsets: ["latin"] });
 export const metadata: Metadata = {
   title: "TeeSlot",
   description: "Tee time booking for golf clubs",
+  manifest: "/manifest.webmanifest",
   appleWebApp: { capable: true, title: "TeeSlot", statusBarStyle: "default" },
 };
 
-export const viewport: Viewport = { themeColor: "#1f6f43", width: "device-width", initialScale: 1 };
+export const viewport: Viewport = { themeColor: "#1f6f43", width: "device-width", initialScale: 1, viewportFit: "cover" };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (

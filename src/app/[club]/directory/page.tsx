@@ -1,3 +1,5 @@
+import Link from "next/link";
+import { SearchBox, shownCount } from "@/components/ui/Search";
 import { requireMember } from "@/lib/data";
 import { db } from "@/lib/db";
 import Avatar from "@/components/booking/Avatar";
@@ -8,38 +10,49 @@ export default async function Directory({
   searchParams,
 }: {
   params: Promise<{ club: string }>;
-  searchParams: Promise<{ q?: string }>;
+  searchParams: Promise<{ q?: string; n?: string }>;
 }) {
   const slug = (await params).club;
   const { club } = await requireMember(slug);
-  const q = ((await searchParams).q ?? "").trim();
+  const sp = await searchParams;
+  const q = (sp.q ?? "").trim();
+  const n = shownCount(sp.n);
   const rows = await db()`
     select id, name, category, photo, case when show_phone then phone end as phone from members
-    where club_id = ${club.id} and active and role = 'member'
+    where club_id = ${club.id} and active and (role = 'member' or lower(category) <> 'staff')
       ${q ? db()`and name ilike ${"%" + q.replace(/[%_\\]/g, "\\$&") + "%"}` : db()``}
-    order by name limit 300`;
+    order by name limit ${n + 1}`;
+  const more = rows.length > n;
+  const shown = rows.slice(0, n);
   return (
     <div className="mx-auto max-w-lg">
-      <h1 className="text-xl font-semibold">Members</h1>
-      <form className="mt-3 flex gap-2">
-        <input name="q" defaultValue={q} className="input" placeholder="Search by name" aria-label="Search by name" />
-        <button className="btn-quiet">Search</button>
-      </form>
-      <ul className="card mt-3 divide-y divide-neutral-100">
-        {rows.map((m) => (
-          <li key={m.id} className="flex items-center gap-3 p-3">
+      <h1>Members</h1>
+      <div className="mt-4">
+        <SearchBox q={q} />
+      </div>
+      <ul className="card mt-3 divide-y divide-line">
+        {shown.map((m) => (
+          <li key={m.id} className="flex min-h-14 items-center gap-3 px-4 py-2">
             <Avatar name={m.name} photo={m.photo} />
             <div className="min-w-0 flex-1">
               <div className="truncate font-medium">{m.name}</div>
               <div className="text-xs text-neutral-500">{m.category}</div>
             </div>
             {m.phone && (
-              <a href={`tel:${m.phone}`} className="text-sm text-brand underline">{m.phone}</a>
+              <a href={`tel:${m.phone}`} className="flex min-h-11 items-center text-sm text-brand underline">{m.phone}</a>
             )}
           </li>
         ))}
-        {!rows.length && <li className="p-3 text-sm text-neutral-500">No members found.</li>}
+        {!rows.length && <li className="p-4 text-sm text-muted">No members found.</li>}
       </ul>
+      {more && (
+        <div className="mt-3 flex items-center justify-between gap-3 px-1 text-sm text-muted">
+          <span>First {n} shown. Search to find others.</span>
+          <Link href={`/${slug}/directory?${new URLSearchParams({ ...(q ? { q } : {}), n: String(n + 20) })}`} className="btn-quiet">
+            Show more
+          </Link>
+        </div>
+      )}
     </div>
   );
 }

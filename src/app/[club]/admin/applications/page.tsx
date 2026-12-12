@@ -17,8 +17,8 @@ export default async function Applications({ params }: { params: Promise<{ club:
   return (
     <div className="grid gap-8 lg:grid-cols-[1fr_22rem]">
       <section>
-        <Link href={`/${slug}/admin`} className="text-sm text-neutral-600">← Club settings</Link>
-        <h1 className="mt-2 text-xl font-semibold">Membership applications</h1>
+        <Link href={`/${slug}/admin`} className="inline-flex min-h-11 items-center text-sm text-muted">← Club settings</Link>
+        <h1 className="mt-2">Membership applications</h1>
         <p className="text-sm text-neutral-600">
           The public apply page is <Link href={`/${slug}/apply`} className="underline">/{slug}/apply</Link>. Share it on the club website or WhatsApp.
         </p>

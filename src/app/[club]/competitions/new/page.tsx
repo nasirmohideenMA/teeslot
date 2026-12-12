@@ -10,8 +10,8 @@ export default async function NewCompetition({ params }: { params: Promise<{ clu
   const tees = await teeSets(club.id);
   return (
     <div className="mx-auto max-w-2xl">
-      <Link href={`/${slug}/competitions`} className="text-sm text-neutral-600">← Competitions</Link>
-      <h1 className="mt-2 mb-4 text-xl font-semibold">New competition</h1>
+      <Link href={`/${slug}/competitions`} className="inline-flex min-h-11 items-center text-sm text-muted">← Competitions</Link>
+      <h1 className="mt-2 mb-4">New competition</h1>
       {!tees.length && (
         <p className="mb-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
           Add the course tees in <Link href={`/${slug}/admin`} className="underline">Club settings</Link> first, so handicaps and scores can be worked out.

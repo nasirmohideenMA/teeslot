@@ -11,7 +11,7 @@ export function SeasonForm({ slug, defaults }: { slug: string; defaults: { name:
   const [state, action, pending] = useActionState(saveSeason.bind(null, slug), undefined);
   const kept = useKeptForm(state, action);
   return (
-    <form ref={kept.ref} onSubmit={kept.onSubmit} className="card grid grid-cols-2 gap-3 p-4">
+    <form ref={kept.ref} onSubmit={kept.onSubmit} className="grid grid-cols-2 gap-3">
       <div className="col-span-2">
         <label className="label" htmlFor="s-name">Season name</label>
         <input id="s-name" name="name" className="input" defaultValue={defaults.name} />
@@ -27,7 +27,7 @@ export function SeasonForm({ slug, defaults }: { slug: string; defaults: { name:
       <div className="col-span-2">
         <label className="label" htmlFor="s-points">Points for 1st, 2nd, 3rd…</label>
         <input id="s-points" name="points" className="input" defaultValue={defaults.points} />
-        <p className="mt-1 text-xs text-neutral-500">Places after the end of the list get no points. Saving a season with the same name updates it.</p>
+        <p className="mt-1 text-xs text-neutral-500">Same name updates the season.</p>
       </div>
       <div className="col-span-2 space-y-2">
         <Message state={state} />
@@ -42,7 +42,7 @@ export function ResultsForm({ slug, members, today }: { slug: string; members: O
   const kept = useKeptForm(state, action);
   const [rows, setRows] = useState(8);
   return (
-    <form ref={kept.ref} onSubmit={kept.onSubmit} className="card space-y-3 p-4">
+    <form ref={kept.ref} onSubmit={kept.onSubmit} className="space-y-3">
       <div className="grid grid-cols-2 gap-3">
         <div>
           <label className="label" htmlFor="r-event">Event</label>
@@ -71,7 +71,7 @@ export function ResultsForm({ slug, members, today }: { slug: string; members: O
         </div>
       ))}
       <button type="button" className="btn-quiet" onClick={() => setRows(rows + 4)}>More rows</button>
-      <p className="text-xs text-neutral-500">Leave points as &quot;auto&quot; to use the season&apos;s points table. Entering the same event and date again replaces those players&apos; results.</p>
+      <p className="text-xs text-neutral-500">&quot;auto&quot; uses the season&apos;s points table.</p>
       <Message state={state} />
       <button className="btn" disabled={pending}>{pending ? "Saving…" : "Save results"}</button>
     </form>
@@ -91,7 +91,7 @@ export function MatchForm({ slug, members, today }: { slug: string; members: Opt
     </select>
   );
   return (
-    <form ref={kept.ref} onSubmit={kept.onSubmit} className="card space-y-3 p-4">
+    <form ref={kept.ref} onSubmit={kept.onSubmit} className="space-y-3">
       <div className="grid grid-cols-2 gap-3">
         <div>
           <label className="label" htmlFor="m-opp">Against</label>
@@ -133,7 +133,7 @@ export function MatchForm({ slug, members, today }: { slug: string; members: Opt
         <label className="label" htmlFor="m-notes">Notes (optional)</label>
         <input id="m-notes" name="notes" className="input" />
       </div>
-      <p className="text-xs text-neutral-500">Leave a game&apos;s players empty to skip it. The overall result is worked out from the games: a win is 1 point, a halved game half a point each.</p>
+      <p className="text-xs text-neutral-500">Empty players = game skipped. Win 1, halve ½.</p>
       <Message state={state} />
       <button className="btn" disabled={pending}>{pending ? "Saving…" : "Save match"}</button>
     </form>

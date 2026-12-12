@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { PERMISSIONS } from "./permissions";
+import { PERMISSIONS, landingFor } from "./permissions";
 import { redirect } from "next/navigation";
 import { db } from "./db";
 import {
@@ -43,7 +43,7 @@ import {
   when,
 } from "./booking-data";
 
-export type FormState = { error?: string; ok?: string; step?: "code"; phone?: string } | undefined;
+export type FormState = { error?: string; ok?: string; step?: "code"; phone?: string; name?: string } | undefined;
 
 /** Keep the last 10 digits, so +91 98450 12345 and 9845012345 match. */
 export async function cleanPhone(raw: string) {
@@ -56,18 +56,20 @@ export async function requestCode(slug: string, _: FormState, form: FormData): P
   const club = await getClubOr404(slug);
   const phone = await cleanPhone(String(form.get("phone") ?? ""));
   if (phone.length !== 10) return { error: "Enter your 10 digit mobile number." };
-  const [m] = await db()`select id from members where club_id = ${club.id} and phone = ${phone} and active
-    union all select id from visitors where club_id = ${club.id} and phone = ${phone} and active`;
+  const [m] = await db()`select name, club_role from members where club_id = ${club.id} and phone = ${phone} and active
+    union all select name, null from visitors where club_id = ${club.id} and phone = ${phone} and active`;
   if (!m) return { error: "This number is not on the club's member list. Please call the desk." };
   await sendCode(phone);
-  return { step: "code", phone };
+  // Greet them by name (and club title), so they know the number is the right one.
+  return { step: "code", phone, name: m.club_role ? `${m.name} · ${m.club_role}` : m.name };
 }
 
 export async function verifySignIn(slug: string, _: FormState, form: FormData): Promise<FormState> {
   const club = await getClubOr404(slug);
   const phone = await cleanPhone(String(form.get("phone") ?? ""));
   const code = String(form.get("code") ?? "").trim();
-  const [m] = await db()`select id, role from members where club_id = ${club.id} and phone = ${phone} and active`;
+  const [m] = await db()`select id, role, permissions, exists (select 1 from coaches c where c.member_id = members.id and c.active) as coach
+    from members where club_id = ${club.id} and phone = ${phone} and active`;
   if (!m) {
     // Not a member: a non-member login (academy parent, lesson client or outside coach) goes to the Club page only.
     const [v] = await db()`select id from visitors where club_id = ${club.id} and phone = ${phone} and active`;
@@ -77,7 +79,8 @@ export async function verifySignIn(slug: string, _: FormState, form: FormData): 
   }
   if (!(await verifyCode(phone, code))) return { step: "code", phone, error: "That code is not right." };
   await setSession({ memberId: m.id, clubId: club.id });
-  redirect(m.role === "member" ? `/${slug}` : `/${slug}/staff`);
+  // Straight to the screen their role needs: members book, the secretary manages, staff go to their area.
+  redirect(`/${slug}${landingFor({ role: m.role, permissions: m.permissions }, { coach: m.coach })}`);
 }
 
 export async function signOut(slug: string) {
@@ -408,6 +411,13 @@ export async function saveClub(slug: string, _: FormState, form: FormData): Prom
   return { ok: "Saved." };
 }
 
+/** Privacy consent at first sign-in: off while testing, the secretary turns it on when the app is rolled out. */
+export async function setConsentRequired(slug: string, form: FormData) {
+  const { club } = await requireMember(slug, ["admin"]);
+  await db()`update clubs set consent_required = ${form.get("consent") === "on"} where id = ${club.id}`;
+  revalidatePath(`/${slug}`, "layout");
+}
+
 /**
  * Paste a member list: one per line, "Name, Mobile, Category[, role]".
  * Existing numbers are updated, new ones added. Nobody is deleted.
@@ -482,10 +492,16 @@ export async function setMemberActive(slug: string, memberId: string, active: bo
   revalidatePath(`/${slug}/admin`);
 }
 
-/** Secretary ticks what a staff member may do. */
+/** Secretary sets a person's club title (Captain, Treasurer…) and, for staff, ticks what they may do. */
 export async function setPermissions(slug: string, memberId: string, form: FormData) {
   const { club } = await requireMember(slug, ["admin"]);
-  const perms = Object.keys(PERMISSIONS).filter((p) => form.get(p) === "on");
-  await db()`update members set permissions = ${perms} where id = ${memberId} and club_id = ${club.id} and role = 'staff'`;
-  revalidatePath(`/${slug}/admin`);
+  const title = String(form.get("clubRole") ?? "").trim().slice(0, 40) || null;
+  await db()`update members set club_role = ${title} where id = ${memberId} and club_id = ${club.id}`;
+  if (form.get("access") === "1") {
+    const perms = Object.keys(PERMISSIONS).filter((p) => form.get(p) === "on");
+    // Nothing ticked would mean "every area" (the default for new staff), so keep at least view-only reports.
+    await db()`update members set permissions = ${perms.length ? perms : ["reports"]}
+      where id = ${memberId} and club_id = ${club.id} and role = 'staff'`;
+  }
+  revalidatePath(`/${slug}`, "layout");
 }

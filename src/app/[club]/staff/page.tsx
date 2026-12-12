@@ -1,7 +1,8 @@
 import Link from "next/link";
+import Fold from "@/components/ui/Fold";
 import { dayBlocks, dayBookings, requirePermission } from "@/lib/data";
 import { addDays, blockFor, slotTimes } from "@/lib/rules";
-import { formatDate, formatTime } from "@/lib/time";
+import { formatDate, formatTime, isDay } from "@/lib/time";
 import { removeBlock } from "@/lib/actions";
 import SheetBooking from "@/components/SheetBooking";
 import BlockForm from "@/components/BlockForm";
@@ -19,7 +20,7 @@ export default async function TeeSheet({
   const slug = (await params).club;
   const { club, now } = await requirePermission(slug, "teesheet");
   const sp = await searchParams;
-  const date = /^\d{4}-\d{2}-\d{2}$/.test(sp.date ?? "") ? sp.date! : now.date;
+  const date = isDay(sp.date ?? "") ? sp.date! : now.date;
   const { rules } = club;
   const [bookings, blocks, reserved] = await Promise.all([
     dayBookings(club.id, date),
@@ -44,7 +45,7 @@ export default async function TeeSheet({
   return (
     <div>
       <div className="flex flex-wrap items-center gap-2">
-        <h1 className="mr-auto text-xl font-semibold">Tee sheet · {formatDate(date, "long")}</h1>
+        <h1 className="mr-auto">Tee sheet · {formatDate(date, "long")}</h1>
         <Link className="btn-quiet" href={`/${slug}/staff?date=${addDays(date, -1)}`}>‹ Prev</Link>
         <Link className="btn-quiet" href={`/${slug}/staff?date=${now.date}`}>Today</Link>
         <Link className="btn-quiet" href={`/${slug}/staff?date=${addDays(date, 1)}`}>Next ›</Link>
@@ -148,7 +149,9 @@ export default async function TeeSheet({
               </li>
             ))}
           </ul>
-          <BlockForm slug={slug} date={date} tees={rules.startTees} />
+          <Fold title="Block times" className="mt-2">
+            <BlockForm slug={slug} date={date} tees={rules.startTees} />
+          </Fold>
         </section>
       </div>
     </div>

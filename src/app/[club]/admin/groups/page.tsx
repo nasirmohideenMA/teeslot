@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { isClubMember } from "@/lib/permissions";
 import { clubMembers, requireMember } from "@/lib/data";
 import { db } from "@/lib/db";
 import { groupsOf, reservedTimes } from "@/lib/booking-data";
@@ -19,16 +20,13 @@ export default async function ReservedPage({ params }: { params: Promise<{ club:
          where s.club_id = ${club.id} and s.status = 'pending' order by s.created_at`,
   ]);
   const groups = [...reservedGroups, ...regular];
-  const options = members.filter((m) => m.role === "member").map((m) => ({ id: m.id, name: m.name, category: m.category }));
+  const options = members.filter((m) => isClubMember(m)).map((m) => ({ id: m.id, name: m.name, category: m.category }));
 
   return (
     <div className="mx-auto max-w-2xl">
-      <Link href={`/${slug}/admin`} className="text-sm text-neutral-600">← Club settings</Link>
-      <h1 className="mt-2 text-xl font-semibold">Reserved times and groups</h1>
-      <p className="mt-1 text-sm text-neutral-600">
-        Weekly times only a group can book, like Ladies on Tuesday mornings. Regular groups can also ask for a standing weekly
-        tee time, which the app then books for them as soon as the day opens.
-      </p>
+      <Link href={`/${slug}/admin`} className="inline-flex min-h-11 items-center text-sm text-muted">← Club settings</Link>
+      <h1 className="mt-2">Reserved times and groups</h1>
+      <p className="muted mt-1">Weekly times only a group can book, e.g. Ladies on Tuesday mornings.</p>
 
       {pending.length > 0 && (
         <>

@@ -4,7 +4,7 @@ import { clubMembers, requirePermission } from "@/lib/data";
 import { addSlip, removeItem, saveItem, voidSlip } from "@/lib/extras-actions";
 import { addDays } from "@/lib/extras";
 import { formatMoney } from "@/lib/billing";
-import { formatDate } from "@/lib/time";
+import { formatDate, isDay } from "@/lib/time";
 import { ActionButton, ActionForm, SlipForm } from "@/components/extras/forms";
 
 /** Clubhouse charge slips: food, drinks and pro shop items put on a member's bill. */
@@ -18,7 +18,7 @@ export default async function Charges({
   const slug = (await params).club;
   const sp = await searchParams;
   const { club, now } = await requirePermission(slug, "charges");
-  const date = /^\d{4}-\d{2}-\d{2}$/.test(sp.date ?? "") ? sp.date! : now.date;
+  const date = isDay(sp.date ?? "") ? sp.date! : now.date;
   const [members, items, slips] = await Promise.all([
     clubMembers(club.id),
     db()`select id, name, section, price from charge_items where club_id = ${club.id} and active order by section, name`,
@@ -39,8 +39,8 @@ export default async function Charges({
     <div className="grid gap-8 lg:grid-cols-[24rem_1fr]">
       <section className="space-y-6">
         <div>
-          <Link href={`/${slug}/club`} className="text-sm text-neutral-600">← Club</Link>
-          <h1 className="mt-2 text-xl font-semibold">Clubhouse charges</h1>
+          <Link href={`/${slug}/manage`} className="inline-flex min-h-11 items-center text-sm text-muted">← Manage</Link>
+          <h1 className="mt-2">Clubhouse charges</h1>
         </div>
         <SlipForm
           action={addSlip.bind(null, slug)}

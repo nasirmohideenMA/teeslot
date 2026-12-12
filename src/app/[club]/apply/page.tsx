@@ -8,7 +8,7 @@ export default async function ApplyPage({ params }: { params: Promise<{ club: st
   const [settings, categories] = await Promise.all([membershipSettings(club.id), applyCategories(club)]);
   return (
     <div className="mx-auto max-w-lg">
-      <h1 className="text-xl font-semibold">Apply for membership</h1>
+      <h1>Apply for membership</h1>
       {!settings.open ? (
         <p className="mt-2 text-neutral-600">The club is not taking applications right now. Please contact the club office.</p>
       ) : (

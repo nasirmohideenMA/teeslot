@@ -30,8 +30,8 @@ export default async function BracketPage({ params }: { params: Promise<{ club: 
 
   return (
     <div className="space-y-4">
-      <Link href={base} className="text-sm text-neutral-600">← {comp.name}</Link>
-      <h1 className="text-xl font-semibold">{comp.name}: bracket</h1>
+      <Link href={base} className="inline-flex min-h-11 items-center text-sm text-muted">← {comp.name}</Link>
+      <h1>{comp.name}: bracket</h1>
       {final?.winner && (
         <p className="rounded-lg bg-green-50 p-3 text-green-900">
           Winner: <strong>{byId.get(final.winner)?.name}</strong> ({final.result})

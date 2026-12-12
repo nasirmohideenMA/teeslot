@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { requirePermission } from "@/lib/data";
 import { daySheet } from "@/lib/booking-data";
-import { formatDate, formatTime } from "@/lib/time";
+import { formatDate, formatTime, isDay } from "@/lib/time";
 import PrintButton from "@/components/billing/PrintButton";
 
 /** The day's tee sheet on paper, for the desk in case the internet goes down. */
@@ -15,18 +15,18 @@ export default async function PrintSheet({
   const slug = (await params).club;
   const { club, now } = await requirePermission(slug, "teesheet");
   const sp = await searchParams;
-  const date = /^\d{4}-\d{2}-\d{2}$/.test(sp.date ?? "") ? sp.date! : now.date;
+  const date = isDay(sp.date ?? "") ? sp.date! : now.date;
   const lines = await daySheet(club, date);
   const used = lines.filter((l) => l.players || l.note);
 
   return (
     <div>
       <div className="mb-3 flex flex-wrap items-center gap-2 print:hidden">
-        <Link href={`/${slug}/staff?date=${date}`} className="mr-auto text-sm text-neutral-600">← Tee sheet</Link>
+        <Link href={`/${slug}/staff?date=${date}`} className="mr-auto inline-flex min-h-11 items-center text-sm text-muted">← Tee sheet</Link>
         <a className="btn-quiet" href={`/${slug}/staff/export?date=${date}`}>Download CSV</a>
         <PrintButton />
       </div>
-      <h1 className="text-xl font-semibold">
+      <h1>
         {club.name} · Tee sheet · {formatDate(date, "long")}
       </h1>
       <p className="text-sm text-neutral-600">

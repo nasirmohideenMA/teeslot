@@ -4,7 +4,7 @@ import { clubExtras, rangeDay } from "@/lib/extras-data";
 import { cancelRange, deskRange, setRangePaid } from "@/lib/extras-actions";
 import { addDays, rangeSlots } from "@/lib/extras";
 import { formatMoney, gstOn } from "@/lib/billing";
-import { formatDate, formatTime } from "@/lib/time";
+import { formatDate, formatTime, isDay } from "@/lib/time";
 import { ActionButton, RangeDeskForm } from "@/components/extras/forms";
 
 /** Range desk: every bay and slot for a day; book walk-ins and members, mark walk-ins paid. */
@@ -19,7 +19,7 @@ export default async function RangeDesk({
   const sp = await searchParams;
   const { club, now } = await requirePermission(slug, "teesheet");
   const { range } = await clubExtras(club.id);
-  const date = /^\d{4}-\d{2}-\d{2}$/.test(sp.date ?? "") ? sp.date! : now.date;
+  const date = isDay(sp.date ?? "") ? sp.date! : now.date;
   const [day, members] = await Promise.all([rangeDay(club.id, date), clubMembers(club.id)]);
   const slots = rangeSlots(range);
   const at = new Map(day.map((b) => [`${b.start_time}|${b.bay}`, b]));
@@ -29,9 +29,9 @@ export default async function RangeDesk({
   return (
     <div className="space-y-6">
       <div>
-        <Link href={`/${slug}/club`} className="text-sm text-neutral-600">← Club</Link>
+        <Link href={`/${slug}/manage`} className="inline-flex min-h-11 items-center text-sm text-muted">← Manage</Link>
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-          <h1 className="text-xl font-semibold">Range · {formatDate(date, "long")}</h1>
+          <h1>Range · {formatDate(date, "long")}</h1>
           <div className="flex gap-2 text-sm">
             <Link className="btn-quiet" href={`?date=${addDays(date, -1)}`}>← Previous day</Link>
             {date !== now.date && <Link className="btn-quiet" href="?">Today</Link>}

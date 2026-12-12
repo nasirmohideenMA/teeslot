@@ -1,31 +1,106 @@
 @import "tailwindcss";
 
+/*
+ * Design tokens. Everything is derived from the club's brand colour (--brand, set per club in the club layout),
+ * one font (Inter), one radius scale and one spacing rhythm. Light theme only.
+ */
 @theme inline {
   --color-brand: var(--brand, #1f6f43);
+  --color-brand-soft: color-mix(in srgb, var(--brand, #1f6f43) 9%, white);
+  --color-brand-dark: color-mix(in srgb, var(--brand, #1f6f43) 80%, black);
+  --color-ink: #1c1f1d;
+  --color-muted: #6b716d;
+  --color-line: #e6e8e6;
+  --color-surface: #ffffff;
+  --color-canvas: #f5f6f5;
   --font-sans: var(--font-inter), system-ui, sans-serif;
+  --radius-card: 1rem;
+  --radius-control: 0.75rem;
 }
 
 :root {
   color-scheme: light;
+  --tap: 2.75rem; /* 44 px: the smallest tap target */
+  --nav-h: 4rem; /* bottom tab bar height on phones */
 }
 
 body {
-  background: #f6f7f6;
-  color: #1c1f1d;
+  background: var(--color-canvas);
+  color: var(--color-ink);
+  -webkit-tap-highlight-color: transparent;
 }
 
+@layer base {
+  h1 {
+    @apply text-2xl font-semibold tracking-tight;
+  }
+}
+
+@layer components {
+
 .btn {
-  @apply inline-flex items-center justify-center rounded-lg bg-brand px-4 py-2.5 font-medium text-white disabled:opacity-50;
+  @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-[var(--radius-control)] bg-brand px-5 py-2.5 font-medium text-white transition-colors hover:bg-brand-dark disabled:opacity-50;
 }
 .btn-quiet {
-  @apply inline-flex items-center justify-center rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm font-medium text-neutral-800 disabled:opacity-50;
+  @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-[var(--radius-control)] border border-line bg-white px-4 py-2 text-sm font-medium text-ink transition-colors hover:border-neutral-300 hover:bg-neutral-50 disabled:opacity-50;
 }
 .input {
-  @apply w-full rounded-lg border border-neutral-300 bg-white px-3 py-2.5 outline-none focus:border-brand;
+  @apply min-h-11 w-full rounded-[var(--radius-control)] border border-neutral-300 bg-white px-3 py-2.5 outline-none focus:border-brand focus:ring-2 focus:ring-brand/15;
 }
 .card {
-  @apply rounded-xl border border-neutral-200 bg-white;
+  @apply rounded-[var(--radius-card)] border border-line bg-white;
 }
 .label {
-  @apply mb-1 block text-sm font-medium text-neutral-700;
+  @apply mb-1.5 block text-sm font-medium text-neutral-700;
+}
+
+/* A list of rows that each open something: one key fact per row, big tap area. */
+.list {
+  @apply divide-y divide-line overflow-hidden rounded-[var(--radius-card)] border border-line bg-white;
+}
+.row {
+  @apply flex min-h-14 items-center gap-3 px-4 py-3;
+}
+a.row,
+button.row {
+  @apply w-full text-left transition-colors hover:bg-neutral-50 active:bg-neutral-100;
+}
+.chev {
+  @apply ml-auto shrink-0 text-neutral-300;
+}
+.section-title {
+  @apply mt-8 mb-2 px-1 text-xs font-semibold tracking-wide text-muted uppercase;
+}
+.muted {
+  @apply text-sm text-muted;
+}
+.pill {
+  @apply inline-flex items-center rounded-full bg-brand-soft px-2.5 py-0.5 text-xs font-medium text-brand;
+}
+
+/* Collapsible sections ("More", settings groups) */
+details.fold > summary {
+  @apply flex min-h-12 cursor-pointer list-none items-center justify-between gap-2 font-medium;
+}
+details.fold > summary::-webkit-details-marker {
+  display: none;
+}
+details.fold > summary::after {
+  content: "";
+  @apply size-2 shrink-0 rotate-45 border-r-2 border-b-2 border-neutral-400 transition-transform;
+}
+details.fold[open] > summary::after {
+  @apply -rotate-135;
+}
+
+/* Segmented control (sub-tabs) */
+.seg {
+  @apply flex gap-1 overflow-x-auto rounded-[var(--radius-control)] bg-neutral-200/60 p-1 text-sm;
+}
+.seg > a {
+  @apply flex min-h-10 flex-1 items-center justify-center rounded-[calc(var(--radius-control)-0.25rem)] px-3 font-medium whitespace-nowrap text-neutral-600;
+}
+.seg > a[aria-current="page"] {
+  @apply bg-white text-ink shadow-sm;
+}
 }
