@@ -6,6 +6,7 @@ import { normalizeRules, type Block, type Rules } from "./rules";
 import { normalizeBilling, type BillingSettings } from "./billing";
 import { readSession } from "./session";
 import { clubNow } from "./time";
+import { can, type Permission } from "./permissions";
 
 export type Club = {
   id: string;
@@ -29,6 +30,7 @@ export type Member = {
   family_of: string | null;
   joined_on: string;
   email: string | null;
+  permissions: string[];
 };
 
 export type Player = {
@@ -81,7 +83,15 @@ export async function requireMember(slug: string, roles?: Member["role"][]) {
   return { club, member, now: clubNow(club.timezone) };
 }
 
-export const isStaff = (m: Member) => m.role === "staff" || m.role === "admin";
+/** Desk staff who run the tee sheet (can book for others and override rules). */
+export const isStaff = (m: Member) => can(m, "teesheet");
+
+/** Signed-in staff member with this permission (admins always have it). */
+export async function requirePermission(slug: string, p: Permission) {
+  const r = await requireMember(slug);
+  if (!can(r.member, p)) redirect(`/${slug}`);
+  return r;
+}
 
 const bookingSelect = (where: ReturnType<ReturnType<typeof db>>) => db()`
   select b.id, to_char(b.play_date, 'YYYY-MM-DD') as play_date, to_char(b.tee_time, 'HH24:MI') as tee_time,

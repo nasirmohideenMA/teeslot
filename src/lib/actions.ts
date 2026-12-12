@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { PERMISSIONS } from "./permissions";
 import { redirect } from "next/navigation";
 import { db } from "./db";
 import {
@@ -20,6 +21,7 @@ import {
   isStaff,
   memberDayCounts,
   requireMember,
+  requirePermission,
   upcomingMadeBy,
 } from "./data";
 import { billGuests, bookingBlock, creditGuests } from "./ledger";
@@ -188,21 +190,21 @@ export async function updatePlayers(slug: string, bookingId: string, _: FormStat
 // ---------- staff ----------
 
 export async function setCheckedIn(slug: string, bookingId: string, checkedIn: boolean) {
-  const { club } = await requireMember(slug, ["staff", "admin"]);
+  const { club } = await requirePermission(slug, "teesheet");
   await db()`update bookings set status = ${checkedIn ? "checked_in" : "booked"}
     where id = ${bookingId} and club_id = ${club.id} and status <> 'cancelled'`;
   revalidatePath(`/${slug}/staff`);
 }
 
 export async function setFeeSettled(slug: string, playerId: string, settled: boolean) {
-  const { club } = await requireMember(slug, ["staff", "admin"]);
+  const { club } = await requirePermission(slug, "teesheet");
   await db()`update booking_players p set fee_settled = ${settled} from bookings b
     where p.id = ${playerId} and b.id = p.booking_id and b.club_id = ${club.id}`;
   revalidatePath(`/${slug}/staff`);
 }
 
 export async function moveBooking(slug: string, _: FormState, form: FormData): Promise<FormState> {
-  const { club } = await requireMember(slug, ["staff", "admin"]);
+  const { club } = await requirePermission(slug, "teesheet");
   const id = String(form.get("bookingId"));
   const [time, tee] = String(form.get("to")).split("|");
   const b = await getBooking(club.id, id);
@@ -219,7 +221,7 @@ export async function moveBooking(slug: string, _: FormState, form: FormData): P
 }
 
 export async function addBlock(slug: string, _: FormState, form: FormData): Promise<FormState> {
-  const { club } = await requireMember(slug, ["staff", "admin"]);
+  const { club } = await requirePermission(slug, "teesheet");
   const date = String(form.get("date"));
   const start = String(form.get("start"));
   const end = String(form.get("end"));
@@ -234,7 +236,7 @@ export async function addBlock(slug: string, _: FormState, form: FormData): Prom
 }
 
 export async function removeBlock(slug: string, blockId: string) {
-  const { club } = await requireMember(slug, ["staff", "admin"]);
+  const { club } = await requirePermission(slug, "teesheet");
   await db()`delete from blocks where id = ${blockId} and club_id = ${club.id}`;
   revalidatePath(`/${slug}`, "layout");
 }
@@ -353,5 +355,13 @@ export async function setMemberActive(slug: string, memberId: string, active: bo
   const { club, member } = await requireMember(slug, ["admin"]);
   if (memberId === member.id) return;
   await db()`update members set active = ${active} where id = ${memberId} and club_id = ${club.id}`;
+  revalidatePath(`/${slug}/admin`);
+}
+
+/** Secretary ticks what a staff member may do. */
+export async function setPermissions(slug: string, memberId: string, form: FormData) {
+  const { club } = await requireMember(slug, ["admin"]);
+  const perms = Object.keys(PERMISSIONS).filter((p) => form.get(p) === "on");
+  await db()`update members set permissions = ${perms} where id = ${memberId} and club_id = ${club.id} and role = 'staff'`;
   revalidatePath(`/${slug}/admin`);
 }

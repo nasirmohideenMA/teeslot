@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { dayBlocks, dayBookings, requireMember } from "@/lib/data";
+import { dayBlocks, dayBookings, requirePermission } from "@/lib/data";
 import { addDays, blockFor, slotTimes } from "@/lib/rules";
 import { formatDate, formatTime } from "@/lib/time";
 import { removeBlock } from "@/lib/actions";
@@ -14,7 +14,7 @@ export default async function TeeSheet({
   searchParams: Promise<{ date?: string }>;
 }) {
   const slug = (await params).club;
-  const { club, now } = await requireMember(slug, ["staff", "admin"]);
+  const { club, now } = await requirePermission(slug, "teesheet");
   const sp = await searchParams;
   const date = /^\d{4}-\d{2}-\d{2}$/.test(sp.date ?? "") ? sp.date! : now.date;
   const { rules } = club;

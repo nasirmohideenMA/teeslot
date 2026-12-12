@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
-import { isStaff, requireMember } from "@/lib/data";
+import { requireMember } from "@/lib/data";
+import { can } from "@/lib/permissions";
 import { accountOf } from "@/lib/ledger";
 import { formatMoney } from "@/lib/billing";
 import PrintButton from "@/components/billing/PrintButton";
@@ -15,7 +16,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ club: 
     from charges c join members a on a.id = c.account_id left join members m on m.id = c.member_id
     left join charges o on o.id = c.credit_for
     where c.id = ${id} and c.club_id = ${club.id}`;
-  if (!c || (!isStaff(member) && accountOf(member) !== c.account_id)) notFound();
+  if (!c || (!can(member, "billing") && accountOf(member) !== c.account_id)) notFound();
 
   const b = club.billing;
   const credit = c.kind === "credit_note";
