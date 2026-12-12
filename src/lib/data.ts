@@ -83,7 +83,7 @@ export async function getClubOr404(slug: string) {
 export const currentMember = cache(async (slug: string) => {
   const club = await getClubOr404(slug);
   const s = await readSession();
-  if (!s || s.clubId !== club.id) return { club, member: null };
+  if (!s || s.clubId !== club.id || s.visitorId) return { club, member: null }; // visitors are never members
   const [m] = await db()`select *, to_char(joined_on, 'YYYY-MM-DD') as joined_on from members
     where id = ${s.memberId} and club_id = ${club.id} and active`;
   return { club, member: (m as unknown as Member) ?? null };

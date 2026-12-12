@@ -6,6 +6,9 @@ import { bookingBlock } from "@/lib/ledger";
 import { reservedAt, reservedTimes } from "@/lib/booking-data";
 import { weekdayOf } from "@/lib/booking";
 import { db } from "@/lib/db";
+import { listNotices } from "@/lib/extras-data";
+import { sortNotices } from "@/lib/extras";
+import NoticeCard from "@/components/extras/NoticeCard";
 
 export default async function BookPage({
   params,
@@ -22,7 +25,7 @@ export default async function BookPage({
   const date = sp.date && dates.includes(sp.date) ? sp.date : dates[0];
   const tee = sp.tee && rules.startTees.includes(sp.tee) ? sp.tee : rules.startTees[0];
 
-  const [bookings, blocks, blocked, reserved, waits] = await Promise.all([
+  const [bookings, blocks, blocked, reserved, waits, allNotices] = await Promise.all([
     dayBookings(club.id, date),
     dayBlocks(club.id, date),
     bookingBlock(club, member, now.date),
@@ -30,7 +33,9 @@ export default async function BookPage({
     db()`select to_char(tee_time, 'HH24:MI') as time, member_id, status from waitlist
       where club_id = ${club.id} and play_date = ${date} and start_tee = ${tee}
         and (status = 'waiting' or (status = 'offered' and offer_until > now()))`,
+    listNotices(club.id),
   ]);
+  const notices = sortNotices(allNotices, now.date);
   const heldFor = (t: string) => waits.filter((w) => w.time === t && w.status === "offered" && w.member_id !== member.id).length;
   const myWait = (t: string) => waits.find((w) => w.time === t && w.member_id === member.id);
   const byTime = new Map(bookings.filter((b) => b.start_tee === tee).map((b) => [b.tee_time, b]));
@@ -39,6 +44,20 @@ export default async function BookPage({
 
   return (
     <div className="mx-auto max-w-lg">
+      {notices.length > 0 && (
+        <div className="mb-5 space-y-2">
+          {notices.slice(0, 2).map((n) => (
+            <Link key={n.id} href={`/${slug}/club/notices`} className="block">
+              <NoticeCard slug={slug} n={n} compact />
+            </Link>
+          ))}
+          {notices.length > 2 && (
+            <Link href={`/${slug}/club/notices`} className="block text-right text-sm text-brand">
+              All {notices.length} notices →
+            </Link>
+          )}
+        </div>
+      )}
       <h1 className="text-xl font-semibold">Book a tee time</h1>
       {blocked && (
         <Link href={`/${slug}/account`} className="mt-3 block rounded-lg bg-red-50 p-3 text-sm text-red-700">

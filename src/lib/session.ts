@@ -4,7 +4,8 @@ import { cookies } from "next/headers";
 const COOKIE = "teeslot_session";
 const MAX_AGE = 60 * 60 * 24 * 60; // 60 days, so members rarely sign in again
 
-export type Session = { memberId: string; clubId: string };
+/** A member's session, or a visitor's (non-member login: memberId is empty, visitorId is set). */
+export type Session = { memberId: string; clubId: string; visitorId?: string };
 
 function key() {
   const secret = process.env.SESSION_SECRET;
@@ -32,7 +33,11 @@ export async function readSession(): Promise<Session | null> {
   if (!token) return null;
   try {
     const { payload } = await jwtVerify(token, key());
-    return { memberId: String(payload.memberId), clubId: String(payload.clubId) };
+    return {
+      memberId: String(payload.memberId ?? ""),
+      clubId: String(payload.clubId),
+      ...(payload.visitorId ? { visitorId: String(payload.visitorId) } : {}),
+    };
   } catch {
     return null;
   }
