@@ -53,7 +53,7 @@ export default async function BookingPage({
         </ul>
         {guests.length > 0 && fee > 0 && (
           <p className="mt-3 text-sm text-neutral-600">
-            Guest fees: ₹{(guests.length * fee).toLocaleString("en-IN")}, paid at the club desk.
+            Guest fees: ₹{(guests.length * fee).toLocaleString("en-IN")} + GST, added to your club account.
           </p>
         )}
       </div>

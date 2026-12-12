@@ -3,6 +3,7 @@ import { cache } from "react";
 import { notFound, redirect } from "next/navigation";
 import { db } from "./db";
 import { normalizeRules, type Block, type Rules } from "./rules";
+import { normalizeBilling, type BillingSettings } from "./billing";
 import { readSession } from "./session";
 import { clubNow } from "./time";
 
@@ -14,6 +15,7 @@ export type Club = {
   desk_phone: string | null;
   timezone: string;
   rules: Rules;
+  billing: BillingSettings;
 };
 
 export type Member = {
@@ -24,6 +26,9 @@ export type Member = {
   category: string;
   role: "member" | "staff" | "admin";
   active: boolean;
+  family_of: string | null;
+  joined_on: string;
+  email: string | null;
 };
 
 export type Player = {
@@ -50,7 +55,7 @@ export type Booking = {
 export const getClub = cache(async (slug: string): Promise<Club | null> => {
   const [row] = await db()`select * from clubs where slug = ${slug}`;
   if (!row) return null;
-  return { ...(row as unknown as Club), rules: normalizeRules(row.rules) };
+  return { ...(row as unknown as Club), rules: normalizeRules(row.rules), billing: normalizeBilling(row.billing) };
 });
 
 export async function getClubOr404(slug: string) {
@@ -63,7 +68,8 @@ export const currentMember = cache(async (slug: string) => {
   const club = await getClubOr404(slug);
   const s = await readSession();
   if (!s || s.clubId !== club.id) return { club, member: null };
-  const [m] = await db()`select * from members where id = ${s.memberId} and club_id = ${club.id} and active`;
+  const [m] = await db()`select *, to_char(joined_on, 'YYYY-MM-DD') as joined_on from members
+    where id = ${s.memberId} and club_id = ${club.id} and active`;
   return { club, member: (m as unknown as Member) ?? null };
 });
 
@@ -122,7 +128,8 @@ export async function dayBlocks(clubId: string, date: string): Promise<(Block & 
 
 export async function clubMembers(clubId: string, includeInactive = false): Promise<Member[]> {
   return (await db()`
-    select * from members where club_id = ${clubId} ${includeInactive ? db()`` : db()`and active`}
+    select *, to_char(joined_on, 'YYYY-MM-DD') as joined_on from members
+    where club_id = ${clubId} ${includeInactive ? db()`` : db()`and active`}
     order by name`) as unknown as Member[];
 }
 

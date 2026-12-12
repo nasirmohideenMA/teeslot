@@ -22,6 +22,7 @@ import {
   requireMember,
   upcomingMadeBy,
 } from "./data";
+import { billGuests, bookingBlock, creditGuests } from "./ledger";
 
 export type FormState = { error?: string; ok?: string; step?: "code"; phone?: string } | undefined;
 
@@ -101,6 +102,10 @@ export async function createBooking(slug: string, _: FormState, form: FormData):
     staffOverride: staffMode,
   });
   if (errors.length) return { error: errors.join(" ") };
+  if (!staffMode) {
+    const blocked = await bookingBlock(club, member, now.date);
+    if (blocked) return { error: `${blocked} Please pay from My account to book again.` };
+  }
 
   const fee = guestFeeFor(club.rules, date);
   let bookingId: string;
@@ -113,6 +118,7 @@ export async function createBooking(slug: string, _: FormState, form: FormData):
       for (const id of memberIds) await tx`insert into booking_players (booking_id, member_id) values (${b.id}, ${id})`;
       for (const g of guests)
         await tx`insert into booking_players (booking_id, guest_name, guest_fee) values (${b.id}, ${g}, ${fee})`;
+      await billGuests(tx, club, now.date, b.id);
       return b.id as string;
     });
   } catch (e) {
@@ -133,14 +139,18 @@ export async function cancelBooking(slug: string, bookingId: string): Promise<Fo
     if (!canMemberCancel(club.rules, now, b.play_date, b.tee_time))
       return { error: `Bookings can only be cancelled up to ${club.rules.cancelCutoffHours} hours before. Please call the desk.` };
   }
-  await db()`update bookings set status = 'cancelled', cancelled_at = now() where id = ${b.id}`;
+  await db().begin(async (tx) => {
+    await tx`update bookings set status = 'cancelled', cancelled_at = now() where id = ${b.id}`;
+    const guestIds = b.players.filter((p) => p.is_guest).map((p) => p.id);
+    await creditGuests(tx, club, now.date, guestIds, "Booking cancelled", member.id);
+  });
   revalidatePath(`/${slug}`, "layout");
   return { ok: "Booking cancelled." };
 }
 
 /** Members can change who plays: remove a player or add a guest/member, within the group size. */
 export async function updatePlayers(slug: string, bookingId: string, _: FormState, form: FormData): Promise<FormState> {
-  const { club, member } = await requireMember(slug);
+  const { club, member, now } = await requireMember(slug);
   const b = await getBooking(club.id, bookingId);
   if (!b || b.status === "cancelled") return { error: "Booking not found." };
   if (!isStaff(member) && b.booked_by !== member.id) return { error: "Only the member who made the booking can change it." };
@@ -162,10 +172,14 @@ export async function updatePlayers(slug: string, bookingId: string, _: FormStat
   }
   const fee = guestFeeFor(club.rules, b.play_date);
   await db().begin(async (tx) => {
-    if (remove.length) await tx`delete from booking_players where booking_id = ${b.id} and id in ${tx(remove)}`;
+    if (remove.length) {
+      await creditGuests(tx, club, now.date, remove, "Guest removed from booking", member.id);
+      await tx`delete from booking_players where booking_id = ${b.id} and id in ${tx(remove)}`;
+    }
     for (const id of addMembers) await tx`insert into booking_players (booking_id, member_id) values (${b.id}, ${id})`;
     for (const g of addGuests)
       await tx`insert into booking_players (booking_id, guest_name, guest_fee) values (${b.id}, ${g}, ${fee})`;
+    await billGuests(tx, club, now.date, b.id);
   });
   revalidatePath(`/${slug}`, "layout");
   return { ok: "Players updated." };
@@ -278,30 +292,61 @@ export async function importMembers(slug: string, _: FormState, form: FormData):
     .split(/\r?\n/)
     .map((l) => l.trim())
     .filter(Boolean);
-  const rows: { name: string; phone: string; category: string; role: string }[] = [];
+  type Row = { name: string; phone: string; category: string; role: string; familyOf: string; joined: string | null };
+  const rows: Row[] = [];
   const problems: string[] = [];
   for (const [i, line] of lines.entries()) {
-    const [name, phoneRaw, category, roleRaw] = line.split(/\t|,/).map((s) => s?.trim() ?? "");
+    const [name, phoneRaw, category, roleRaw, familyRaw, joinedRaw] = line.split(/\t|,/).map((s) => s?.trim() ?? "");
     if (/^name$/i.test(name)) continue; // header row
     const phone = await cleanPhone(phoneRaw ?? "");
     const role = (roleRaw || "member").toLowerCase();
-    if (!name || phone.length !== 10 || !["member", "staff", "admin"].includes(role)) {
+    const familyOf = familyRaw ? await cleanPhone(familyRaw) : "";
+    const joined = parseDate(joinedRaw ?? "");
+    if (
+      !name ||
+      phone.length !== 10 ||
+      !["member", "staff", "admin"].includes(role) ||
+      (familyRaw && (familyOf.length !== 10 || familyOf === phone)) ||
+      (joinedRaw && !joined)
+    ) {
       problems.push(`line ${i + 1}`);
       continue;
     }
-    rows.push({ name, phone, category: category || "Member", role });
+    rows.push({ name, phone, category: category || "Member", role, familyOf, joined });
   }
   if (!rows.length) return { error: "No valid rows found. Use: Name, Mobile, Category" };
+  // Family heads first, so family members can be linked to them.
+  rows.sort((a, b) => Number(!!a.familyOf) - Number(!!b.familyOf));
   for (const r of rows) {
-    await db()`insert into members (club_id, name, phone, category, role)
-      values (${club.id}, ${r.name}, ${r.phone}, ${r.category}, ${r.role})
+    let head: string | null = null;
+    if (r.familyOf) {
+      const [h] = await db()`select id from members where club_id = ${club.id} and phone = ${r.familyOf} and family_of is null`;
+      if (!h) {
+        problems.push(`${r.name} (family head ${r.familyOf} not found)`);
+        continue;
+      }
+      head = h.id;
+    }
+    await db()`insert into members (club_id, name, phone, category, role, family_of, joined_on)
+      values (${club.id}, ${r.name}, ${r.phone}, ${r.category}, ${r.role}, ${head}, ${r.joined ?? db()`current_date`})
       on conflict (club_id, phone) do update set name = excluded.name, category = excluded.category,
-        role = excluded.role, active = true`;
+        role = excluded.role, family_of = excluded.family_of, active = true
+        ${r.joined ? db()`, joined_on = excluded.joined_on` : db()``}`;
   }
   revalidatePath(`/${slug}/admin`);
   return {
     ok: `${rows.length} members saved.` + (problems.length ? ` Skipped ${problems.join(", ")} (check name and mobile).` : ""),
   };
+}
+
+/** "2024-06-01", "01/06/2024" or "1-6-2024" -> "2024-06-01". */
+function parseDate(raw: string): string | null {
+  const t = raw.trim();
+  let m = t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  if (m) return `${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}`;
+  m = t.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/);
+  if (m) return `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
+  return null;
 }
 
 export async function setMemberActive(slug: string, memberId: string, active: boolean) {

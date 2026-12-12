@@ -2,6 +2,7 @@ import { clubMembers, requireMember } from "@/lib/data";
 import { setMemberActive } from "@/lib/actions";
 import ClubSettingsForm from "@/components/ClubSettingsForm";
 import MemberImport from "@/components/MemberImport";
+import BillingSettingsForm from "@/components/billing/BillingSettingsForm";
 
 export default async function AdminPage({ params }: { params: Promise<{ club: string }> }) {
   const slug = (await params).club;
@@ -18,6 +19,8 @@ export default async function AdminPage({ params }: { params: Promise<{ club: st
           club={{ name: club.name, brandColor: club.brand_color, deskPhone: club.desk_phone ?? "" }}
           rules={club.rules}
         />
+        <h2 className="mt-8 text-xl font-semibold">Billing settings</h2>
+        <BillingSettingsForm slug={slug} b={club.billing} categories={[...new Set(members.filter((m) => m.role === "member").map((m) => m.category))]} />
       </section>
       <section>
         <h2 className="text-xl font-semibold">Members</h2>
@@ -30,6 +33,7 @@ export default async function AdminPage({ params }: { params: Promise<{ club: st
                 <div className="font-medium">{m.name}</div>
                 <div className="text-neutral-500">
                   {m.phone} · {m.category}
+                  {m.family_of ? ` · family of ${members.find((x) => x.id === m.family_of)?.name ?? "?"}` : ""}
                   {m.role !== "member" ? ` · ${m.role}` : ""}
                 </div>
               </div>

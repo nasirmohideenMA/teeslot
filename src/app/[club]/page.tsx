@@ -2,6 +2,7 @@ import Link from "next/link";
 import { requireMember, dayBookings, dayBlocks } from "@/lib/data";
 import { bookableDates, blockFor, minutesUntil, slotTimes } from "@/lib/rules";
 import { formatDate, formatTime } from "@/lib/time";
+import { bookingBlock } from "@/lib/ledger";
 
 export default async function BookPage({
   params,
@@ -18,7 +19,11 @@ export default async function BookPage({
   const date = sp.date && dates.includes(sp.date) ? sp.date : dates[0];
   const tee = sp.tee && rules.startTees.includes(sp.tee) ? sp.tee : rules.startTees[0];
 
-  const [bookings, blocks] = await Promise.all([dayBookings(club.id, date), dayBlocks(club.id, date)]);
+  const [bookings, blocks, blocked] = await Promise.all([
+    dayBookings(club.id, date),
+    dayBlocks(club.id, date),
+    bookingBlock(club, member, now.date),
+  ]);
   const byTime = new Map(bookings.filter((b) => b.start_tee === tee).map((b) => [b.tee_time, b]));
   const times = slotTimes(rules, date).filter((t) => minutesUntil(now, date, t) > 0);
   const q = (d: string, t: string) => `/${slug}?date=${d}&tee=${t}`;
@@ -26,6 +31,11 @@ export default async function BookPage({
   return (
     <div className="mx-auto max-w-lg">
       <h1 className="text-xl font-semibold">Book a tee time</h1>
+      {blocked && (
+        <Link href={`/${slug}/account`} className="mt-3 block rounded-lg bg-red-50 p-3 text-sm text-red-700">
+          {blocked} Booking is paused until it is paid. <span className="underline">Go to My account</span>
+        </Link>
+      )}
 
       <div className="-mx-4 mt-4 flex gap-2 overflow-x-auto px-4 pb-1">
         {dates.map((d) => {
