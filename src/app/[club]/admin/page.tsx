@@ -83,6 +83,11 @@ export default async function AdminPage({ params }: { params: Promise<{ club: st
         <div className="mt-3">
           <TeeSetForm slug={slug} />
         </div>
+        <h2 className="mt-8 text-xl font-semibold">Course map and GPS</h2>
+        <p className="mt-1 text-sm text-neutral-600">
+          Mark the tees, greens and hazards of each hole on a satellite map so players get live distances, and set the pace of
+          play. <Link href={`/${slug}/admin/course`} className="underline">Open the course map</Link>
+        </p>
       </section>
       <section>
         <h2 className="text-xl font-semibold">Members</h2>

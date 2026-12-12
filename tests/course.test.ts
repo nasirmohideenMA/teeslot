@@ -1,0 +1,161 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  along,
+  cardRound,
+  distanceToSegment,
+  formatDistance,
+  formatDuration,
+  haversine,
+  holeDistances,
+  holeOrder,
+  nearestHole,
+  paceOf,
+  parseCourse,
+  parseHole,
+  toUnit,
+  type HoleMap,
+} from "../src/lib/course";
+
+const near = (a: number, b: number, tol: number) => assert.ok(Math.abs(a - b) <= tol, `${a} is not within ${tol} of ${b}`);
+
+test("haversine: known distances", () => {
+  assert.equal(haversine({ lat: 12.9, lng: 74.9 }, { lat: 12.9, lng: 74.9 }), 0);
+  // One degree of latitude is about 111.2 km.
+  near(haversine({ lat: 0, lng: 0 }, { lat: 1, lng: 0 }), 111195, 10);
+  // One degree of longitude at 60° is half that.
+  near(haversine({ lat: 60, lng: 0 }, { lat: 60, lng: 1 }), 55597, 50);
+  // London to Paris, about 343.5 km.
+  near(haversine({ lat: 51.5074, lng: -0.1278 }, { lat: 48.8566, lng: 2.3522 }), 343_550, 800);
+  // Symmetric.
+  const a = { lat: 12.9286, lng: 74.8955 };
+  const b = { lat: 12.931, lng: 74.893 };
+  assert.equal(haversine(a, b), haversine(b, a));
+});
+
+test("haversine: golf-hole scale is accurate to a metre", () => {
+  const tee = { lat: 12.9286, lng: 74.8955 };
+  const green = along(tee, { lat: 12.94, lng: 74.8955 }, 350);
+  near(haversine(tee, green), 350, 1);
+});
+
+test("yards and metres", () => {
+  assert.equal(toUnit(100, "m"), 100);
+  assert.equal(toUnit(100, "yd"), 109);
+  assert.equal(toUnit(0.9144 * 150, "yd"), 150);
+  assert.equal(formatDistance(137.16, "yd"), "150 yd");
+  assert.equal(formatDistance(137.16, "m"), "137 m");
+  assert.equal(formatDistance(null, "m"), "–");
+});
+
+const P = (x: number, y: number) => ({ lat: 12.9286 + y / 111320, lng: 74.8955 + x / (111320 * Math.cos((12.9286 * Math.PI) / 180)) });
+const hole = (n: number, x: number, len: number): HoleMap => ({
+  hole: n,
+  tees: [{ name: "White", ...P(x, 0) }],
+  green: { front: P(x, len - 15), middle: P(x, len), back: P(x, len + 15) },
+  hazards: [{ type: "bunker", label: "Left fairway bunker", ...P(x - 15, 200) }],
+});
+const course = [hole(1, 0, 350), hole(2, 80, 160), hole(3, 160, 450)];
+
+test("distance to a hole's line", () => {
+  near(distanceToSegment(P(20, 100), P(0, 0), P(0, 350)), 20, 0.5);
+  near(distanceToSegment(P(0, -30), P(0, 0), P(0, 350)), 30, 0.5); // behind the tee
+  near(distanceToSegment(P(0, 400), P(0, 0), P(0, 350)), 50, 0.5); // past the green
+});
+
+test("nearest hole from a position", () => {
+  assert.equal(nearestHole(course, P(5, 150)), 1);
+  assert.equal(nearestHole(course, P(70, 100)), 2);
+  assert.equal(nearestHole(course, P(150, 420)), 3);
+  assert.equal(nearestHole(course, P(1000, 1000)), null); // nowhere near
+  assert.equal(nearestHole([], P(0, 0)), null);
+});
+
+test("distances on the hole screen", () => {
+  const d = holeDistances(course[0], P(0, 200), course);
+  assert.equal(d.fromTee, false);
+  near(d.middle!, 150, 1);
+  near(d.front!, 135, 1);
+  near(d.back!, 165, 1);
+  near(d.hazards[0].distance, 15, 1);
+});
+
+test("far from the course: distances are from the tee", () => {
+  const far = { lat: 12.87, lng: 74.84 }; // several km away
+  const d = holeDistances(course[0], far, course);
+  assert.equal(d.fromTee, true);
+  near(d.middle!, 350, 1);
+  const none = holeDistances(course[0], null, course);
+  assert.equal(none.fromTee, true);
+  near(none.front!, 335, 1);
+});
+
+test("hole order from the starting tee", () => {
+  assert.deepEqual(holeOrder(1).slice(0, 3), [1, 2, 3]);
+  assert.deepEqual(holeOrder(10).slice(0, 10), [10, 11, 12, 13, 14, 15, 16, 17, 18, 1]);
+  assert.equal(holeOrder(99)[0], 1);
+});
+
+test("pace of play", () => {
+  // 4h15 = 255 min, 14.17 min per hole.
+  const base = { teeMinutes: 7 * 60, startHole: 1, paceMinutes: 255 };
+  assert.equal(paceOf({ ...base, nowMinutes: 6 * 60 + 50, currentHole: null }).started, false);
+  const fine = paceOf({ ...base, nowMinutes: 7 * 60 + 60, currentHole: 5 });
+  assert.equal(fine.slow, false);
+  assert.equal(fine.holesDone, 4);
+  assert.equal(fine.lateBy, -11);
+  const slow = paceOf({ ...base, nowMinutes: 7 * 60 + 120, currentHole: 5 });
+  assert.equal(slow.slow, true);
+  assert.equal(slow.lateBy, 49);
+  // Started on 10: hole 12 is their third hole.
+  const ten = paceOf({ ...base, startHole: 10, nowMinutes: 7 * 60 + 40, currentHole: 12 });
+  assert.equal(ten.holesDone, 2);
+  assert.equal(ten.slow, false);
+  // Grace: a couple of minutes over isn't flagged.
+  const close = paceOf({ ...base, nowMinutes: 7 * 60 + 30, currentHole: 2 });
+  assert.equal(close.lateBy, 2);
+  assert.equal(close.slow, false);
+  // Unknown hole: time on course only.
+  const unknown = paceOf({ ...base, nowMinutes: 8 * 60, currentHole: null });
+  assert.equal(unknown.minutesOnCourse, 60);
+  assert.equal(unknown.slow, false);
+});
+
+test("durations", () => {
+  assert.equal(formatDuration(45), "45 min");
+  assert.equal(formatDuration(255), "4h 15m");
+});
+
+test("reading a hole from the editor", () => {
+  const h = parseHole({
+    hole: 3,
+    tees: [{ name: " White ", lat: "12.9", lng: 74.9 }],
+    green: { middle: { lat: 12.91, lng: 74.9 } },
+    hazards: [{ type: "lava", lat: 12.905, lng: 74.9 }],
+  });
+  assert.ok(typeof h !== "string");
+  assert.equal(h.tees[0].name, "White");
+  assert.equal(h.green.front, null);
+  assert.equal(h.hazards[0].type, "other");
+  assert.equal(h.hazards[0].label, "Other");
+  assert.match(parseHole({ hole: 19 }) as string, /1 to 18/);
+  assert.match(parseHole({ hole: 1, tees: [{ lat: 200, lng: 0 }] }) as string, /tee/);
+});
+
+test("reading a course file", () => {
+  const c = parseCourse({ version: 1, paceMinutes: 240, holes: [course[1], course[0]] });
+  assert.ok(typeof c !== "string");
+  assert.deepEqual(c.holes.map((h) => h.hole), [1, 2]);
+  assert.equal(c.paceMinutes, 240);
+  assert.match(parseCourse({ holes: [course[0], course[0]] }) as string, /twice/);
+  assert.match(parseCourse([]) as string, /not a TeeSlot/);
+  assert.match(parseCourse({ holes: [] }) as string, /no holes/);
+});
+
+test("which round a phone scorecard makes", () => {
+  const s = (from: number, to: number) => Object.fromEntries(Array.from({ length: to - from + 1 }, (_, i) => [from + i, 4]));
+  assert.deepEqual(cardRound({ date: "2026-12-12", scores: s(1, 18) }), { holes: 18, start: 1 });
+  assert.deepEqual(cardRound({ date: "2026-12-12", scores: s(1, 9) }), { holes: 9, start: 1 });
+  assert.deepEqual(cardRound({ date: "2026-12-12", scores: s(10, 18) }), { holes: 9, start: 10 });
+  assert.equal(cardRound({ date: "2026-12-12", scores: s(1, 8) }), null);
+});
