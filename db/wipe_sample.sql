@@ -28,8 +28,9 @@ delete from enrolments where club_id in (select id from wk);
 delete from batches where club_id in (select id from wk);
 delete from lessons where club_id in (select id from wk);
 delete from visitor_fees where club_id in (select id from wk);
-delete from coach_hours where club_id in (select id from wk);
-delete from coaches where club_id in (select id from wk);
+-- Sample coaches only (no member record); the club's real coaches stay.
+delete from coach_hours where coach_id in (select id from coaches where club_id in (select id from wk) and member_id is null);
+delete from coaches where club_id in (select id from wk) and member_id is null;
 delete from visitors where club_id in (select id from wk);
 delete from tv_keys where club_id in (select id from wk);
 delete from comp_matches where club_id in (select id from wk);
