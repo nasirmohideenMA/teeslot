@@ -8,6 +8,7 @@ import BillingSettingsForm from "@/components/billing/BillingSettingsForm";
 import TeeSetForm from "@/components/scores/TeeSetForm";
 import { teeSets } from "@/lib/scores";
 import { removeTeeSet } from "@/lib/score-actions";
+import TvLinkCard from "@/components/competitions/TvLinkCard";
 
 export default async function AdminPage({ params }: { params: Promise<{ club: string }> }) {
   const slug = (await params).club;
@@ -46,6 +47,8 @@ export default async function AdminPage({ params }: { params: Promise<{ club: st
         <div className="mt-3">
           <TeeSetForm slug={slug} />
         </div>
+        <h2 className="mt-8 text-xl font-semibold">Competitions: big-screen leaderboard</h2>
+        <TvLinkCard slug={slug} clubId={club.id} />
       </section>
       <section>
         <h2 className="text-xl font-semibold">Members</h2>
