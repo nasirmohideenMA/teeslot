@@ -1,0 +1,92 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  adjustedGross,
+  courseHandicap,
+  differential,
+  formatIndex,
+  handicapIndex,
+  holeIndexes,
+  parseHoles,
+  scoreHistory,
+  stats,
+  strokesOnHole,
+  type TeeSet,
+} from "../src/lib/handicap";
+
+const tee: TeeSet = {
+  id: "t1",
+  name: "White",
+  rating: 70.0,
+  slope: 113,
+  par: [4, 4, 3, 5, 4, 4, 3, 5, 4, 4, 4, 3, 5, 4, 4, 3, 5, 4], // 72
+  stroke_index: [1, 3, 5, 7, 9, 11, 13, 15, 17, 2, 4, 6, 8, 10, 12, 14, 16, 18],
+};
+const tees = new Map([[tee.id, tee]]);
+
+test("holes covered by 9 and 18 hole rounds", () => {
+  assert.deepEqual(holeIndexes({ holes: 9, start_hole: 1 }), [0, 1, 2, 3, 4, 5, 6, 7, 8]);
+  assert.deepEqual(holeIndexes({ holes: 9, start_hole: 10 })[0], 9);
+  assert.equal(holeIndexes({ holes: 18, start_hole: 1 }).length, 18);
+});
+
+test("course handicap uses slope and rating minus par", () => {
+  assert.equal(courseHandicap(10, tee), 8); // 10 + (70 - 72)
+  assert.equal(courseHandicap(10, { ...tee, slope: 130 }), 10); // 11.5 - 2 = 9.5 -> 10
+});
+
+test("strokes per hole, including plus handicaps", () => {
+  assert.equal(strokesOnHole(20, 1), 2);
+  assert.equal(strokesOnHole(20, 3), 1);
+  assert.equal(strokesOnHole(5, 5), 1);
+  assert.equal(strokesOnHole(5, 6), 0);
+  assert.equal(strokesOnHole(-2, 18), -1);
+  assert.equal(strokesOnHole(-2, 16), 0);
+});
+
+test("adjusted gross caps holes at net double bogey, or par + 5 with no index", () => {
+  const scores = [12, ...Array(17).fill(4)];
+  const r = { holes: 18, start_hole: 1, scores };
+  // No index: hole 1 capped at 4 + 5 = 9
+  assert.equal(adjustedGross(r, tee, null), 9 + 17 * 4);
+  // Index 0 -> course hcp -2 -> hole 1 (SI 1) gets no stroke back: cap 6
+  assert.equal(adjustedGross(r, tee, 0), 6 + 17 * 4);
+});
+
+test("differential and handicap index table", () => {
+  assert.equal(differential(85, tee), 15);
+  assert.equal(differential(85, { ...tee, slope: 130 }), 13);
+  assert.equal(handicapIndex([20, 18]), null);
+  assert.equal(handicapIndex([20, 18, 16]), 14); // lowest 1, minus 2
+  assert.equal(handicapIndex(Array(20).fill(10)), 10);
+  const twenty = Array.from({ length: 20 }, (_, i) => i + 1); // best 8 = 1..8, avg 4.5
+  assert.equal(handicapIndex(twenty), 4.5);
+  assert.equal(handicapIndex([90, 90, 90]), 54);
+});
+
+test("score history counts only 18-hole rounds towards the index", () => {
+  const mk = (id: string, day: string, holes: number, per: number) => ({
+    id, played_on: day, holes, start_hole: 1, tee_set_id: "t1", scores: Array(holes).fill(per),
+  });
+  const { rounds, index } = scoreHistory(
+    [mk("a", "2026-12-03", 18, 5), mk("b", "2026-12-01", 18, 5), mk("c", "2026-12-02", 9, 6), mk("d", "2026-12-04", 18, 5)],
+    tees,
+  );
+  assert.deepEqual(rounds.map((r) => r.id), ["b", "c", "a", "d"]);
+  assert.equal(rounds[1].differential, null);
+  assert.equal(rounds[0].toPar, 18);
+  assert.equal(index, 18); // differential 20 each, 3 rounds: 20 - 2
+  const st = stats(rounds, tees);
+  assert.equal(st.rounds, 4);
+  assert.equal(st.average18, 90);
+  assert.equal(st.perHole[0].played, 4);
+  assert.equal(st.perHole[17].played, 3);
+});
+
+test("parse hole lists and format index", () => {
+  assert.equal(parseHoles("4 4 3"), null);
+  assert.deepEqual(parseHoles(tee.par.join(", ")), tee.par);
+  assert.equal(formatIndex(null), "–");
+  assert.equal(formatIndex(-1.2), "+1.2");
+  assert.equal(formatIndex(12), "12.0");
+});
