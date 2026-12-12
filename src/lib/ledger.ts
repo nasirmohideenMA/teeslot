@@ -20,7 +20,9 @@ export type Charge = {
   account_id: string;
   member_id: string | null;
   member_name: string | null;
-  kind: "joining" | "dues" | "guest_fee" | "interest" | "other" | "credit_note";
+  kind:
+    | "joining" | "dues" | "guest_fee" | "interest" | "other" | "credit_note"
+    | "green_fee" | "buggy" | "caddie" | "entry_fee" | "lesson" | "academy" | "range" | "clubhouse" | "event";
   description: string;
   amount: number;
   gst_rate: string;
