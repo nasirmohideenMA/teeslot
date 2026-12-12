@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { currentMember, isStaff } from "@/lib/data";
+import { currentMember } from "@/lib/data";
+import { can } from "@/lib/permissions";
 import { signOut } from "@/lib/actions";
 
 export async function generateMetadata({ params }: { params: Promise<{ club: string }> }) {
@@ -16,7 +17,18 @@ export default async function ClubLayout({
 }) {
   const slug = (await params).club;
   const { club, member } = await currentMember(slug);
-  const staff = member && isStaff(member);
+  // Menu: one line per page. "show" decides who sees it.
+  const nav: { href: string; label: string; show: boolean }[] = member
+    ? [
+        { href: "", label: "Book", show: true },
+        { href: "/bookings", label: "My bookings", show: true },
+        { href: "/scores", label: "Scores", show: true },
+        { href: "/account", label: "My account", show: true },
+        { href: "/staff", label: "Tee sheet", show: can(member, "teesheet") },
+        { href: "/billing", label: "Billing", show: can(member, "billing") },
+        { href: "/admin", label: "Club settings", show: member.role === "admin" },
+      ]
+    : [];
   return (
     <div style={{ ["--brand" as string]: club.brand_color }} className="min-h-dvh">
       <header className="bg-brand text-white">
@@ -32,13 +44,13 @@ export default async function ClubLayout({
         </div>
         {member && (
           <nav className="mx-auto flex max-w-5xl gap-1 overflow-x-auto px-2 pb-2 text-sm">
-            <NavLink href={`/${slug}`}>Book</NavLink>
-            <NavLink href={`/${slug}/bookings`}>My bookings</NavLink>
-            <NavLink href={`/${slug}/scores`}>Scores</NavLink>
-            <NavLink href={`/${slug}/account`}>My account</NavLink>
-            {staff && <NavLink href={`/${slug}/staff`}>Tee sheet</NavLink>}
-            {staff && <NavLink href={`/${slug}/billing`}>Billing</NavLink>}
-            {member.role === "admin" && <NavLink href={`/${slug}/admin`}>Club settings</NavLink>}
+            {nav
+              .filter((n) => n.show)
+              .map((n) => (
+                <NavLink key={n.href} href={`/${slug}${n.href}`}>
+                  {n.label}
+                </NavLink>
+              ))}
           </nav>
         )}
       </header>

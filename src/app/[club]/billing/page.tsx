@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { requireMember } from "@/lib/data";
+import { requirePermission } from "@/lib/data";
 import { allAccounts } from "@/lib/ledger";
 import { formatMoney, financialYear } from "@/lib/billing";
 import RunBilling from "@/components/billing/RunBilling";
@@ -13,7 +13,7 @@ export default async function BillingPage({
 }) {
   const slug = (await params).club;
   const { q = "", show = "all" } = await searchParams;
-  const { club, member, now } = await requireMember(slug, ["staff", "admin"]);
+  const { club, member, now } = await requirePermission(slug, "billing");
   const accounts = (await allAccounts(club, now.date)).filter((a) => a.active);
   const query = q.trim().toLowerCase();
   const list = accounts

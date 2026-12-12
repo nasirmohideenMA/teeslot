@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
-import { requireMember } from "@/lib/data";
+import { requirePermission } from "@/lib/data";
 import { getAccount } from "@/lib/ledger";
 import { formatMoney } from "@/lib/billing";
 import BalanceCard from "@/components/billing/BalanceCard";
@@ -10,7 +10,7 @@ import { AddChargeForm, CreditNoteForm, PaymentForm } from "@/components/billing
 
 export default async function MemberBilling({ params }: { params: Promise<{ club: string; id: string }> }) {
   const { club: slug, id } = await params;
-  const { club, member, now } = await requireMember(slug, ["staff", "admin"]);
+  const { club, member, now } = await requirePermission(slug, "billing");
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
   const [m] = await db()`select id, name, phone, category, family_of from members where id = ${id} and club_id = ${club.id}`;
   if (!m) notFound();

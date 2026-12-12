@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { db } from "./db";
-import { requireMember } from "./data";
+import { requireMember, requirePermission } from "./data";
 import {
   convenienceFee,
   normalizeBilling,
@@ -49,7 +49,7 @@ export async function saveBilling(slug: string, _: FormState, form: FormData): P
 
 /** Desk payment: cash, cheque, UPI or card paid at the club. */
 export async function recordPayment(slug: string, accountId: string, _: FormState, form: FormData): Promise<FormState> {
-  const { club, member } = await requireMember(slug, ["staff", "admin"]);
+  const { club, member } = await requirePermission(slug, "billing");
   const target = await memberOfClub(club.id, accountId);
   if (!target) return { error: "Member not found." };
   const amount = rupeesToPaise(rupees(form.get("amount")));

@@ -1,5 +1,7 @@
 import { clubMembers, requireMember } from "@/lib/data";
-import { setMemberActive } from "@/lib/actions";
+import { setMemberActive, setPermissions } from "@/lib/actions";
+import { PERMISSIONS, type Permission } from "@/lib/permissions";
+import Link from "next/link";
 import ClubSettingsForm from "@/components/ClubSettingsForm";
 import MemberImport from "@/components/MemberImport";
 import BillingSettingsForm from "@/components/billing/BillingSettingsForm";
@@ -47,11 +49,13 @@ export default async function AdminPage({ params }: { params: Promise<{ club: st
       </section>
       <section>
         <h2 className="text-xl font-semibold">Members</h2>
-        <p className="mt-1 text-sm text-neutral-600">{active} active members and staff.</p>
+        <p className="mt-1 text-sm text-neutral-600">
+          {active} active members and staff. <Link href={`/${slug}/admin/messages`} className="underline">See WhatsApp and SMS messages</Link>
+        </p>
         <MemberImport slug={slug} />
         <ul className="card mt-4 max-h-[32rem] divide-y divide-neutral-100 overflow-y-auto">
           {members.map((m) => (
-            <li key={m.id} className={`flex items-center justify-between gap-2 p-3 text-sm ${m.active ? "" : "text-neutral-400"}`}>
+            <li key={m.id} className={`flex flex-wrap items-center justify-between gap-2 p-3 text-sm ${m.active ? "" : "text-neutral-400"}`}>
               <div>
                 <div className="font-medium">{m.name}</div>
                 <div className="text-neutral-500">
@@ -63,6 +67,18 @@ export default async function AdminPage({ params }: { params: Promise<{ club: st
               {m.id !== member.id && (
                 <form action={setMemberActive.bind(null, slug, m.id, !m.active)}>
                   <button className="btn-quiet">{m.active ? "Deactivate" : "Reactivate"}</button>
+                </form>
+              )}
+              {m.role === "staff" && m.active && (
+                <form action={setPermissions.bind(null, slug, m.id)} className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                  <span className="text-neutral-500">Can use:</span>
+                  {(Object.keys(PERMISSIONS) as Permission[]).map((p) => (
+                    <label key={p} className="flex items-center gap-1">
+                      <input type="checkbox" name={p} defaultChecked={!m.permissions.length || m.permissions.includes(p)} />
+                      {PERMISSIONS[p]}
+                    </label>
+                  ))}
+                  <button className="text-brand underline">Save</button>
                 </form>
               )}
             </li>
