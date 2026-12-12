@@ -1,0 +1,51 @@
+# Puts the app online on Cloudflare every time main changes.
+# Needs two repository secrets: CLOUDFLARE_API_TOKEN and SUPABASE_DB_PASSWORD.
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency: deploy
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+
+      - name: Find the database address
+        env:
+          SUPABASE_PROJECT_REF: lgvcvvapwwcdufkwagwh
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: |
+          url=$(node scripts/find-db-url.mjs)
+          echo "::add-mask::$url"
+          echo "DATABASE_URL=$url" >> "$GITHUB_ENV"
+
+      - name: Build
+        run: npx opennextjs-cloudflare build
+
+      - name: Deploy
+        run: npx opennextjs-cloudflare deploy
+
+      - name: Set secrets
+        run: |
+          # Keep the sign-in secret the same across deploys so nobody is signed out.
+          if npx wrangler secret list | grep -q '"SESSION_SECRET"'; then
+            printf '{"DATABASE_URL":"%s"}' "$DATABASE_URL" > secrets.json
+          else
+            printf '{"DATABASE_URL":"%s","SESSION_SECRET":"%s"}' "$DATABASE_URL" "$(openssl rand -hex 32)" > secrets.json
+          fi
+          npx wrangler secret bulk secrets.json
+          rm secrets.json
