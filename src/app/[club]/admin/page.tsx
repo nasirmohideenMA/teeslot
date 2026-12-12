@@ -12,6 +12,7 @@ import BookingSettingsForm from "@/components/booking/BookingSettingsForm";
 import { regenerateTvKey } from "@/lib/booking-actions";
 import { baseUrl } from "@/lib/booking-data";
 import { db } from "@/lib/db";
+import TvLinkCard from "@/components/competitions/TvLinkCard";
 
 export default async function AdminPage({ params }: { params: Promise<{ club: string }> }) {
   const slug = (await params).club;
@@ -88,6 +89,8 @@ export default async function AdminPage({ params }: { params: Promise<{ club: st
           Mark the tees, greens and hazards of each hole on a satellite map so players get live distances, and set the pace of
           play. <Link href={`/${slug}/admin/course`} className="underline">Open the course map</Link>
         </p>
+        <h2 className="mt-8 text-xl font-semibold">Competitions: big-screen leaderboard</h2>
+        <TvLinkCard slug={slug} clubId={club.id} />
       </section>
       <section>
         <h2 className="text-xl font-semibold">Members</h2>

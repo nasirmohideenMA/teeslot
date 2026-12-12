@@ -26,6 +26,7 @@ export default async function ClubLayout({
         { href: "/scores", label: "Scores", show: true },
         { href: "/directory", label: "Members", show: true },
         { href: "/course", label: "Course", show: true },
+        { href: "/competitions", label: "Competitions", show: true },
         { href: "/account", label: "My account", show: true },
         { href: "/profile", label: "Profile", show: true },
         { href: "/staff", label: "Tee sheet", show: can(member, "teesheet") },
