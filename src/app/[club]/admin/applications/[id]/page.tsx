@@ -22,9 +22,9 @@ export default async function ApplicationPage({ params }: { params: Promise<{ cl
   const sponsor = (s: string) => (s === "approved" ? "signed" : s === "declined" ? "declined" : "waiting");
   return (
     <div className="mx-auto max-w-2xl space-y-4">
-      <Link href={`/${slug}/admin/applications`} className="text-sm text-neutral-600">← Applications</Link>
+      <Link href={`/${slug}/admin/applications`} className="inline-flex min-h-11 items-center text-sm text-muted">← Applications</Link>
       <div>
-        <h1 className="text-xl font-semibold">{a.name}</h1>
+        <h1>{a.name}</h1>
         <p className="text-sm text-neutral-600">{statusText(a)}</p>
       </div>
       <dl className="card divide-y divide-neutral-100 text-sm">

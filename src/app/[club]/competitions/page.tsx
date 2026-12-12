@@ -22,7 +22,7 @@ export default async function CompetitionsPage({ params }: { params: Promise<{ c
   return (
     <div className="mx-auto max-w-2xl space-y-6">
       <div className="flex items-start justify-between gap-3">
-        <h1 className="text-xl font-semibold">Competitions</h1>
+        <h1>Competitions</h1>
         {staff && <Link href={`/${slug}/competitions/new`} className="btn">New competition</Link>}
       </div>
 

@@ -77,10 +77,9 @@ export default async function Coaches({
   return (
     <div className="grid gap-8 lg:grid-cols-[1fr_26rem]">
       <section>
-        <Link href={`/${slug}/club`} className="text-sm text-neutral-600">← Club</Link>
-        <h1 className="mt-2 text-xl font-semibold">Coaches</h1>
+        <Link href={`/${slug}/manage`} className="inline-flex min-h-11 items-center text-sm text-muted">← Manage</Link>
+        <h1 className="mt-2">Coaches</h1>
         <p className="mt-1 text-sm text-neutral-600">
-          A coach signs in with their mobile number to see their lessons and mark academy attendance.{" "}
           <Link href={`/${slug}/club/coaches/pay`} className="underline">Coach pay statements</Link>
         </p>
         {coaches.length === 0 && <p className="mt-4 text-sm text-neutral-600">No coaches yet.</p>}

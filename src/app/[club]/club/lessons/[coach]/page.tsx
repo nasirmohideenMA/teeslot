@@ -30,8 +30,8 @@ export default async function CoachCalendar({
 
   return (
     <div className="mx-auto max-w-lg">
-      <Link href={`/${slug}/club/lessons`} className="text-sm text-neutral-600">← Lessons</Link>
-      <h1 className="mt-2 text-xl font-semibold">{coach.name}</h1>
+      <Link href={`/${slug}/club/lessons`} className="inline-flex min-h-11 items-center text-sm text-muted">← Lessons</Link>
+      <h1 className="mt-2">{coach.name}</h1>
       <p className="text-sm text-neutral-600">
         {coach.lesson_minutes} minute lesson · {coach.lesson_fee ? formatMoney(total) : "Free"}
         {coach.lesson_fee && club.billing.gstRate ? " incl. GST" : ""}

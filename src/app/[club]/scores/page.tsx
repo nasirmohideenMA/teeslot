@@ -30,7 +30,7 @@ export default async function ScoresPage({
   if (!tees.size)
     return (
       <div className="mx-auto max-w-lg">
-        <h1 className="text-xl font-semibold">Scores</h1>
+        <h1>Scores</h1>
         <p className="mt-2 text-neutral-600">Score entry opens once the club adds its course rating and scorecard.</p>
       </div>
     );
@@ -39,7 +39,7 @@ export default async function ScoresPage({
     <div className="mx-auto max-w-2xl space-y-6">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold">Scores</h1>
+          <h1>Scores</h1>
           <p className="text-sm text-neutral-600">
             <Link href={`/${slug}/players`} className="underline">See all players&apos; handicaps</Link>
           </p>
@@ -165,10 +165,7 @@ export default async function ScoresPage({
         </section>
       )}
 
-      <p className="text-xs text-neutral-500">
-        This is a club handicap worked out the World Handicap System way from rounds confirmed in TeeSlot. It is not an official
-        Indian Golf Union handicap.
-      </p>
+      <p className="text-xs text-neutral-500">Club handicap (World Handicap System method), not an official IGU handicap.</p>
     </div>
   );
 }

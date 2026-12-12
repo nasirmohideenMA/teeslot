@@ -34,7 +34,7 @@ export default async function ApplicationStatus({
   return (
     <div className="mx-auto max-w-lg">
       {isNew && <p className="rounded-lg bg-green-50 p-3 text-sm text-green-800">Application sent. Keep this page: the link is also in your WhatsApp.</p>}
-      <h1 className="mt-3 text-xl font-semibold">Your membership application</h1>
+      <h1 className="mt-3">Your membership application</h1>
       <p className="text-sm text-neutral-600">
         {a.name} · {a.category} · sent {formatDate(a.created_at.slice(0, 10), "long")}
       </p>

@@ -43,7 +43,7 @@ export default async function EventPage({
 
   return (
     <div className="mx-auto max-w-2xl">
-      <Link href={`/${slug}/events`} className="text-sm text-neutral-600 print:hidden">← Events</Link>
+      <Link href={`/${slug}/events`} className="inline-flex min-h-11 items-center text-sm text-muted print:hidden">← Events</Link>
       {created && <p className="mt-3 rounded-lg bg-green-50 p-3 text-sm text-green-800 print:hidden">Event created. Members can see it under Events.</p>}
       {e.status === "cancelled" && <p className="mt-3 rounded-lg bg-neutral-100 p-3">This event has been cancelled.</p>}
 

@@ -1,4 +1,5 @@
-import Link from "next/link";
+import Fold from "@/components/ui/Fold";
+import { PageHead } from "@/components/ui/Rows";
 import { clubMembers, requireMember } from "@/lib/data";
 import { db } from "@/lib/db";
 import { groupsOf, reservedTimes } from "@/lib/booking-data";
@@ -26,11 +27,7 @@ export default async function GroupsPage({ params }: { params: Promise<{ club: s
 
   return (
     <div className="mx-auto max-w-lg">
-      <Link href={`/${slug}/bookings`} className="text-sm text-neutral-600">← My bookings</Link>
-      <h1 className="mt-2 text-xl font-semibold">My groups</h1>
-      <p className="mt-1 text-sm text-neutral-600">
-        Save the members you usually play with, then book them all in one tap when you pick a tee time.
-      </p>
+      <PageHead title="My groups" back={{ href: `/${slug}/me`, label: "Me" }} sub="Book your usual players in one tap." />
 
       {groups.map((g) => {
         const reqs = requests.filter((r) => r.group_id === g.id);
@@ -67,13 +64,14 @@ export default async function GroupsPage({ params }: { params: Promise<{ club: s
         );
       })}
 
-      <h2 className="mt-6 font-semibold">New group</h2>
-      <NewGroupForm
-        slug={slug}
-        me={member.id}
-        members={members.filter((m) => m.role === "member").map((m) => ({ id: m.id, name: m.name, category: m.category }))}
-        maxPlayers={club.rules.maxPlayers}
-      />
+      <Fold title="New group" open={!groups.length} className="mt-4">
+        <NewGroupForm
+          slug={slug}
+          me={member.id}
+          members={members.filter((m) => m.role === "member").map((m) => ({ id: m.id, name: m.name, category: m.category }))}
+          maxPlayers={club.rules.maxPlayers}
+        />
+      </Fold>
 
       {mine.length > 0 && (
         <>

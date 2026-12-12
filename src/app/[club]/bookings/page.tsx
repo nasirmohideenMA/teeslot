@@ -24,10 +24,7 @@ export default async function MyBookings({
     order by play_date, tee_time`;
   return (
     <div className="mx-auto max-w-lg">
-      <div className="flex items-center justify-between gap-2">
-        <h1 className="text-xl font-semibold">My bookings</h1>
-        <Link href={`/${slug}/groups`} className="btn-quiet">My groups</Link>
-      </div>
+      <h1>My bookings</h1>
       {dropped && (
         <p className="mt-3 rounded-lg bg-green-50 p-3 text-green-800">You&apos;ve dropped out. The member who booked has been told.</p>
       )}
@@ -46,7 +43,7 @@ export default async function MyBookings({
                   <div className="text-xs text-neutral-500">
                     {b.holes} holes{b.booked_by !== member.id ? ` · booked by ${b.booked_by_name}` : ""}
                   </div>
-                  <div className="text-sm text-neutral-600">{b.players.map((p) => p.name).join(", ")}</div>
+                  <div className="truncate text-sm text-neutral-600">{b.players.map((p) => p.name).join(", ")}</div>
                 </div>
                 <span className="text-neutral-400">›</span>
               </Link>

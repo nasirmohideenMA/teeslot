@@ -6,7 +6,7 @@ import PrivacyText from "./PrivacyText";
 export default function ConsentScreen({ slug, club }: { slug: string; club: string }) {
   return (
     <div className="mx-auto max-w-lg">
-      <h1 className="text-xl font-semibold">Before you start</h1>
+      <h1>Before you start</h1>
       <p className="mt-1 text-neutral-600">Please read how {club} uses your personal data.</p>
       <div className="card mt-3 max-h-[55dvh] overflow-y-auto p-4">
         <PrivacyText club={club} />

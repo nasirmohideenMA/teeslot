@@ -25,7 +25,7 @@ export default async function Lessons({
 
   return (
     <div className="mx-auto max-w-lg">
-      <h1 className="text-xl font-semibold">Golf lessons</h1>
+      <h1>Golf lessons</h1>
       {booked && (
         <p className="mt-3 rounded-lg bg-green-50 p-3 text-sm text-green-800">
           Lesson booked. {member ? "The fee is on your club bill." : "Please pay at the club desk before the lesson."}

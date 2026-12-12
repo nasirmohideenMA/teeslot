@@ -39,8 +39,8 @@ export default async function Charges({
     <div className="grid gap-8 lg:grid-cols-[24rem_1fr]">
       <section className="space-y-6">
         <div>
-          <Link href={`/${slug}/club`} className="text-sm text-neutral-600">← Club</Link>
-          <h1 className="mt-2 text-xl font-semibold">Clubhouse charges</h1>
+          <Link href={`/${slug}/manage`} className="inline-flex min-h-11 items-center text-sm text-muted">← Manage</Link>
+          <h1 className="mt-2">Clubhouse charges</h1>
         </div>
         <SlipForm
           action={addSlip.bind(null, slug)}

@@ -9,7 +9,7 @@ import { DAY_NAMES_LONG } from "@/lib/booking";
 export function NewGroupForm({ slug, me, members, maxPlayers }: { slug: string; me: string; members: MemberOption[]; maxPlayers: number }) {
   const [state, action, pending] = useActionState(saveRegularGroup.bind(null, slug), undefined);
   return (
-    <form action={action} className="card mt-3 space-y-3 p-3" key={state?.ok}>
+    <form action={action} className="space-y-3" key={state?.ok}>
       <div>
         <label className="label" htmlFor="group-name">Group name</label>
         <input id="group-name" name="name" className="input" placeholder="Sunday four-ball" required />

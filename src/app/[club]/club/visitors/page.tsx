@@ -25,8 +25,8 @@ export default async function Visitors({ params }: { params: Promise<{ club: str
   return (
     <div className="grid gap-8 lg:grid-cols-[1fr_22rem]">
       <section>
-        <Link href={`/${slug}/club`} className="text-sm text-neutral-600">← Club</Link>
-        <h1 className="mt-2 text-xl font-semibold">Non-member fees to collect</h1>
+        <Link href={`/${slug}/manage`} className="inline-flex min-h-11 items-center text-sm text-muted">← Manage</Link>
+        <h1 className="mt-2">Non-member fees to collect</h1>
         <p className="mt-1 text-sm text-neutral-600">Lessons and academy fees for non-members, paid at the desk. Total {formatMoney(due.reduce((n, f) => n + f.total, 0))}.</p>
         <ul className="card mt-3 divide-y divide-neutral-100">
           {due.map((f) => (
@@ -67,9 +67,7 @@ export default async function Visitors({ params }: { params: Promise<{ club: str
       </section>
       <section>
         <h2 className="text-lg font-semibold lg:mt-8">Non-member logins</h2>
-        <p className="mt-1 text-sm text-neutral-600">
-          Parents of juniors and lesson clients. They can also sign up themselves from the sign-in page. They can book lessons and the academy, but not tee times.
-        </p>
+        <p className="muted mt-1">Parents and lesson clients. Lessons and academy only.</p>
         <ActionForm action={addVisitor.bind(null, slug)} submit="Add" reset className="card mt-3 space-y-3 p-4">
           <div>
             <label className="label" htmlFor="v-name">Name</label>

@@ -22,11 +22,11 @@ export default async function PrintSheet({
   return (
     <div>
       <div className="mb-3 flex flex-wrap items-center gap-2 print:hidden">
-        <Link href={`/${slug}/staff?date=${date}`} className="mr-auto text-sm text-neutral-600">← Tee sheet</Link>
+        <Link href={`/${slug}/staff?date=${date}`} className="mr-auto inline-flex min-h-11 items-center text-sm text-muted">← Tee sheet</Link>
         <a className="btn-quiet" href={`/${slug}/staff/export?date=${date}`}>Download CSV</a>
         <PrintButton />
       </div>
-      <h1 className="text-xl font-semibold">
+      <h1>
         {club.name} · Tee sheet · {formatDate(date, "long")}
       </h1>
       <p className="text-sm text-neutral-600">

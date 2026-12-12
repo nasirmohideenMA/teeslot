@@ -79,8 +79,8 @@ export default async function Dashboard({ params }: { params: Promise<{ club: st
   return (
     <div className="space-y-8">
       <div>
-        <Link href={`/${slug}/admin`} className="text-sm text-neutral-600">← Club settings</Link>
-        <h1 className="mt-2 text-xl font-semibold">Committee dashboard</h1>
+        <Link href={`/${slug}/admin`} className="inline-flex min-h-11 items-center text-sm text-muted">← Club settings</Link>
+        <h1 className="mt-2">Committee dashboard</h1>
         <p className="text-sm text-neutral-600">As of {formatDate(today, "long")}. Money is before GST unless marked.</p>
       </div>
 

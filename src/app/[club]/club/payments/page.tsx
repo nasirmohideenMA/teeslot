@@ -18,7 +18,7 @@ export default async function Payments({ params }: { params: Promise<{ club: str
 
   return (
     <div className="mx-auto max-w-lg">
-      <h1 className="text-xl font-semibold">Payments</h1>
+      <h1>Payments</h1>
       <div className="card mt-4 p-4">
         <div className="text-sm text-neutral-500">To pay</div>
         <div className="text-3xl font-semibold">{formatMoney(due)}</div>

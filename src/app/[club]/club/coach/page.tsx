@@ -34,8 +34,8 @@ export default async function CoachPage({
 
   return (
     <div className="mx-auto max-w-2xl">
-      {staff && <Link href={`/${slug}/club/coaches`} className="text-sm text-neutral-600">← Coaches</Link>}
-      <h1 className="mt-2 text-xl font-semibold">{coach.name}</h1>
+      {staff && <Link href={`/${slug}/club/coaches`} className="inline-flex min-h-11 items-center text-sm text-muted">← Coaches</Link>}
+      <h1 className="mt-2">{coach.name}</h1>
       {staff && (
         <Link href={`/${slug}/club/coaches?edit=${coach.id}`} className="text-sm text-brand underline">Edit fee, length and pay</Link>
       )}
@@ -78,7 +78,7 @@ export default async function CoachPage({
       </ul>
 
       <h2 className="mt-8 font-semibold">Weekly hours for lessons</h2>
-      <p className="mt-1 text-sm text-neutral-600">Members and non-members can book you in these hours. Leave a day empty if you do not teach then.</p>
+      <p className="mt-1 text-sm text-neutral-600">Leave a day empty if you do not teach.</p>
       <ActionForm action={saveHours.bind(null, slug, coach.id)} submit="Save hours" className="card mt-2 space-y-2 p-4">
         {order.map((d) => {
           const [a, b] = hoursOn(d);

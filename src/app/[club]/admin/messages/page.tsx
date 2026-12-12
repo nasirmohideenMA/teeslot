@@ -9,12 +9,12 @@ export default async function Messages({ params }: { params: Promise<{ club: str
   const live = process.env.MESSAGES_MODE === "live";
   return (
     <div className="mx-auto max-w-2xl">
-      <Link href={`/${slug}/admin`} className="text-sm text-neutral-600">← Club settings</Link>
-      <h1 className="mt-2 text-xl font-semibold">Messages</h1>
+      <Link href={`/${slug}/admin`} className="inline-flex min-h-11 items-center text-sm text-muted">← Club settings</Link>
+      <h1 className="mt-2">Messages</h1>
       <p className="mt-1 text-sm text-neutral-600">
         {live
           ? "WhatsApp and SMS messages the app has sent."
-          : "Test mode: these WhatsApp and SMS messages are not sent to anyone yet. They show what members will get once the club's WhatsApp number is connected."}
+          : "Test mode: nothing is sent yet."}
       </p>
       <ul className="card mt-4 divide-y divide-neutral-100">
         {msgs.map((m) => (

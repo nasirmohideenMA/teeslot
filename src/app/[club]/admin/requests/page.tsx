@@ -14,12 +14,9 @@ export default async function Requests({ params }: { params: Promise<{ club: str
   const date = (s: string) => new Date(s).toLocaleDateString("en-IN", { timeZone: club.timezone, dateStyle: "medium" });
   return (
     <div className="mx-auto max-w-2xl">
-      <Link href={`/${slug}/admin`} className="text-sm text-neutral-600">← Club settings</Link>
-      <h1 className="mt-2 text-xl font-semibold">Member requests</h1>
-      <p className="mt-1 text-sm text-neutral-600">
-        Change requests: update the member list (paste the corrected line in Members), then mark done. Deletion requests: &quot;Delete
-        data&quot; deactivates the member and removes their name, mobile, email and photo. Bills and payments are kept, as the law requires.
-      </p>
+      <Link href={`/${slug}/admin`} className="inline-flex min-h-11 items-center text-sm text-muted">← Club settings</Link>
+      <h1 className="mt-2">Member requests</h1>
+      <p className="muted mt-1">Deleting data keeps bills and payments, as the law requires.</p>
       <ul className="card mt-4 divide-y divide-neutral-100">
         {rows.map((r) => (
           <li key={r.id} className={`p-3 text-sm ${r.status === "open" ? "" : "text-neutral-500"}`}>

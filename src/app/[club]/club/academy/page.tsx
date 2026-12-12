@@ -21,8 +21,7 @@ export default async function Academy({ params }: { params: Promise<{ club: stri
 
   return (
     <div className="mx-auto max-w-lg">
-      <h1 className="text-xl font-semibold">Academy</h1>
-      <p className="mt-1 text-sm text-neutral-600">Coaching in small groups, by term, for juniors and beginners.</p>
+      <h1>Academy</h1>
 
       {mine.length > 0 && (
         <>
