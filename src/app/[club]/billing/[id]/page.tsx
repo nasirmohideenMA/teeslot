@@ -23,8 +23,8 @@ export default async function MemberBilling({ params }: { params: Promise<{ club
   return (
     <div className="grid gap-6 lg:grid-cols-2">
       <section>
-        <Link href={`/${slug}/billing`} className="text-sm text-neutral-600">← Billing</Link>
-        <h1 className="mt-2 text-xl font-semibold">{head?.name ?? m.name}</h1>
+        <Link href={`/${slug}/billing`} className="inline-flex min-h-11 items-center text-sm text-muted">← Billing</Link>
+        <h1 className="mt-2">{head?.name ?? m.name}</h1>
         <p className="text-sm text-neutral-600">
           {head?.phone} · {head?.category}
           {family.length > 1 ? ` · family: ${family.filter((f) => f.id !== accountId).map((f) => f.name).join(", ")}` : ""}

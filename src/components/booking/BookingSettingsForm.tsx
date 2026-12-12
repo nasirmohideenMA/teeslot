@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import Fold from "@/components/ui/Fold";
 import { saveBookingSettings } from "@/lib/booking-actions";
 import type { Rules } from "@/lib/rules";
 import { categoryFeesToText, windowsToText } from "@/lib/booking";
@@ -9,14 +10,14 @@ import { Message } from "../Message";
 export default function BookingSettingsForm({ slug, rules }: { slug: string; rules: Rules }) {
   const [state, action, pending] = useActionState(saveBookingSettings.bind(null, slug), undefined);
   return (
-    <form action={action} className="mt-4 space-y-5">
-      <Group title="Guests">
+    <form action={action} className="space-y-3">
+      <Group title="Guests" open>
         <Area
           label="Times guests may not play (optional)"
           name="noGuestTimes"
           defaultValue={windowsToText(rules.noGuestTimes)}
           placeholder="Weekends 05:30-08:00"
-          help='One per line, e.g. "Weekends 05:30-08:00" or "Sat, Sun 05:30-08:00". Empty = guests any time.'
+          help='One per line, e.g. "Sat, Sun 05:30-08:00". Empty = any time.'
         />
         <Field label="Rounds per month for the same guest (0 = no limit)" name="guestMonthlyLimit" defaultValue={rules.guestMonthlyLimit} wide />
       </Group>
@@ -28,17 +29,17 @@ export default function BookingSettingsForm({ slug, rules }: { slug: string; rul
           name="juniorTimes"
           defaultValue={windowsToText(rules.juniorTimes)}
           placeholder="Weekdays 14:00-17:00"
-          help="Outside these times a junior needs an adult from their family in the group. Empty = juniors can book any time."
+          help="Outside these times a junior needs a family adult in the group."
         />
       </Group>
 
-      <Group title="Green fees by category (₹, for affiliate or reciprocal members)">
+      <Group title="Green fees by category">
         <Area
           label="Category: weekday, weekend"
           name="greenFees"
           defaultValue={categoryFeesToText(rules.greenFees)}
           placeholder="Affiliate: 1500, 2000"
-          help="Charged to the player's bill when booked, credited if cancelled. Set a shorter booking window for the category in the booking rules above."
+          help="₹ added to the player's bill, refunded if cancelled."
         />
       </Group>
 
@@ -48,7 +49,7 @@ export default function BookingSettingsForm({ slug, rules }: { slug: string; rul
         <Field label="Caddie rate per round (₹, 0 = not offered)" name="caddieRate" defaultValue={rules.caddieRate} wide />
       </Group>
 
-      <Group title="Waitlist, check-in and reminders">
+      <Group title="Waitlist and reminders">
         <Field label="Minutes to take a waitlist spot" name="waitlistOfferMin" defaultValue={rules.waitlistOfferMin} />
         <Field label="Check-in opens (minutes before)" name="checkinBeforeMin" defaultValue={rules.checkinBeforeMin} />
         <Field label="Not arrived after (minutes)" name="noShowAfterMin" defaultValue={rules.noShowAfterMin} />
@@ -56,23 +57,22 @@ export default function BookingSettingsForm({ slug, rules }: { slug: string; rul
       </Group>
 
       <Message state={state} />
-      <button className="btn" disabled={pending}>{pending ? "Saving…" : "Save booking extras"}</button>
+      <button className="btn w-full sm:w-auto" disabled={pending}>{pending ? "Saving…" : "Save booking extras"}</button>
     </form>
   );
 }
 
-function Group({ title, children }: { title: string; children: React.ReactNode }) {
+function Group({ title, open, children }: { title: string; open?: boolean; children: React.ReactNode }) {
   return (
-    <fieldset className="card grid grid-cols-2 gap-3 p-4">
-      <legend className="px-1 text-sm font-semibold">{title}</legend>
+    <Fold title={title} open={open} grid>
       {children}
-    </fieldset>
+    </Fold>
   );
 }
 
 function Field({ label, name, type = "number", defaultValue, wide }: { label: string; name: string; type?: string; defaultValue: string | number; wide?: boolean }) {
   return (
-    <div className={wide ? "col-span-2" : ""}>
+    <div className={wide ? "sm:col-span-2" : ""}>
       <label className="label" htmlFor={name}>{label}</label>
       <input id={name} name={name} type={type} defaultValue={defaultValue} min={type === "number" ? 0 : undefined} className="input" />
     </div>
@@ -81,7 +81,7 @@ function Field({ label, name, type = "number", defaultValue, wide }: { label: st
 
 function Area({ label, name, defaultValue, placeholder, help }: { label: string; name: string; defaultValue: string; placeholder: string; help: string }) {
   return (
-    <div className="col-span-2">
+    <div className="sm:col-span-2">
       <label className="label" htmlFor={name}>{label}</label>
       <textarea id={name} name={name} rows={2} className="input" defaultValue={defaultValue} placeholder={placeholder} />
       <p className="mt-1 text-xs text-neutral-500">{help}</p>

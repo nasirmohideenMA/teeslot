@@ -4,6 +4,7 @@ import { bookedGames, openGames, partnerSuggestions } from "@/lib/games-data";
 import { formatIndex } from "@/lib/handicap";
 import { fromMinutes } from "@/lib/rules";
 import { formatDate, formatTime } from "@/lib/time";
+import Fold from "@/components/ui/Fold";
 import { GameButton, PostGameForm } from "@/components/games/GameForms";
 
 export default async function GamesPage({ params }: { params: Promise<{ club: string }> }) {
@@ -16,12 +17,10 @@ export default async function GamesPage({ params }: { params: Promise<{ club: st
   return (
     <div className="mx-auto max-w-lg space-y-6">
       <div>
-        <h1 className="text-xl font-semibold">Find a game</h1>
-        <p className="text-sm text-neutral-600">Post when you&apos;d like to play, or join someone else. Up to {max} players.</p>
+        <h1>Find a game</h1>
       </div>
 
       <section>
-        <h2 className="font-semibold">Games looking for players</h2>
         <ul className="mt-2 space-y-3">
           {games.map((g) => {
             const inIt = g.players.some((p) => p.id === member.id);
@@ -59,21 +58,18 @@ export default async function GamesPage({ params }: { params: Promise<{ club: st
               </li>
             );
           })}
-          {!games.length && <li className="card p-4 text-sm text-neutral-600">Nobody is looking for a game right now. Post one below.</li>}
+          {!games.length && <li className="muted px-1">No open games right now.</li>}
         </ul>
       </section>
 
-      <PostGameForm slug={slug} today={now.date} />
+      <Fold title="Post a game" open={!games.length}>
+        <PostGameForm slug={slug} today={now.date} />
+      </Fold>
 
-      <section>
-        <h2 className="font-semibold">Players you might like to play with</h2>
-        <p className="text-sm text-neutral-500">
-          Members with a similar club handicap
-          {partners.me.index != null ? ` (yours is ${formatIndex(partners.me.index)})` : ""} who usually play at about the same time.
-        </p>
-        <ul className="card mt-2 divide-y divide-neutral-100">
+      <Fold title="Suggested partners">
+        <ul className="-mx-4 divide-y divide-line border-t border-line">
           {partners.list.map((p) => (
-            <li key={p.id} className="flex items-center justify-between gap-3 p-3 text-sm">
+            <li key={p.id} className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
               <div className="min-w-0">
                 <div className="font-medium">{p.name}</div>
                 <div className="text-neutral-500">
@@ -94,10 +90,10 @@ export default async function GamesPage({ params }: { params: Promise<{ club: st
             </li>
           ))}
           {!partners.list.length && (
-            <li className="p-3 text-sm text-neutral-600">Suggestions appear once you have played a few rounds or entered scores.</li>
+            <li className="px-4 py-3 text-sm text-muted">Shown after you play a few rounds.</li>
           )}
         </ul>
-      </section>
+      </Fold>
     </div>
   );
 }

@@ -31,10 +31,10 @@ export default async function CompetitionPage({ params }: { params: Promise<{ cl
 
   return (
     <div className="mx-auto max-w-2xl space-y-5">
-      <Link href={`/${slug}/competitions`} className="text-sm text-neutral-600">← Competitions</Link>
+      <Link href={`/${slug}/competitions`} className="inline-flex min-h-11 items-center text-sm text-muted">← Competitions</Link>
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold">{comp.name}</h1>
+          <h1>{comp.name}</h1>
           <p className="text-sm text-neutral-600">
             {formatDate(comp.play_date, "long")} · {formatName(comp.format, comp.scoring, comp.team_size)}
             {tee && ` · ${tee.name} tees`}

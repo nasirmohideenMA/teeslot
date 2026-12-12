@@ -33,9 +33,9 @@ export default async function LeaderboardPage({
   return (
     <div className="mx-auto max-w-2xl space-y-4">
       {!comp.results_published && <AutoRefresh seconds={30} />}
-      <Link href={base} className="text-sm text-neutral-600">← {comp.name}</Link>
+      <Link href={base} className="inline-flex min-h-11 items-center text-sm text-muted">← {comp.name}</Link>
       <div>
-        <h1 className="text-xl font-semibold">{comp.results_published ? "Results" : "Live leaderboard"}</h1>
+        <h1>{comp.results_published ? "Results" : "Live leaderboard"}</h1>
         <p className="text-sm text-neutral-600">
           {comp.name} · {formatDate(comp.play_date)} · {formatName(comp.format, comp.scoring, comp.team_size)}
           {!comp.results_published && " · updates by itself"}
@@ -61,7 +61,7 @@ export default async function LeaderboardPage({
         <Leaderboard field={field} view={view} division={div} highlight={mine} />
       </div>
       <p className="text-xs text-neutral-500">
-        Thru = holes played (F = finished). The number after a name is the handicap used. Ties on a full card are split by countback: best last 9, 6, 3, then last hole.
+        Thru = holes played (F = finished). Ties: countback.
       </p>
     </div>
   );

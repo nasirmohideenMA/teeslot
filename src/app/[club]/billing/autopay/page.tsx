@@ -29,8 +29,8 @@ export default async function AutopayList({ params }: { params: Promise<{ club: 
   return (
     <div className="space-y-6">
       <div>
-        <Link href={`/${slug}/billing/accounts`} className="text-sm text-neutral-600">← Accounts</Link>
-        <h1 className="mt-2 text-xl font-semibold">UPI Autopay</h1>
+        <Link href={`/${slug}/billing/accounts`} className="inline-flex min-h-11 items-center text-sm text-muted">← Accounts</Link>
+        <h1 className="mt-2">UPI Autopay</h1>
         {test && (
           <p className="mt-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
             <strong>Test mode.</strong> Mandates are approved with a test button and payments are recorded without taking any money.

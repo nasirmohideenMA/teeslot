@@ -25,14 +25,14 @@ export default async function NewScore({
 
   return (
     <div className="mx-auto max-w-lg">
-      <Link href={`/${slug}/scores`} className="text-sm text-neutral-600">← Scores</Link>
-      <h1 className="mt-2 text-xl font-semibold">Enter a score</h1>
+      <Link href={`/${slug}/scores`} className="inline-flex min-h-11 items-center text-sm text-muted">← Scores</Link>
+      <h1 className="mt-2">Enter a score</h1>
       {!tees.length ? (
         <p className="mt-2 text-neutral-600">Score entry opens once the club adds its course rating and scorecard.</p>
       ) : (
         <>
           <p className="mt-1 text-sm text-neutral-600">
-            Enter the strokes you took on each hole. A partner you played with confirms it before it counts.
+            A playing partner confirms it before it counts.
           </p>
           <ScoreForm
             slug={slug}

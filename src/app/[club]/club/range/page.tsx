@@ -21,7 +21,7 @@ export default async function Range({
   if (range.bays <= 0)
     return (
       <div className="mx-auto max-w-lg">
-        <h1 className="text-xl font-semibold">Driving range</h1>
+        <h1>Driving range</h1>
         <p className="mt-3 text-neutral-600">Range booking is not open. Please ask at the desk.</p>
       </div>
     );
@@ -36,7 +36,7 @@ export default async function Range({
 
   return (
     <div className="mx-auto max-w-lg">
-      <h1 className="text-xl font-semibold">Driving range</h1>
+      <h1>Driving range</h1>
       <p className="mt-1 text-sm text-neutral-600">
         {range.slotMin} minutes in a bay: {formatMoney(withGst(rangePrice(range, 0)))}
         {range.bucketPrice ? `, plus ${formatMoney(withGst(rangePrice({ ...range, slotPrice: 0 }, 1)))} a bucket of balls` : ""}

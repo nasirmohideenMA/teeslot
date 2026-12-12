@@ -49,7 +49,7 @@ export function ProfileForm({
   const [error, setError] = useState("");
   const shown = newPhoto === "remove" ? null : newPhoto || photo;
   return (
-    <form action={action} className="card mt-4 space-y-4 p-4">
+    <form action={action} className="card space-y-4 p-4">
       <input type="hidden" name="photo" value={newPhoto} />
       <div className="flex items-center gap-4">
         <Avatar name={name} photo={shown} size={72} />

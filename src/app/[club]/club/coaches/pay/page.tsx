@@ -27,9 +27,9 @@ export default async function CoachPay({
 
   return (
     <div className="mx-auto max-w-3xl">
-      <Link href={`/${slug}/club/coaches`} className="text-sm text-neutral-600">← Coaches</Link>
+      <Link href={`/${slug}/club/coaches`} className="inline-flex min-h-11 items-center text-sm text-muted">← Coaches</Link>
       <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-xl font-semibold">Coach pay · {monthLabel(month)}</h1>
+        <h1>Coach pay · {monthLabel(month)}</h1>
         <div className="flex gap-2 text-sm">
           <Link href={`?month=${shift(month, -1)}`} className="btn-quiet">← {monthLabel(shift(month, -1))}</Link>
           {month < now.date.slice(0, 7) && <Link href={`?month=${shift(month, 1)}`} className="btn-quiet">{monthLabel(shift(month, 1))} →</Link>}
@@ -37,8 +37,7 @@ export default async function CoachPay({
         </div>
       </div>
       <p className="mt-1 text-sm text-neutral-600">
-        Lessons given{month === now.date.slice(0, 7) ? " so far" : ""} (including late cancellations that were charged), academy sessions taken, and fees
-        billed for each coach&apos;s batches. Total to pay: <span className="font-semibold">{formatMoney(total)}</span>
+        Total to pay{month === now.date.slice(0, 7) ? " so far" : ""}: <span className="font-semibold">{formatMoney(total)}</span>
       </p>
       {rows.length === 0 && <p className="mt-4 text-sm text-neutral-600">No coaches yet.</p>}
       {rows.map(({ coach: c, lessons, sessions, pay }) => (

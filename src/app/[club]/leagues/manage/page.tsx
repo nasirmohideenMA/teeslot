@@ -1,4 +1,5 @@
 import Link from "next/link";
+import Fold from "@/components/ui/Fold";
 import { clubMembers, requirePermission } from "@/lib/data";
 import { matchesBetween, resultsBetween, seasons } from "@/lib/league-data";
 import { deleteMatch, deleteResults } from "@/lib/league-actions";
@@ -21,14 +22,15 @@ export default async function ManageLeagues({ params }: { params: Promise<{ club
   return (
     <div className="space-y-8">
       <div>
-        <Link href={`/${slug}/leagues`} className="text-sm text-neutral-600">← Order of merit</Link>
-        <h1 className="mt-2 text-xl font-semibold">Leagues and interclub matches</h1>
+        <Link href={`/${slug}/leagues`} className="inline-flex min-h-11 items-center text-sm text-muted">← Order of merit</Link>
+        <h1 className="mt-2">Leagues and interclub matches</h1>
       </div>
       <div className="grid gap-8 lg:grid-cols-2">
         <section className="space-y-3">
-          <h2 className="font-semibold">Enter results</h2>
-          <p className="text-sm text-neutral-600">For each monthly medal or other counting event.</p>
-          <ResultsForm slug={slug} members={players} today={now.date} />
+          <h2 className="font-semibold">Results</h2>
+          <Fold title="Enter results">
+            <ResultsForm slug={slug} members={players} today={now.date} />
+          </Fold>
           {events.length > 0 && (
             <ul className="card divide-y divide-neutral-100 text-sm">
               {events.map((e) => (
@@ -54,15 +56,19 @@ export default async function ManageLeagues({ params }: { params: Promise<{ club
               ))}
             </ul>
           )}
-          <SeasonForm
-            slug={slug}
-            defaults={{ name: fy, from: `${fy.slice(0, 4)}-04-01`, to: `${Number(fy.slice(0, 4)) + 1}-03-31`, points: (all[0]?.points ?? DEFAULT_POINTS).join(", ") }}
-          />
+          <Fold title="Add or edit a season" open={!all.length}>
+            <SeasonForm
+              slug={slug}
+              defaults={{ name: fy, from: `${fy.slice(0, 4)}-04-01`, to: `${Number(fy.slice(0, 4)) + 1}-03-31`, points: (all[0]?.points ?? DEFAULT_POINTS).join(", ") }}
+            />
+          </Fold>
         </section>
       </div>
       <section className="space-y-3">
-        <h2 className="font-semibold">Record an interclub match</h2>
-        <MatchForm slug={slug} members={players} today={now.date} />
+        <h2 className="font-semibold">Interclub matches</h2>
+        <Fold title="Record a match">
+          <MatchForm slug={slug} members={players} today={now.date} />
+        </Fold>
         {matches.length > 0 && (
           <ul className="card divide-y divide-neutral-100 text-sm">
             {matches.map((m) => (

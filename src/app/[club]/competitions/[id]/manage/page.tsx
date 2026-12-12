@@ -63,9 +63,9 @@ export default async function ManageCompetition({
 
   return (
     <div className="space-y-5">
-      <Link href={base} className="text-sm text-neutral-600">← {comp.name}</Link>
+      <Link href={base} className="inline-flex min-h-11 items-center text-sm text-muted">← {comp.name}</Link>
       <div>
-        <h1 className="text-xl font-semibold">Manage: {comp.name}</h1>
+        <h1>Manage: {comp.name}</h1>
         <p className="text-sm text-neutral-600">
           {formatDate(comp.play_date, "long")} · {formatName(comp.format, comp.scoring, comp.team_size)} · {comp.entered} entered
           {comp.waiting > 0 && `, ${comp.waiting} waiting`}

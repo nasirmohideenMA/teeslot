@@ -36,7 +36,7 @@ export default function ApplyForm({ slug, categories, docs }: { slug: string; ca
 
       <fieldset className="card grid grid-cols-2 gap-3 p-4">
         <legend className="px-1 text-sm font-semibold">Proposer and seconder</legend>
-        <p className="col-span-2 text-sm text-neutral-600">Two club members who support your application. They will get a WhatsApp asking them to sign it.</p>
+        <p className="col-span-2 text-sm text-neutral-600">Two members who will sign your application.</p>
         <F label="Proposer's name" name="proposerName" />
         <F label="Proposer's mobile" name="proposerPhone" type="tel" />
         <F label="Seconder's name" name="seconderName" />

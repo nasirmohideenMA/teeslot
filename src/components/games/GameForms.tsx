@@ -10,8 +10,7 @@ export function PostGameForm({ slug, today }: { slug: string; today: string }) {
   const [state, action, pending] = useActionState(postGame.bind(null, slug), undefined);
   const kept = useKeptForm(state, action);
   return (
-    <form ref={kept.ref} onSubmit={kept.onSubmit} className="card grid grid-cols-2 gap-3 p-4">
-      <h2 className="col-span-2 font-semibold">I&apos;m looking for a game</h2>
+    <form ref={kept.ref} onSubmit={kept.onSubmit} className="grid grid-cols-2 gap-3">
       <div className="col-span-2">
         <label className="label" htmlFor="g-date">Day</label>
         <input id="g-date" name="date" type="date" min={today} defaultValue={today} className="input" required />

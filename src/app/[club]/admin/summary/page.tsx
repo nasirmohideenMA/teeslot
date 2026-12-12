@@ -33,9 +33,9 @@ export default async function Summary({
 
   return (
     <div className="mx-auto max-w-2xl">
-      <Link href={`/${slug}/admin`} className="text-sm text-neutral-600">← Club settings</Link>
+      <Link href={`/${slug}/admin`} className="inline-flex min-h-11 items-center text-sm text-muted">← Club settings</Link>
       <div className="mt-2 flex flex-wrap items-center gap-2">
-        <h1 className="mr-auto text-xl font-semibold">Monthly summary · {monthName(month)}</h1>
+        <h1 className="mr-auto">Monthly summary · {monthName(month)}</h1>
         <Link className="btn-quiet" href={`/${slug}/admin/summary?month=${shift(month, -1)}`}>‹ Prev</Link>
         <Link className="btn-quiet" href={`/${slug}/admin/summary?month=${shift(month, 1)}`}>Next ›</Link>
         <a className="btn-quiet" href={`/${slug}/admin/summary/export?month=${month}`}>Download CSV</a>

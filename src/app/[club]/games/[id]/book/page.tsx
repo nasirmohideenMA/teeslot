@@ -27,8 +27,8 @@ export default async function BookGame({ params }: { params: Promise<{ club: str
 
   return (
     <div className="mx-auto max-w-lg">
-      <Link href={`/${slug}/games`} className="text-sm text-neutral-600">← Find a game</Link>
-      <h1 className="mt-2 text-xl font-semibold">Book your game</h1>
+      <Link href={`/${slug}/games`} className="inline-flex min-h-11 items-center text-sm text-muted">← Find a game</Link>
+      <h1 className="mt-2">Book your game</h1>
       <p className="text-sm text-neutral-600">
         {formatDate(g.play_date, "long")}, {formatTime(g.from_time)} to {formatTime(g.to_time)} · {g.players.map((p) => p.name).join(", ")}
       </p>

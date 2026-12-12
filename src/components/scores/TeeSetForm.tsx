@@ -15,7 +15,7 @@ export default function TeeSetForm({ slug, tee }: { slug: string; tee?: TeeSet }
         const data = new FormData(e.currentTarget);
         startTransition(() => action(data));
       }}
-      className="card grid grid-cols-3 gap-3 p-4">
+      className="grid grid-cols-3 gap-3">
       <div>
         <label className="label" htmlFor="tee-name">Tees</label>
         <input id="tee-name" name="name" className="input" defaultValue={tee?.name} placeholder="White" />
@@ -35,7 +35,7 @@ export default function TeeSetForm({ slug, tee }: { slug: string; tee?: TeeSet }
       <div className="col-span-3">
         <label className="label" htmlFor="strokeIndex">Stroke index, holes 1 to 18</label>
         <input id="strokeIndex" name="strokeIndex" className="input font-mono text-sm" defaultValue={tee?.stroke_index.join(" ")} placeholder="1 3 5 7 9 11 13 15 17 2 4 6 8 10 12 14 16 18" />
-        <p className="mt-1 text-xs text-neutral-500">Copy these from the club scorecard. Saving tees with the same name updates them.</p>
+        <p className="mt-1 text-xs text-neutral-500">From the scorecard. Same name updates the tees.</p>
       </div>
       <div className="col-span-3 space-y-2">
         <Message state={state} />

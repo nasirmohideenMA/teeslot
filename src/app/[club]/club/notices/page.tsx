@@ -22,7 +22,7 @@ export default async function Notices({ params }: { params: Promise<{ club: stri
   return (
     <div className={editor ? "grid gap-8 lg:grid-cols-[1fr_24rem]" : "mx-auto max-w-lg"}>
       <section>
-        <h1 className="text-xl font-semibold">Notices</h1>
+        <h1>Notices</h1>
         {live.length === 0 && <p className="mt-3 text-sm text-neutral-600">No notices right now.</p>}
         <div className="mt-3 space-y-3">
           {(editor ? all : live).map((n) => (
@@ -45,7 +45,7 @@ export default async function Notices({ params }: { params: Promise<{ club: stri
       </section>
       {editor && (
         <section>
-          <Link href={`/${slug}/club`} className="text-sm text-neutral-600">← Club</Link>
+          <Link href={`/${slug}/club`} className="inline-flex min-h-11 items-center text-sm text-muted">← Club</Link>
           <h2 className="mt-2 text-lg font-semibold">Post a notice</h2>
           <ActionForm action={postNotice.bind(null, slug)} submit="Post notice" reset className="card mt-2 space-y-3 p-4">
             <div>

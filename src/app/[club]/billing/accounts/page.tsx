@@ -12,9 +12,9 @@ export default async function AccountsPage({ params }: { params: Promise<{ club:
   return (
     <div className="grid gap-8 lg:grid-cols-2">
       <section>
-        <Link href={`/${slug}/billing`} className="text-sm text-neutral-600">← Billing</Link>
-        <h1 className="mt-2 text-xl font-semibold">Accounts</h1>
-        <p className="text-sm text-neutral-600">Send invoices, credit notes and payments to your accountant for Tally.</p>
+        <Link href={`/${slug}/billing`} className="inline-flex min-h-11 items-center text-sm text-muted">← Billing</Link>
+        <h1 className="mt-2">Accounts</h1>
+        <p className="text-sm text-neutral-600">For your accountant (Tally).</p>
         <form action={`/${slug}/billing/tally`} method="get" className="card mt-4 grid grid-cols-2 gap-3 p-4">
           <h2 className="col-span-2 font-semibold">Export for Tally</h2>
           <div>

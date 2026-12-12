@@ -7,7 +7,7 @@ import { Message } from "./Message";
 export default function BlockForm({ slug, date, tees }: { slug: string; date: string; tees: string[] }) {
   const [state, action, pending] = useActionState(addBlock.bind(null, slug), undefined);
   return (
-    <form action={action} className="card mt-3 grid grid-cols-2 gap-2 p-3 text-sm">
+    <form action={action} className="grid grid-cols-2 gap-2 text-sm">
       <input type="hidden" name="date" value={date} />
       <div>
         <label className="label">From</label>

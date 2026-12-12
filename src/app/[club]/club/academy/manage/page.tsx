@@ -95,12 +95,12 @@ export default async function ManageAcademy({ params }: { params: Promise<{ club
   return (
     <div className="grid gap-8 lg:grid-cols-[1fr_24rem]">
       <section>
-        <Link href={`/${slug}/club`} className="text-sm text-neutral-600">← Club</Link>
+        <Link href={`/${slug}/manage`} className="inline-flex min-h-11 items-center text-sm text-muted">← Manage</Link>
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-          <h1 className="text-xl font-semibold">Academy batches</h1>
+          <h1>Academy batches</h1>
           <ActionButton action={billAcademyNow.bind(null, slug)} label="Bill monthly fees now" />
         </div>
-        <p className="mt-1 text-sm text-neutral-600">Monthly fees are billed automatically at the start of each month; term fees when a student enrols.</p>
+        <p className="mt-1 text-sm text-neutral-600">Monthly fees bill on the 1st; term fees on enrolment.</p>
         {batches.length === 0 && <p className="mt-4 text-sm text-neutral-600">No batches yet. Add the first one.</p>}
         <ul className="mt-4 space-y-4">
           {batches.map((b, i) => (

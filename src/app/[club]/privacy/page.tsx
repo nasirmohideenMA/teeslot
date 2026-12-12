@@ -7,7 +7,7 @@ export default async function PrivacyPage({ params }: { params: Promise<{ club: 
   const { club, member } = await currentMember(slug);
   return (
     <div className="mx-auto max-w-lg">
-      <h1 className="text-xl font-semibold">Privacy</h1>
+      <h1>Privacy</h1>
       <div className="card mt-3 p-4">
         <PrivacyText club={club.name} />
       </div>

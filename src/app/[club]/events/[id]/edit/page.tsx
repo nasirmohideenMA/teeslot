@@ -11,8 +11,8 @@ export default async function EditEvent({ params }: { params: Promise<{ club: st
   if (!e) notFound();
   return (
     <div className="mx-auto max-w-lg">
-      <Link href={`/${slug}/events/${id}`} className="text-sm text-neutral-600">← {e.title}</Link>
-      <h1 className="mt-2 text-xl font-semibold">Change event</h1>
+      <Link href={`/${slug}/events/${id}`} className="inline-flex min-h-11 items-center text-sm text-muted">← {e.title}</Link>
+      <h1 className="mt-2">Change event</h1>
       <EventForm
         slug={slug}
         id={id}
