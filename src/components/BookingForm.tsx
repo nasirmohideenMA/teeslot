@@ -71,7 +71,7 @@ export default function BookingForm({
         {pending ? "Booking…" : "Confirm booking"}
       </button>
       {guestFee > 0 && !staffMode && (
-        <p className="text-center text-xs text-neutral-500">Guest fees are paid at the club desk.</p>
+        <p className="text-center text-xs text-neutral-500">Guest fees go on your club account.</p>
       )}
     </form>
   );

@@ -44,7 +44,7 @@ export default function PlayerPicker({
         <Row
           key={i}
           label={g}
-          sub={guestFee ? `Guest · ₹${guestFee.toLocaleString("en-IN")} at the desk` : "Guest"}
+          sub={guestFee ? `Guest · ₹${guestFee.toLocaleString("en-IN")} + GST on your bill` : "Guest"}
           onRemove={() => setGuests(guests.filter((_, j) => j !== i))}
         >
           <input type="hidden" name="guest" value={g} />

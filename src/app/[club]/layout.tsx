@@ -34,7 +34,9 @@ export default async function ClubLayout({
           <nav className="mx-auto flex max-w-5xl gap-1 overflow-x-auto px-2 pb-2 text-sm">
             <NavLink href={`/${slug}`}>Book</NavLink>
             <NavLink href={`/${slug}/bookings`}>My bookings</NavLink>
+            <NavLink href={`/${slug}/account`}>My account</NavLink>
             {staff && <NavLink href={`/${slug}/staff`}>Tee sheet</NavLink>}
+            {staff && <NavLink href={`/${slug}/billing`}>Billing</NavLink>}
             {member.role === "admin" && <NavLink href={`/${slug}/admin`}>Club settings</NavLink>}
           </nav>
         )}

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { dayBlocks, dayBookings, requireMember } from "@/lib/data";
 import { addDays, blockFor, slotTimes } from "@/lib/rules";
 import { formatDate, formatTime } from "@/lib/time";
-import { removeBlock, setFeeSettled } from "@/lib/actions";
+import { removeBlock } from "@/lib/actions";
 import SheetBooking from "@/components/SheetBooking";
 import BlockForm from "@/components/BlockForm";
 
@@ -101,12 +101,10 @@ export default async function TeeSheet({
                       {formatTime(g.time)} · guest of {g.host}
                     </div>
                   </div>
-                  <form action={setFeeSettled.bind(null, slug, g.id, !g.fee_settled)} className="flex items-center gap-2">
-                    <span>₹{(g.guest_fee ?? 0).toLocaleString("en-IN")}</span>
-                    <button className={g.fee_settled ? "btn-quiet text-green-700" : "btn-quiet"}>
-                      {g.fee_settled ? "Paid ✓" : "Mark paid"}
-                    </button>
-                  </form>
+                  <div className="text-right">
+                    <div>₹{(g.guest_fee ?? 0).toLocaleString("en-IN")} + GST</div>
+                    <div className="text-xs text-neutral-500">On {g.host}&apos;s bill</div>
+                  </div>
                 </li>
               ))}
             </ul>
