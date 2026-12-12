@@ -21,7 +21,8 @@ export default async function TvLeaderboard({
   const sp = await searchParams;
   const club = await getClubOr404(slug);
   const [row] = await db()`select key from tv_keys where club_id = ${club.id}`;
-  if (!row || !sp.key || sp.key.length !== row.key.length || sp.key !== row.key) notFound();
+  // Either the competitions TV link or the clubhouse TV link (Club settings) opens it.
+  if (!sp.key || (sp.key !== row?.key && sp.key !== club.tv_key)) notFound();
 
   const today = clubNow(club.timezone).date;
   const all = (await listCompetitions(club.id)).filter((c) => c.format !== "matchplay" && c.play_date <= today);

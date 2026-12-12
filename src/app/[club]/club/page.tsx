@@ -12,6 +12,10 @@ export default async function ClubHub({ params }: { params: Promise<{ club: stri
   const base = `/${slug}/club`;
 
   const tiles = [
+    { href: `/${slug}/events`, title: "Events", text: "Club events: reply, bring family and guests.", show: !!member },
+    { href: `/${slug}/games`, title: "Find a game", text: "Join or post a game, and find partners.", show: !!member },
+    { href: `/${slug}/leagues`, title: "Order of merit", text: "Season points table and interclub matches.", show: !!member },
+    { href: `/${slug}/directory`, title: "Members", text: "Find a fellow member.", show: !!member },
     { href: "/lessons", title: "Lessons", text: "Book a lesson with one of the club's coaches.", show: true },
     { href: "/academy", title: "Academy", text: "Term batches for juniors and beginners.", show: true },
     { href: "/range", title: "Driving range", text: "Book a bay and buckets of balls.", show: !!member && extras.range.bays > 0 },
@@ -39,7 +43,7 @@ export default async function ClubHub({ params }: { params: Promise<{ club: stri
       <ul className="mt-4 grid gap-3 sm:grid-cols-2">
         {tiles.map((t) => (
           <li key={t.href}>
-            <Link href={base + t.href} className="card block h-full p-4 hover:border-brand">
+            <Link href={t.href.startsWith("/" + slug + "/") ? t.href : base + t.href} className="card block h-full p-4 hover:border-brand">
               <div className="font-semibold text-brand">{t.title}</div>
               <div className="mt-1 text-sm text-neutral-600">{t.text}</div>
             </Link>

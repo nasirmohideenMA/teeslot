@@ -1,3 +1,6 @@
+import { compBoard, listCompetitions } from "@/lib/tournaments";
+import { VIEW_LABEL, viewsFor } from "@/lib/tournament";
+import Leaderboard from "@/components/competitions/Leaderboard";
 import { notFound } from "next/navigation";
 import { dayBookings, getClubOr404 } from "@/lib/data";
 import { minutesUntil } from "@/lib/rules";
@@ -20,6 +23,8 @@ export default async function TvPage({
   const { key } = await searchParams;
   if (!key || key !== club.tv_key) notFound();
   const now = clubNow(club.timezone);
+  const comp = (await listCompetitions(club.id)).find((c) => c.format !== "matchplay" && c.play_date === now.date) ?? null;
+  const board = comp ? (await compBoard(comp)).field : null;
   const next = (await dayBookings(club.id, now.date))
     .filter((b) => minutesUntil(now, b.play_date, b.tee_time) > -10)
     .slice(0, 10);
@@ -57,10 +62,20 @@ export default async function TvPage({
             </ul>
           )}
         </section>
-        {/* LEADERBOARD SPOT: the tournaments module can show a live leaderboard here. */}
-        <section id="tv-leaderboard" className="rounded-2xl border-2 border-dashed border-white/20 p-6">
-          <h2 className="text-2xl font-semibold text-white/80">Leaderboard</h2>
-          <p className="mt-4 text-xl text-white/50">Tournament scores will show here.</p>
+        {/* Live leaderboard of today's competition (stroke play, Stableford and team formats). */}
+        <section id="tv-leaderboard" className="min-h-0 overflow-hidden rounded-2xl bg-white/5 p-6">
+          {comp && board ? (
+            <>
+              <h2 className="text-2xl font-semibold">{comp.name}</h2>
+              <p className="mb-3 text-lg text-white/60">{VIEW_LABEL[viewsFor(comp.format, comp.scoring)[0]]}</p>
+              <Leaderboard field={board} view={viewsFor(comp.format, comp.scoring)[0]} big limit={10} />
+            </>
+          ) : (
+            <>
+              <h2 className="text-2xl font-semibold text-white/80">Leaderboard</h2>
+              <p className="mt-4 text-xl text-white/50">No competition today.</p>
+            </>
+          )}
         </section>
       </div>
     </div>

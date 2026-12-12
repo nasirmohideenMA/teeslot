@@ -40,6 +40,7 @@ export default async function MyAccount({ params }: { params: Promise<{ club: st
         <p className="mt-4 text-sm text-neutral-600">Family on this account: {family.map((f) => f.name).join(", ")}</p>
       )}
       <p className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-sm">
+        <Link href={`/${slug}/profile`} className="underline">My profile, photo and privacy</Link>
         <Link href={`/${slug}/account/autopay`} className="underline">Pay dues automatically (UPI Autopay)</Link>
         <Link href={`/${slug}/sponsor`} className="underline">Applications I&apos;ve proposed</Link>
       </p>

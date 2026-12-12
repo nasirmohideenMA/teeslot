@@ -1,11 +1,17 @@
 import { db } from "@/lib/db";
 import { runBookingJobs } from "@/lib/jobs/booking";
+import { runGpsJobs } from "@/lib/jobs/gps";
+import { runExtrasJobs } from "@/lib/jobs/extras";
+import { runAccountsJobs } from "@/lib/jobs/accounts";
 
 export const dynamic = "force-dynamic";
 
 // Every scheduled job, run for each club. Other modules add their run<Module>Jobs function to this list.
 const JOBS: Record<string, (clubId: string, nowISO: string) => Promise<unknown>> = {
   booking: runBookingJobs,
+  gps: runGpsJobs,
+  extras: runExtrasJobs,
+  accounts: runAccountsJobs,
 };
 
 /** Called every 15 minutes by .github/workflows/cron.yml with ?key=CRON_SECRET. Every job is safe to run twice. */

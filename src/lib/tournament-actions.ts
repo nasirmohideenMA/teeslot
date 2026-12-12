@@ -1,5 +1,7 @@
 "use server";
 
+import { addLeagueResults, seasonOn } from "./league-data";
+
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import type postgres from "postgres";
@@ -704,6 +706,15 @@ export async function publishResults(slug: string, compId: string): Promise<Form
         }
       }
     });
+
+    // Individual competitions feed the order of merit when a league season covers the date.
+    if (comp.format === "individual" && (await seasonOn(club.id, comp.play_date))) {
+      const order = prizeStandings(field, comp, "net", null);
+      const rows = order
+        .map((id, i) => ({ memberId: entries.find((x) => x.id === id)?.member_id ?? null, position: i + 1 }))
+        .filter((r): r is { memberId: string; position: number } => !!r.memberId);
+      if (rows.length) await addLeagueResults(club.id, comp.name, comp.play_date, rows);
+    }
 
     const val = (id: string, kind: "gross" | "net") => {
       const r = byId.get(id)!.result;
