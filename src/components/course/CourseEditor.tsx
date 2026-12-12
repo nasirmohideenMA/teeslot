@@ -1,0 +1,364 @@
+"use client";
+
+import { useEffect, useRef, useState, useTransition } from "react";
+import type * as Leaflet from "leaflet";
+import {
+  greenMiddle,
+  haversine,
+  holeBounds,
+  HAZARD_TYPES,
+  parseCourse,
+  type HazardType,
+  type HoleMap,
+  type LatLng,
+} from "@/lib/course";
+import { importCourse, saveHoleMap } from "@/lib/course-actions";
+import type { FormState } from "@/lib/actions";
+import { Message } from "../Message";
+import { dot, esc, GREEN_COLOUR, HAZARD_COLOURS, ll, TEE_COLOUR, useLeafletMap } from "./leaflet";
+
+type Mode = "tee" | "front" | "middle" | "back" | "hazard";
+const MODES: [Mode, string][] = [
+  ["tee", "Tee"],
+  ["front", "Green front"],
+  ["middle", "Green middle"],
+  ["back", "Green back"],
+  ["hazard", "Hazard"],
+];
+
+const empty = (hole: number): HoleMap => ({ hole, tees: [], green: { front: null, middle: null, back: null }, hazards: [] });
+
+export default function CourseEditor({ slug, initial, paceMinutes }: { slug: string; initial: HoleMap[]; paceMinutes: number }) {
+  const [holes, setHoles] = useState<Record<number, HoleMap>>(() =>
+    Object.fromEntries(Array.from({ length: 18 }, (_, i) => [i + 1, initial.find((h) => h.hole === i + 1) ?? empty(i + 1)])),
+  );
+  const [dirty, setDirty] = useState<Set<number>>(new Set());
+  const [sel, setSel] = useState(1);
+  const [mode, setMode] = useState<Mode>("tee");
+  const [teeName, setTeeName] = useState("White");
+  const [hType, setHType] = useState<HazardType>("bunker");
+  const [hLabel, setHLabel] = useState("");
+  const [msg, setMsg] = useState<FormState>(undefined);
+  const [saving, startSaving] = useTransition();
+  const [goTo, setGoTo] = useState("");
+  const hole = holes[sel];
+
+  const update = (h: HoleMap) => {
+    setHoles((all) => ({ ...all, [h.hole]: h }));
+    setDirty((d) => new Set(d).add(h.hole));
+    setMsg(undefined);
+  };
+
+  const place = (p: LatLng) => {
+    const h = structuredClone(holes[sel]);
+    if (mode === "tee") {
+      const name = teeName.trim() || "Tee";
+      const i = h.tees.findIndex((t) => t.name.toLowerCase() === name.toLowerCase());
+      if (i >= 0) h.tees[i] = { name, ...p };
+      else h.tees.push({ name, ...p });
+    } else if (mode === "hazard") {
+      h.hazards.push({ type: hType, label: hLabel.trim() || HAZARD_TYPES[hType], ...p });
+      setHLabel("");
+    } else {
+      h.green[mode] = p;
+      // Move on to the next green point, which is the usual order of work.
+      setMode(mode === "front" ? "middle" : mode === "middle" ? "back" : "hazard");
+    }
+    update(h);
+  };
+
+  const save = (h: HoleMap) =>
+    startSaving(async () => {
+      const r = await saveHoleMap(slug, h);
+      setMsg(r);
+      if (r?.ok) setDirty((d) => { const n = new Set(d); n.delete(h.hole); return n; });
+    });
+
+  const exportJson = () => {
+    const data = { version: 1, club: slug, paceMinutes, holes: Object.values(holes).filter((h) => holeBounds(h)) };
+    const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${slug}-course.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const importFile = async (f: File) => {
+    const text = await f.text();
+    startSaving(async () => {
+      const r = await importCourse(slug, text);
+      setMsg(r);
+      if (r?.ok) {
+        const c = parseCourse(JSON.parse(text));
+        if (typeof c !== "string") {
+          setHoles((all) => ({ ...all, ...Object.fromEntries(c.holes.map((h) => [h.hole, h])) }));
+          setDirty(new Set());
+        }
+      }
+    });
+  };
+
+  const mid = greenMiddle(hole);
+  const length = hole.tees[0] && mid ? haversine(hole.tees[0], mid) : null;
+
+  return (
+    <div className="grid gap-4 lg:grid-cols-[1fr_22rem]">
+      <div>
+        <div className="mb-2 flex flex-wrap gap-1" role="tablist" aria-label="Holes">
+          {Array.from({ length: 18 }, (_, i) => i + 1).map((n) => {
+            const h = holes[n];
+            const done = h.tees.length > 0 && greenMiddle(h);
+            return (
+              <button
+                key={n}
+                type="button"
+                role="tab"
+                aria-selected={n === sel}
+                onClick={() => setSel(n)}
+                className={`h-9 w-9 rounded-lg border text-sm ${
+                  n === sel ? "border-brand bg-brand text-white" : done ? "border-green-600 bg-green-50" : "border-neutral-300 bg-white"
+                }`}
+                title={done ? `Hole ${n} mapped` : `Hole ${n} not mapped yet`}
+              >
+                {n}
+                {dirty.has(n) ? "*" : ""}
+              </button>
+            );
+          })}
+        </div>
+        <EditorMap holes={holes} sel={sel} onPlace={place} onMove={update} goTo={goTo} />
+        <p className="mt-1 text-xs text-neutral-500">
+          Choose what to place on the right, then click the map. Drag a marker to move it. Imagery: Esri World Imagery.
+        </p>
+      </div>
+
+      <div className="space-y-4">
+        <div className="card space-y-3 p-4">
+          <div className="flex items-baseline justify-between">
+            <h2 className="font-semibold">Hole {sel}</h2>
+            <span className="text-sm text-neutral-500">{length ? `${Math.round(length / 0.9144)} yd tee to middle` : ""}</span>
+          </div>
+          <div>
+            <span className="label">Click the map to place</span>
+            <div className="flex flex-wrap gap-1">
+              {MODES.map(([m, l]) => (
+                <button
+                  key={m}
+                  type="button"
+                  aria-pressed={mode === m}
+                  onClick={() => setMode(m)}
+                  className={`rounded-lg border px-2.5 py-1.5 text-sm ${mode === m ? "border-brand bg-brand text-white" : "border-neutral-300 bg-white"}`}
+                >
+                  {l}
+                </button>
+              ))}
+            </div>
+          </div>
+          {mode === "tee" && (
+            <div>
+              <label className="label" htmlFor="tee-name">Tee name</label>
+              <input id="tee-name" className="input" value={teeName} onChange={(e) => setTeeName(e.target.value)} placeholder="White" />
+              <p className="mt-1 text-xs text-neutral-500">Place the back tee first: it is used when a player is away from the course.</p>
+            </div>
+          )}
+          {mode === "hazard" && (
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="label" htmlFor="h-type">Type</label>
+                <select id="h-type" className="input" value={hType} onChange={(e) => setHType(e.target.value as HazardType)}>
+                  {(Object.keys(HAZARD_TYPES) as HazardType[]).map((t) => (
+                    <option key={t} value={t}>{HAZARD_TYPES[t]}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="label" htmlFor="h-label">Name</label>
+                <input id="h-label" className="input" value={hLabel} onChange={(e) => setHLabel(e.target.value)} placeholder="Left fairway bunker carry" />
+              </div>
+            </div>
+          )}
+
+          <ul className="divide-y divide-neutral-100 text-sm" data-testid="points">
+            {hole.tees.map((t, i) => (
+              <Row key={`t${i}`} colour={TEE_COLOUR} text={`${t.name} tee`} onRemove={() => update({ ...hole, tees: hole.tees.filter((_, j) => j !== i) })} />
+            ))}
+            {(["front", "middle", "back"] as const).map((k) =>
+              hole.green[k] ? (
+                <Row key={k} colour={GREEN_COLOUR} text={`Green ${k}`} onRemove={() => update({ ...hole, green: { ...hole.green, [k]: null } })} />
+              ) : null,
+            )}
+            {hole.hazards.map((z, i) => (
+              <Row
+                key={`h${i}`}
+                colour={HAZARD_COLOURS[z.type]}
+                text={`${z.label} (${HAZARD_TYPES[z.type].toLowerCase()})`}
+                onRemove={() => update({ ...hole, hazards: hole.hazards.filter((_, j) => j !== i) })}
+              />
+            ))}
+            {!holeBounds(hole) && <li className="py-2 text-neutral-500">Nothing placed on this hole yet.</li>}
+          </ul>
+          <Message state={msg} />
+          <div className="flex gap-2">
+            <button type="button" className="btn flex-1" disabled={saving} onClick={() => save(hole)}>
+              {saving ? "Saving…" : `Save hole ${sel}`}
+            </button>
+            {sel < 18 && (
+              <button type="button" className="btn-quiet" onClick={() => setSel(sel + 1)}>
+                Next hole ›
+              </button>
+            )}
+          </div>
+          {dirty.size > 0 && (
+            <p className="text-xs text-amber-700">Not saved yet: hole {[...dirty].sort((a, b) => a - b).join(", ")}.</p>
+          )}
+        </div>
+
+        <div className="card space-y-2 p-4 text-sm">
+          <h2 className="font-semibold">Find the course</h2>
+          <form
+            className="flex gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              setGoTo(String(new FormData(e.currentTarget).get("at") ?? "") + `#${Date.now()}`);
+            }}
+          >
+            <input name="at" className="input py-1.5" placeholder="12.9286, 74.8955" aria-label="Latitude, longitude" />
+            <button className="btn-quiet">Go</button>
+          </form>
+          <p className="text-xs text-neutral-500">Paste latitude, longitude (e.g. from Google Maps: right-click the course).</p>
+        </div>
+
+        <div className="card space-y-2 p-4 text-sm">
+          <h2 className="font-semibold">Course file</h2>
+          <p className="text-neutral-600">Download the whole map as a file to keep a copy, or load one made earlier.</p>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className="btn-quiet" onClick={exportJson}>Download course file</button>
+            <label className="btn-quiet cursor-pointer">
+              Load course file
+              <input
+                type="file"
+                accept="application/json,.json"
+                className="sr-only"
+                data-testid="import"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) importFile(f);
+                  e.target.value = "";
+                }}
+              />
+            </label>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Row({ colour, text, onRemove }: { colour: string; text: string; onRemove: () => void }) {
+  return (
+    <li className="flex items-center justify-between gap-2 py-1.5">
+      <span className="flex items-center gap-2">
+        <span className="inline-block h-3 w-3 rounded-full border border-neutral-400" style={{ background: colour }} />
+        {text}
+      </span>
+      <button type="button" className="text-xs text-neutral-500 underline" onClick={onRemove}>
+        Remove
+      </button>
+    </li>
+  );
+}
+
+function EditorMap({
+  holes,
+  sel,
+  onPlace,
+  onMove,
+  goTo,
+}: {
+  holes: Record<number, HoleMap>;
+  sel: number;
+  onPlace: (p: LatLng) => void;
+  onMove: (h: HoleMap) => void;
+  goTo: string;
+}) {
+  const el = useRef<HTMLDivElement>(null);
+  const first = Object.values(holes).map(holeBounds).find(Boolean);
+  const ready = useLeafletMap(el, first ? first[0] : { lat: 20.6, lng: 78.9 }, first ? 16 : 5);
+  const layer = useRef<Leaflet.LayerGroup | null>(null);
+  const cb = useRef({ onPlace, onMove });
+  cb.current = { onPlace, onMove };
+  const hole = holes[sel];
+
+  useEffect(() => {
+    if (!ready) return;
+    const { map } = ready;
+    map.on("click", (e: Leaflet.LeafletMouseEvent) => cb.current.onPlace({ lat: e.latlng.lat, lng: e.latlng.lng }));
+    layer.current = ready.L.layerGroup().addTo(map);
+    return () => {
+      map.off("click");
+    };
+  }, [ready]);
+
+  // Fit the map to a hole when it is chosen (if it has anything on it).
+  useEffect(() => {
+    if (!ready) return;
+    const b = holeBounds(holes[sel]);
+    const prevGreen = sel > 1 ? greenMiddle(holes[sel - 1]) : null;
+    if (b) ready.map.fitBounds([ll(b[0]), ll(b[1])], { padding: [60, 60], maxZoom: 18 });
+    else if (prevGreen) ready.map.setView(ll(prevGreen), 17);
+    // Only when the hole changes, not on every edit.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, sel]);
+
+  useEffect(() => {
+    if (!ready || !goTo) return;
+    const m = goTo.split("#")[0].match(/(-?\d+(?:\.\d+)?)\s*[, ]\s*(-?\d+(?:\.\d+)?)/);
+    if (m) ready.map.setView([Number(m[1]), Number(m[2])], 16);
+  }, [ready, goTo]);
+
+  useEffect(() => {
+    if (!ready || !layer.current) return;
+    const { L } = ready;
+    const g = layer.current;
+    g.clearLayers();
+    // Other holes, faintly, for context.
+    for (const h of Object.values(holes)) {
+      if (h.hole === sel) continue;
+      const m = greenMiddle(h);
+      if (h.tees[0] && m) L.polyline([ll(h.tees[0]), ll(m)], { color: "#fff", weight: 1, opacity: 0.4 }).addTo(g);
+      if (m) L.marker(ll(m), { icon: dot(L, "rgba(255,255,255,.7)", String(h.hole), 18, "#111"), interactive: false }).addTo(g);
+    }
+    const drag = (p: Leaflet.Marker, apply: (h: HoleMap, q: LatLng) => void) =>
+      p.on("dragend", () => {
+        const q = p.getLatLng();
+        const h = structuredClone(hole);
+        apply(h, { lat: Math.round(q.lat * 1e7) / 1e7, lng: Math.round(q.lng * 1e7) / 1e7 });
+        cb.current.onMove(h);
+      });
+    const mid = greenMiddle(hole);
+    if (hole.tees[0] && mid) L.polyline([ll(hole.tees[0]), ll(mid)], { color: "#fff", weight: 2, dashArray: "4 6" }).addTo(g);
+    hole.tees.forEach((t, i) =>
+      drag(
+        L.marker(ll(t), { icon: dot(L, TEE_COLOUR, "T", 22, "#111"), draggable: true }).bindTooltip(esc(`${t.name} tee`)).addTo(g),
+        (h, q) => (h.tees[i] = { ...h.tees[i], ...q }),
+      ),
+    );
+    (["front", "middle", "back"] as const).forEach((k) => {
+      const p = hole.green[k];
+      if (p)
+        drag(
+          L.marker(ll(p), { icon: dot(L, GREEN_COLOUR, k[0].toUpperCase(), 20), draggable: true }).bindTooltip(`Green ${k}`).addTo(g),
+          (h, q) => (h.green[k] = q),
+        );
+    });
+    hole.hazards.forEach((z, i) =>
+      drag(
+        L.marker(ll(z), { icon: dot(L, HAZARD_COLOURS[z.type], "", 16), draggable: true }).bindTooltip(esc(z.label)).addTo(g),
+        (h, q) => (h.hazards[i] = { ...h.hazards[i], ...q }),
+      ),
+    );
+  }, [ready, holes, sel, hole]);
+
+  return <div ref={el} className="relative z-0 h-[70vh] min-h-96 w-full rounded-xl bg-neutral-800" data-testid="editor-map" />;
+}

@@ -11,6 +11,7 @@ export default function PlayerPicker({
   slotsLeft,
   maxGuests = Infinity,
   guestFee,
+  initial = [],
 }: {
   members: MemberOption[];
   exclude: string[];
@@ -18,11 +19,14 @@ export default function PlayerPicker({
   /** Guests that can still be added. */
   maxGuests?: number;
   guestFee: number;
+  /** Members already chosen, e.g. the group from Find a game. */
+  initial?: MemberOption[];
 }) {
-  const [picked, setPicked] = useState<MemberOption[]>([]);
-  const [guests, setGuests] = useState<string[]>([]);
+  const [picked, setPicked] = useState<MemberOption[]>(initial);
+  const [guests, setGuests] = useState<{ name: string; phone: string }[]>([]);
   const [query, setQuery] = useState("");
   const [guestName, setGuestName] = useState("");
+  const [guestPhone, setGuestPhone] = useState("");
   const left = slotsLeft - picked.length - guests.length;
 
   const q = query.trim().toLowerCase();
@@ -43,11 +47,12 @@ export default function PlayerPicker({
       {guests.map((g, i) => (
         <Row
           key={i}
-          label={g}
-          sub={guestFee ? `Guest · ₹${guestFee.toLocaleString("en-IN")} + GST on your bill` : "Guest"}
+          label={g.name}
+          sub={(guestFee ? `Guest · ₹${guestFee.toLocaleString("en-IN")} + GST on your bill` : "Guest") + (g.phone ? ` · ${g.phone}` : "")}
           onRemove={() => setGuests(guests.filter((_, j) => j !== i))}
         >
-          <input type="hidden" name="guest" value={g} />
+          <input type="hidden" name="guest" value={g.name} />
+          <input type="hidden" name="guestPhone" value={g.phone} />
         </Row>
       ))}
 
@@ -98,13 +103,22 @@ export default function PlayerPicker({
                 className="btn-quiet"
                 disabled={!guestName.trim()}
                 onClick={() => {
-                  setGuests([...guests, guestName.trim()]);
+                  setGuests([...guests, { name: guestName.trim(), phone: guestPhone.replace(/\D/g, "").slice(-10) }]);
                   setGuestName("");
+                  setGuestPhone("");
                 }}
               >
                 Add
               </button>
             </div>
+            <input
+              aria-label="Guest's mobile (optional)"
+              className="input mt-2"
+              inputMode="tel"
+              placeholder="Guest's mobile (optional)"
+              value={guestPhone}
+              onChange={(e) => setGuestPhone(e.target.value)}
+            />
           </div>
           )}
           <p className="text-xs text-neutral-500">{left} more {left === 1 ? "player" : "players"} can join.</p>

@@ -37,6 +37,13 @@ npx wrangler secret put SESSION_SECRET   # any random 32+ characters
 npm run deploy
 ```
 
+## Scheduled jobs
+
+Reminders, score nudges, waitlist hand-overs and weekly group bookings run from `GET /api/cron?key=CRON_SECRET`
+(`src/app/api/cron/route.ts`). Set the app secret `CRON_SECRET` (`npx wrangler secret put CRON_SECRET`), and the
+repository secrets `APP_URL` and `CRON_SECRET`; `.github/workflows/cron.yml` then calls it every 15 minutes.
+`APP_URL` is also used for links in WhatsApp messages.
+
 ## Sign-in codes
 
 `OTP_MODE=test` accepts the fixed code `123456` for any number on the member list. **Anyone who knows a member's number can sign in as them**, so this is only for trying the pilot. Before members use it, set up MSG91 (DLT registration) and replace `sendCode`/`verifyCode` in `src/lib/otp.ts`.

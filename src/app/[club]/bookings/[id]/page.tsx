@@ -4,6 +4,7 @@ import { clubMembers, getBooking, isStaff, requireMember } from "@/lib/data";
 import { canMemberCancel, guestFeeFor, minutesUntil } from "@/lib/rules";
 import { formatDate, formatTime } from "@/lib/time";
 import ManageBooking from "@/components/ManageBooking";
+import DropOut from "@/components/booking/DropOut";
 
 export default async function BookingPage({
   params,
@@ -37,12 +38,18 @@ export default async function BookingPage({
       {isNew && (
         <p className="mt-3 rounded-lg bg-green-50 p-3 text-green-800">You&apos;re booked. See you on the tee!</p>
       )}
-      {b.status === "cancelled" && <p className="mt-3 rounded-lg bg-neutral-100 p-3">This booking was cancelled.</p>}
+      {b.status === "cancelled" && (
+        <p className="mt-3 rounded-lg bg-neutral-100 p-3">This booking was cancelled{b.cancel_reason ? `: ${b.cancel_reason}` : ""}.</p>
+      )}
 
       <div className="card mt-3 p-4">
         <div className="text-sm text-neutral-500">{formatDate(b.play_date, "long")}</div>
         <div className="text-2xl font-semibold">{formatTime(b.tee_time)}</div>
-        <div className="text-sm text-neutral-600">Starting at hole {b.start_tee}</div>
+        <div className="text-sm text-neutral-600">
+          Starting at hole {b.start_tee} · {b.holes} holes
+          {b.buggies ? ` · ${b.buggies} ${b.buggies === 1 ? "buggy" : "buggies"}` : ""}
+          {b.caddies ? ` · ${b.caddies} ${b.caddies === 1 ? "caddie" : "caddies"}` : ""}
+        </div>
         <ul className="mt-3 space-y-1 border-t border-neutral-100 pt-3">
           {b.players.map((p) => (
             <li key={p.id} className="flex justify-between">
@@ -67,6 +74,10 @@ export default async function BookingPage({
         >
           Share on WhatsApp
         </a>
+      )}
+
+      {upcoming && !owner && b.players.some((p) => p.member_id === member.id) && (
+        <DropOut slug={slug} bookingId={b.id} booker={b.booked_by_name} />
       )}
 
       {upcoming && owner && (

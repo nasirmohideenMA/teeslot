@@ -1,0 +1,96 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { db } from "./db";
+import { requireMember } from "./data";
+import { courseHoles } from "./course-data";
+import { nearestHole, parseCourse, parseHole, type HoleMap } from "./course";
+import type { FormState } from "./actions";
+
+async function writeHole(clubId: string, h: HoleMap) {
+  await db()`
+    insert into course_holes (club_id, hole, tees, green, hazards, updated_at)
+    values (${clubId}, ${h.hole}, ${db().json(h.tees as never)}, ${db().json(h.green as never)}, ${db().json(h.hazards as never)}, now())
+    on conflict (club_id, hole) do update set tees = excluded.tees, green = excluded.green,
+      hazards = excluded.hazards, updated_at = now()`;
+}
+
+/** Secretary saves one hole from the course map editor. */
+export async function saveHoleMap(slug: string, hole: unknown): Promise<FormState> {
+  const { club } = await requireMember(slug, ["admin"]);
+  const h = parseHole(hole);
+  if (typeof h === "string") return { error: h };
+  await writeHole(club.id, h);
+  revalidatePath(`/${slug}`, "layout");
+  return { ok: `Hole ${h.hole} saved.` };
+}
+
+/** Secretary loads a whole course from a JSON file. Holes in the file replace the same holes on the map. */
+export async function importCourse(slug: string, text: string): Promise<FormState> {
+  const { club } = await requireMember(slug, ["admin"]);
+  let json: unknown;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    return { error: "That file isn't a course file (it couldn't be read)." };
+  }
+  const c = parseCourse(json);
+  if (typeof c === "string") return { error: c };
+  for (const h of c.holes) await writeHole(club.id, h);
+  if (c.paceMinutes) await db()`update clubs set pace_minutes = ${c.paceMinutes} where id = ${club.id}`;
+  revalidatePath(`/${slug}`, "layout");
+  return { ok: `${c.holes.length} ${c.holes.length === 1 ? "hole" : "holes"} loaded.` };
+}
+
+/** Secretary sets how long a round should take. */
+export async function savePace(slug: string, _: FormState, form: FormData): Promise<FormState> {
+  const { club } = await requireMember(slug, ["admin"]);
+  const h = Number(form.get("hours"));
+  const m = Number(form.get("minutes"));
+  const total = h * 60 + m;
+  if (!Number.isInteger(h) || !Number.isInteger(m) || m < 0 || m > 59 || total < 120 || total > 420)
+    return { error: "Enter a time between 2 and 7 hours, e.g. 4 hours 15 minutes." };
+  await db()`update clubs set pace_minutes = ${total} where id = ${club.id}`;
+  revalidatePath(`/${slug}`, "layout");
+  return { ok: `Pace saved: ${h}h ${String(m).padStart(2, "0")}m for 18 holes.` };
+}
+
+export async function setDistanceUnit(slug: string, unit: "yd" | "m") {
+  const { member } = await requireMember(slug);
+  await db()`update members set distance_unit = ${unit === "m" ? "m" : "yd"} where id = ${member.id}`;
+}
+
+export async function setShareLocation(slug: string, on: boolean) {
+  const { member } = await requireMember(slug);
+  await db()`update members set share_location = ${!!on} where id = ${member.id}`;
+  if (!on) await db()`delete from gps_positions where member_id = ${member.id}`;
+}
+
+/** The phone sends where the player is (only when they chose to share). Returns the hole we think they are on. */
+export async function postPosition(
+  slug: string,
+  p: { lat: number; lng: number; accuracy?: number | null },
+): Promise<{ hole: number | null } | { error: string }> {
+  const { club, member, now } = await requireMember(slug);
+  const lat = Number(p?.lat);
+  const lng = Number(p?.lng);
+  const acc = Number(p?.accuracy);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180)
+    return { error: "Bad position." };
+  const sql = db();
+  const [me] = await sql`select share_location from members where id = ${member.id}`;
+  if (!me?.share_location) return { error: "Location sharing is off." };
+  // At most one position every 20 seconds per player.
+  const [recent] = await sql`
+    select 1 from gps_positions where member_id = ${member.id} and recorded_at > now() - interval '20 seconds'`;
+  const hole = nearestHole(await courseHoles(club.id), { lat, lng });
+  if (recent) return { hole };
+  const [b] = await sql`
+    select b.id from bookings b join booking_players p on p.booking_id = b.id and p.member_id = ${member.id}
+    where b.club_id = ${club.id} and b.play_date = ${now.date} and b.status <> 'cancelled'
+    order by abs(extract(epoch from b.tee_time) / 60 - ${now.minutes}) limit 1`;
+  await sql`
+    insert into gps_positions (club_id, member_id, booking_id, lat, lng, accuracy, hole)
+    values (${club.id}, ${member.id}, ${b?.id ?? null}, ${lat}, ${lng}, ${Number.isFinite(acc) ? acc : null}, ${hole})`;
+  return { hole };
+}

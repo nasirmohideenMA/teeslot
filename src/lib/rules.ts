@@ -2,6 +2,12 @@
 
 export type DayHours = { first: string; last: string };
 
+/** A weekly time range, e.g. Saturdays and Sundays 05:30 to 08:00. days: 0 = Sunday ... 6 = Saturday. */
+export type TimeWindow = { days: number[]; start: string; end: string };
+
+/** Green fee in rupees for players of a category (e.g. affiliate members). */
+export type CategoryFee = { weekday: number; weekend: number };
+
 export type Rules = {
   intervalMin: number; // minutes between tee times
   windowDays: number; // how many days ahead members can book
@@ -17,6 +23,18 @@ export type Rules = {
   categoryWindowDays: Record<string, number>; // optional per-category booking window
   guestFeeWeekday: number; // rupees
   guestFeeWeekend: number;
+  noGuestTimes: TimeWindow[]; // guests may not play in these hours (empty = any time)
+  guestMonthlyLimit: number; // rounds per month for the same guest (0 = no limit)
+  juniorWords: string[]; // a category containing any of these words is a junior category
+  juniorTimes: TimeWindow[]; // when juniors may book on their own (empty = any time)
+  greenFees: Record<string, CategoryFee>; // categories that pay a green fee per round, rupees
+  buggyCount: number; // buggies the club has (0 = no buggies offered)
+  buggyRate: number; // rupees per buggy per round
+  caddieRate: number; // rupees per caddie per round
+  waitlistOfferMin: number; // minutes the first on the waitlist has to take a free spot
+  checkinBeforeMin: number; // members can check in from this many minutes before tee time
+  noShowAfterMin: number; // not checked in this long after tee time = "not arrived"
+  reminderTime: string; // reminder goes out the evening before at this time
 };
 
 export const DEFAULT_RULES: Rules = {
@@ -34,6 +52,18 @@ export const DEFAULT_RULES: Rules = {
   categoryWindowDays: {},
   guestFeeWeekday: 0,
   guestFeeWeekend: 0,
+  noGuestTimes: [],
+  guestMonthlyLimit: 0,
+  juniorWords: ["Junior"],
+  juniorTimes: [],
+  greenFees: {},
+  buggyCount: 0,
+  buggyRate: 0,
+  caddieRate: 0,
+  waitlistOfferMin: 30,
+  checkinBeforeMin: 60,
+  noShowAfterMin: 15,
+  reminderTime: "19:00",
 };
 
 export function normalizeRules(raw: unknown): Rules {
@@ -44,6 +74,10 @@ export function normalizeRules(raw: unknown): Rules {
     weekday: { ...DEFAULT_RULES.weekday, ...(r.weekday ?? {}) },
     weekend: { ...DEFAULT_RULES.weekend, ...(r.weekend ?? {}) },
     categoryWindowDays: { ...(r.categoryWindowDays ?? {}) },
+    noGuestTimes: Array.isArray(r.noGuestTimes) ? r.noGuestTimes : [],
+    juniorTimes: Array.isArray(r.juniorTimes) ? r.juniorTimes : [],
+    juniorWords: Array.isArray(r.juniorWords) ? r.juniorWords : DEFAULT_RULES.juniorWords,
+    greenFees: { ...(r.greenFees ?? {}) },
     startTees: r.startTees?.length ? r.startTees : DEFAULT_RULES.startTees,
   };
 }

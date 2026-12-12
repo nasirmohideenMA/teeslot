@@ -30,6 +30,12 @@ export default function BlockForm({ slug, date, tees }: { slug: string; date: st
         <label className="label">Reason</label>
         <input name="reason" className="input" placeholder="Tournament" required />
       </div>
+      <label className="col-span-2 flex items-start gap-2">
+        <input type="checkbox" name="closure" className="mt-1" />
+        <span>
+          Close the course (rain, event): cancel every booking in these hours, credit their fees and tell the players by WhatsApp
+        </span>
+      </label>
       <div className="col-span-2">
         <Message state={state} />
       </div>

@@ -16,6 +16,7 @@ import { clearSession, setSession } from "./session";
 import { sendCode, verifyCode } from "./otp";
 import {
   dayBlocks,
+  dayBookings,
   getBooking,
   getClubOr404,
   isStaff,
@@ -24,7 +25,23 @@ import {
   requirePermission,
   upcomingMadeBy,
 } from "./data";
-import { billGuests, bookingBlock, creditGuests } from "./ledger";
+import { accountOf, billGuests, bookingBlock, creditGuests } from "./ledger";
+import { notify } from "./notify";
+import { extraBookingErrors, isJunior, weekdayOf } from "./booking";
+import {
+  cancelBookingNow,
+  chargeBookingExtras,
+  creditBookingExtras,
+  freeBuggies,
+  guestMonthCounts,
+  heldForOthers,
+  markWaitlistTaken,
+  notifyBooked,
+  refreshWaitlist,
+  reservedAt,
+  reservedTimes,
+  when,
+} from "./booking-data";
 
 export type FormState = { error?: string; ok?: string; step?: "code"; phone?: string } | undefined;
 
@@ -39,7 +56,8 @@ export async function requestCode(slug: string, _: FormState, form: FormData): P
   const club = await getClubOr404(slug);
   const phone = await cleanPhone(String(form.get("phone") ?? ""));
   if (phone.length !== 10) return { error: "Enter your 10 digit mobile number." };
-  const [m] = await db()`select id from members where club_id = ${club.id} and phone = ${phone} and active`;
+  const [m] = await db()`select id from members where club_id = ${club.id} and phone = ${phone} and active
+    union all select id from visitors where club_id = ${club.id} and phone = ${phone} and active`;
   if (!m) return { error: "This number is not on the club's member list. Please call the desk." };
   await sendCode(phone);
   return { step: "code", phone };
@@ -50,7 +68,14 @@ export async function verifySignIn(slug: string, _: FormState, form: FormData): 
   const phone = await cleanPhone(String(form.get("phone") ?? ""));
   const code = String(form.get("code") ?? "").trim();
   const [m] = await db()`select id, role from members where club_id = ${club.id} and phone = ${phone} and active`;
-  if (!m || !(await verifyCode(phone, code))) return { step: "code", phone, error: "That code is not right." };
+  if (!m) {
+    // Not a member: a non-member login (academy parent, lesson client or outside coach) goes to the Club page only.
+    const [v] = await db()`select id from visitors where club_id = ${club.id} and phone = ${phone} and active`;
+    if (!v || !(await verifyCode(phone, code))) return { step: "code", phone, error: "That code is not right." };
+    await setSession({ memberId: "", clubId: club.id, visitorId: v.id });
+    redirect(`/${slug}/club`);
+  }
+  if (!(await verifyCode(phone, code))) return { step: "code", phone, error: "That code is not right." };
   await setSession({ memberId: m.id, clubId: club.id });
   redirect(m.role === "member" ? `/${slug}` : `/${slug}/staff`);
 }
@@ -68,19 +93,24 @@ export async function createBooking(slug: string, _: FormState, form: FormData):
   const date = String(form.get("date"));
   const time = String(form.get("time"));
   const tee = String(form.get("tee"));
+  const slot = { date, time, tee };
   const staffMode = staff && form.get("staffMode") === "1";
+  const holes = String(form.get("holes")) === "9" ? 9 : 18;
+  const buggies = Math.max(0, Math.floor(Number(form.get("buggies") || 0)) || 0);
+  const caddies = Math.max(0, Math.floor(Number(form.get("caddies") || 0)) || 0);
 
   // Who the booking is for. Members always play in their own booking; staff pick the lead player.
   const bookerId = staffMode ? String(form.get("bookerId") || "") : member.id;
   if (!bookerId) return { error: "Choose the member this booking is for." };
   const memberIds = [...new Set([bookerId, ...form.getAll("memberId").map(String).filter(Boolean)])];
+  const guestPhones = form.getAll("guestPhone").map((g) => String(g).replace(/\D/g, "").slice(-10));
   const guests = form
     .getAll("guest")
-    .map((g) => String(g).trim())
-    .filter(Boolean);
+    .map((g, i) => ({ name: String(g).trim(), phone: guestPhones[i] || null }))
+    .filter((g) => g.name);
 
   const players = await db()`
-    select id, name, category from members where club_id = ${club.id} and active and id in ${db()(memberIds)}`;
+    select id, name, category, family_of from members where club_id = ${club.id} and active and id in ${db()(memberIds)}`;
   if (players.length !== memberIds.length) return { error: "One of the players is not an active member." };
   const booker = players.find((p) => p.id === bookerId)!;
 
@@ -103,6 +133,35 @@ export async function createBooking(slug: string, _: FormState, form: FormData):
     block: blockFor(await dayBlocks(club.id, date), time, tee),
     staffOverride: staffMode,
   });
+  if (caddies > memberIds.length + guests.length) errors.push("At most one caddie per player.");
+  if (buggies > 0) {
+    const free = await freeBuggies(club, date, time, holes);
+    errors.push(...extraBookingErrors({ rules: club.rules, date, time, guests: [], buggies, buggiesFree: free }));
+  }
+  if (!staffMode) {
+    const reserved = reservedAt(await reservedTimes(club.id, weekdayOf(date)), date, time, tee);
+    const monthCounts = await guestMonthCounts(club.id, date, guests);
+    const junior = isJunior(club.rules, booker.category);
+    const family = accountOf(booker as { id: string; family_of: string | null });
+    errors.push(
+      ...extraBookingErrors({
+        rules: club.rules,
+        date,
+        time,
+        guests: guests.map((g, i) => ({ name: g.name, monthCount: monthCounts[i] })),
+        reserved: reserved ? { name: reserved.group_name, inGroup: reserved.member_ids.includes(bookerId) } : null,
+        junior: {
+          isJunior: junior,
+          adultFamilyPlaying: players.some(
+            (p) => p.id !== bookerId && !isJunior(club.rules, p.category) && accountOf(p as { id: string; family_of: string | null }) === family,
+          ),
+        },
+      }),
+    );
+    const held = await heldForOthers(db(), club.id, slot, bookerId);
+    if (held && memberIds.length + guests.length > club.rules.maxPlayers - held)
+      errors.push("This tee time is being held for a member on the waitlist. Please try again a little later.");
+  }
   if (errors.length) return { error: errors.join(" ") };
   if (!staffMode) {
     const blocked = await bookingBlock(club, member, now.date);
@@ -114,13 +173,25 @@ export async function createBooking(slug: string, _: FormState, form: FormData):
   try {
     bookingId = await db().begin(async (tx) => {
       const [b] = await tx`
-        insert into bookings (club_id, play_date, tee_time, start_tee, booked_by, made_by, notes)
-        values (${club.id}, ${date}, ${time}, ${tee}, ${bookerId}, ${member.id}, ${String(form.get("notes") || "") || null})
+        insert into bookings (club_id, play_date, tee_time, start_tee, booked_by, made_by, notes, holes, buggies, caddies)
+        values (${club.id}, ${date}, ${time}, ${tee}, ${bookerId}, ${member.id}, ${String(form.get("notes") || "") || null},
+                ${holes}, ${buggies}, ${caddies})
         returning id`;
       for (const id of memberIds) await tx`insert into booking_players (booking_id, member_id) values (${b.id}, ${id})`;
       for (const g of guests)
-        await tx`insert into booking_players (booking_id, guest_name, guest_fee) values (${b.id}, ${g}, ${fee})`;
+        await tx`insert into booking_players (booking_id, guest_name, guest_fee, guest_phone) values (${b.id}, ${g.name}, ${fee}, ${g.phone})`;
       await billGuests(tx, club, now.date, b.id);
+      await chargeBookingExtras(tx, club, now.date, b.id);
+      await markWaitlistTaken(tx, club.id, slot, memberIds);
+      await notifyBooked(
+        tx,
+        club,
+        { id: b.id, play_date: date, tee_time: time, start_tee: tee, holes },
+        bookerId,
+        booker.name,
+        memberIds,
+        staffMode ? club.name + " desk" : undefined,
+      );
       return b.id as string;
     });
   } catch (e) {
@@ -141,11 +212,7 @@ export async function cancelBooking(slug: string, bookingId: string): Promise<Fo
     if (!canMemberCancel(club.rules, now, b.play_date, b.tee_time))
       return { error: `Bookings can only be cancelled up to ${club.rules.cancelCutoffHours} hours before. Please call the desk.` };
   }
-  await db().begin(async (tx) => {
-    await tx`update bookings set status = 'cancelled', cancelled_at = now() where id = ${b.id}`;
-    const guestIds = b.players.filter((p) => p.is_guest).map((p) => p.id);
-    await creditGuests(tx, club, now.date, guestIds, "Booking cancelled", member.id);
-  });
+  await cancelBookingNow(club, b, now.date, { by: member.id });
   revalidatePath(`/${slug}`, "layout");
   return { ok: "Booking cancelled." };
 }
@@ -155,33 +222,69 @@ export async function updatePlayers(slug: string, bookingId: string, _: FormStat
   const { club, member, now } = await requireMember(slug);
   const b = await getBooking(club.id, bookingId);
   if (!b || b.status === "cancelled") return { error: "Booking not found." };
-  if (!isStaff(member) && b.booked_by !== member.id) return { error: "Only the member who made the booking can change it." };
-  const remove = form.getAll("remove").map(String);
+  const staff = isStaff(member);
+  if (!staff && b.booked_by !== member.id) return { error: "Only the member who made the booking can change it." };
+  const remove = form.getAll("remove").map(String).filter((id) => b.players.some((p) => p.id === id));
   const addMembers = form.getAll("memberId").map(String).filter((id) => id && !b.players.some((p) => p.member_id === id));
-  const addGuests = form.getAll("guest").map((g) => String(g).trim()).filter(Boolean);
+  const guestPhones = form.getAll("guestPhone").map((g) => String(g).replace(/\D/g, "").slice(-10));
+  const addGuests = form
+    .getAll("guest")
+    .map((g, i) => ({ name: String(g).trim(), phone: guestPhones[i] || null }))
+    .filter((g) => g.name);
   const remaining = b.players.filter((p) => !remove.includes(p.id));
   if (!remaining.some((p) => p.member_id === b.booked_by))
     return { error: "The member who made the booking has to stay in the group. Cancel the booking instead." };
   const total = remaining.length + addMembers.length + addGuests.length;
   if (total > club.rules.maxPlayers) return { error: `A group can have at most ${club.rules.maxPlayers} players.` };
   const guestTotal = remaining.filter((p) => p.is_guest).length + addGuests.length;
-  if (!isStaff(member) && guestTotal > club.rules.maxGuests)
+  if (!staff && guestTotal > club.rules.maxGuests)
     return { error: `A booking can have at most ${club.rules.maxGuests} guests.` };
-  if (addMembers.length && !isStaff(member) && club.rules.maxBookingsPerDay > 0) {
+  if (addMembers.length && !staff && club.rules.maxBookingsPerDay > 0) {
     const counts = await memberDayCounts(club.id, b.play_date, addMembers);
     if ([...counts.values()].some((n) => n >= club.rules.maxBookingsPerDay))
       return { error: "One of those members already has a booking that day." };
   }
+  const slot = { date: b.play_date, time: b.tee_time, tee: b.start_tee };
+  if (!staff) {
+    const monthCounts = await guestMonthCounts(club.id, b.play_date, addGuests);
+    const errors = extraBookingErrors({
+      rules: club.rules,
+      date: b.play_date,
+      time: b.tee_time,
+      guests: addGuests.map((g, i) => ({ name: g.name, monthCount: monthCounts[i] })),
+    });
+    const held = await heldForOthers(db(), club.id, slot, member.id);
+    const added = addMembers.length + addGuests.length - remove.length;
+    if (held && added > 0 && total > club.rules.maxPlayers - held)
+      errors.push("A free spot in this tee time is being held for a member on the waitlist.");
+    if (errors.length) return { error: errors.join(" ") };
+  }
   const fee = guestFeeFor(club.rules, b.play_date);
+  const removedMembers = b.players.filter((p) => remove.includes(p.id) && p.member_id).map((p) => p.member_id!);
+  const [me] = await db()`select name from members where id = ${member.id}`;
   await db().begin(async (tx) => {
     if (remove.length) {
       await creditGuests(tx, club, now.date, remove, "Guest removed from booking", member.id);
+      await creditBookingExtras(tx, club, now.date, { playerIds: remove }, "Player removed from booking", member.id);
       await tx`delete from booking_players where booking_id = ${b.id} and id in ${tx(remove)}`;
     }
     for (const id of addMembers) await tx`insert into booking_players (booking_id, member_id) values (${b.id}, ${id})`;
     for (const g of addGuests)
-      await tx`insert into booking_players (booking_id, guest_name, guest_fee) values (${b.id}, ${g}, ${fee})`;
+      await tx`insert into booking_players (booking_id, guest_name, guest_fee, guest_phone) values (${b.id}, ${g.name}, ${fee}, ${g.phone})`;
     await billGuests(tx, club, now.date, b.id);
+    await chargeBookingExtras(tx, club, now.date, b.id);
+    await markWaitlistTaken(tx, club.id, slot, addMembers);
+    if (addMembers.length) await notifyBooked(tx, club, b, b.booked_by, me.name, addMembers);
+    await notify(
+      removedMembers.map((id) => ({
+        clubId: club.id,
+        memberId: id,
+        kind: "booking_removed",
+        body: `${club.name}: ${me.name} took you off the tee time on ${when(b.play_date, b.tee_time)}.`,
+      })),
+      tx,
+    );
+    if (remove.length) await refreshWaitlist(tx, club, slot);
   });
   revalidatePath(`/${slug}`, "layout");
   return { ok: "Players updated." };
@@ -193,6 +296,9 @@ export async function setCheckedIn(slug: string, bookingId: string, checkedIn: b
   const { club } = await requirePermission(slug, "teesheet");
   await db()`update bookings set status = ${checkedIn ? "checked_in" : "booked"}
     where id = ${bookingId} and club_id = ${club.id} and status <> 'cancelled'`;
+  await db()`update booking_players p set arrived_at = ${checkedIn ? db()`coalesce(p.arrived_at, now())` : null},
+      no_show_at = ${checkedIn ? null : db()`p.no_show_at`}
+    from bookings b where p.booking_id = b.id and b.id = ${bookingId} and b.club_id = ${club.id}`;
   revalidatePath(`/${slug}/staff`);
 }
 
@@ -221,7 +327,7 @@ export async function moveBooking(slug: string, _: FormState, form: FormData): P
 }
 
 export async function addBlock(slug: string, _: FormState, form: FormData): Promise<FormState> {
-  const { club } = await requirePermission(slug, "teesheet");
+  const { club, member, now } = await requirePermission(slug, "teesheet");
   const date = String(form.get("date"));
   const start = String(form.get("start"));
   const end = String(form.get("end"));
@@ -229,10 +335,28 @@ export async function addBlock(slug: string, _: FormState, form: FormData): Prom
   const reason = String(form.get("reason") || "").trim();
   if (!reason) return { error: "Add a reason, for example Tournament or Maintenance." };
   if (end <= start) return { error: "The end time must be after the start time." };
-  await db()`insert into blocks (club_id, play_date, start_time, end_time, start_tee, reason)
-    values (${club.id}, ${date}, ${start}, ${end}, ${tee}, ${reason})`;
+  const closure = form.get("closure") === "on";
+  await db()`insert into blocks (club_id, play_date, start_time, end_time, start_tee, reason, closure)
+    values (${club.id}, ${date}, ${start}, ${end}, ${tee}, ${reason}, ${closure})`;
+  let cancelled = 0;
+  if (closure) {
+    // Closing the course cancels every booking in those hours and tells the players why.
+    const block = { start_time: start, end_time: end, start_tee: tee, reason };
+    for (const b of await dayBookings(club.id, date)) {
+      if (!blockFor([block], b.tee_time, b.start_tee)) continue;
+      await cancelBookingNow(club, b, now.date, { by: member.id, reason, closure: true });
+      cancelled++;
+    }
+    await db()`update waitlist set status = 'expired' where club_id = ${club.id} and play_date = ${date}
+      and tee_time >= ${start} and tee_time < ${end} and (${tee}::text is null or start_tee = ${tee})
+      and status in ('waiting', 'offered')`;
+  }
   revalidatePath(`/${slug}`, "layout");
-  return { ok: "Time blocked." };
+  return {
+    ok: closure
+      ? `Course closed. ${cancelled} ${cancelled === 1 ? "booking was" : "bookings were"} cancelled and the players told by WhatsApp.`
+      : "Time blocked.",
+  };
 }
 
 export async function removeBlock(slug: string, blockId: string) {
