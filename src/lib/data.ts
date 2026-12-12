@@ -1,0 +1,145 @@
+import "server-only";
+import { cache } from "react";
+import { notFound, redirect } from "next/navigation";
+import { db } from "./db";
+import { normalizeRules, type Block, type Rules } from "./rules";
+import { readSession } from "./session";
+import { clubNow } from "./time";
+
+export type Club = {
+  id: string;
+  slug: string;
+  name: string;
+  brand_color: string;
+  desk_phone: string | null;
+  timezone: string;
+  rules: Rules;
+};
+
+export type Member = {
+  id: string;
+  club_id: string;
+  name: string;
+  phone: string;
+  category: string;
+  role: "member" | "staff" | "admin";
+  active: boolean;
+};
+
+export type Player = {
+  id: string;
+  member_id: string | null;
+  name: string;
+  is_guest: boolean;
+  guest_fee: number | null;
+  fee_settled: boolean;
+};
+
+export type Booking = {
+  id: string;
+  play_date: string;
+  tee_time: string; // HH:MM
+  start_tee: string;
+  status: "booked" | "checked_in" | "cancelled";
+  booked_by: string;
+  booked_by_name: string;
+  notes: string | null;
+  players: Player[];
+};
+
+export const getClub = cache(async (slug: string): Promise<Club | null> => {
+  const [row] = await db()`select * from clubs where slug = ${slug}`;
+  if (!row) return null;
+  return { ...(row as unknown as Club), rules: normalizeRules(row.rules) };
+});
+
+export async function getClubOr404(slug: string) {
+  const club = await getClub(slug);
+  if (!club) notFound();
+  return club;
+}
+
+export const currentMember = cache(async (slug: string) => {
+  const club = await getClubOr404(slug);
+  const s = await readSession();
+  if (!s || s.clubId !== club.id) return { club, member: null };
+  const [m] = await db()`select * from members where id = ${s.memberId} and club_id = ${club.id} and active`;
+  return { club, member: (m as unknown as Member) ?? null };
+});
+
+/** Signed-in member of this club, or send them to sign in. */
+export async function requireMember(slug: string, roles?: Member["role"][]) {
+  const { club, member } = await currentMember(slug);
+  if (!member) redirect(`/${slug}/login`);
+  if (roles && !roles.includes(member.role)) redirect(`/${slug}`);
+  return { club, member, now: clubNow(club.timezone) };
+}
+
+export const isStaff = (m: Member) => m.role === "staff" || m.role === "admin";
+
+const bookingSelect = (where: ReturnType<ReturnType<typeof db>>) => db()`
+  select b.id, to_char(b.play_date, 'YYYY-MM-DD') as play_date, to_char(b.tee_time, 'HH24:MI') as tee_time,
+         b.start_tee, b.status, b.booked_by, bm.name as booked_by_name, b.notes,
+         coalesce(json_agg(json_build_object(
+           'id', p.id, 'member_id', p.member_id, 'name', coalesce(pm.name, p.guest_name),
+           'is_guest', p.member_id is null, 'guest_fee', p.guest_fee, 'fee_settled', p.fee_settled
+         ) order by p.member_id is distinct from b.booked_by, p.member_id is null, coalesce(pm.name, p.guest_name)) filter (where p.id is not null), '[]') as players
+  from bookings b
+  join members bm on bm.id = b.booked_by
+  left join booking_players p on p.booking_id = b.id
+  left join members pm on pm.id = p.member_id
+  where ${where}
+  group by b.id, bm.name
+  order by b.play_date, b.tee_time, b.start_tee`;
+
+export async function dayBookings(clubId: string, date: string): Promise<Booking[]> {
+  return (await bookingSelect(
+    db()`b.club_id = ${clubId} and b.play_date = ${date} and b.status <> 'cancelled'`,
+  )) as unknown as Booking[];
+}
+
+export async function getBooking(clubId: string, id: string): Promise<Booking | null> {
+  const [b] = await bookingSelect(db()`b.club_id = ${clubId} and b.id = ${id}`);
+  return (b as unknown as Booking) ?? null;
+}
+
+/** Live future bookings the member plays in or made. */
+export async function myBookings(clubId: string, memberId: string, today: string): Promise<Booking[]> {
+  return (await bookingSelect(db()`
+    b.club_id = ${clubId} and b.status <> 'cancelled' and b.play_date >= ${today}
+    and (b.booked_by = ${memberId} or exists (
+      select 1 from booking_players x where x.booking_id = b.id and x.member_id = ${memberId}))
+  `)) as unknown as Booking[];
+}
+
+export async function dayBlocks(clubId: string, date: string): Promise<(Block & { id: string })[]> {
+  return (await db()`
+    select id, to_char(start_time, 'HH24:MI') as start_time, to_char(end_time, 'HH24:MI') as end_time, start_tee, reason
+    from blocks where club_id = ${clubId} and play_date = ${date} order by start_time`) as unknown as (Block & {
+    id: string;
+  })[];
+}
+
+export async function clubMembers(clubId: string, includeInactive = false): Promise<Member[]> {
+  return (await db()`
+    select * from members where club_id = ${clubId} ${includeInactive ? db()`` : db()`and active`}
+    order by name`) as unknown as Member[];
+}
+
+/** How many live bookings each member already plays in on a date. */
+export async function memberDayCounts(clubId: string, date: string, memberIds: string[]) {
+  if (!memberIds.length) return new Map<string, number>();
+  const rows = await db()`
+    select p.member_id, count(*)::int as n from booking_players p join bookings b on b.id = p.booking_id
+    where b.club_id = ${clubId} and b.play_date = ${date} and b.status <> 'cancelled'
+      and p.member_id in ${db()(memberIds)}
+    group by p.member_id`;
+  return new Map(rows.map((r) => [r.member_id as string, r.n as number]));
+}
+
+export async function upcomingMadeBy(clubId: string, memberId: string, today: string) {
+  const [r] = await db()`
+    select count(*)::int as n from bookings
+    where club_id = ${clubId} and booked_by = ${memberId} and status <> 'cancelled' and play_date >= ${today}`;
+  return r.n as number;
+}
