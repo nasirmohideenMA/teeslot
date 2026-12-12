@@ -39,6 +39,9 @@ export default async function BillingPage({
             {formatMoney(totalDue)} owed to the club · {overdue} {overdue === 1 ? "member" : "members"} blocked from booking
           </p>
         </div>
+        <Link className="btn-quiet" href={`/${slug}/billing/accounts`}>
+          Tally export and UPI Autopay
+        </Link>
         {member.role === "admin" && (
           <a className="btn-quiet" href={`/${slug}/billing/export?fy=${financialYear(now.date)}`}>
             Download invoices for accountant

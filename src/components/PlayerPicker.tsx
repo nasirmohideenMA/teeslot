@@ -11,6 +11,7 @@ export default function PlayerPicker({
   slotsLeft,
   maxGuests = Infinity,
   guestFee,
+  initial = [],
 }: {
   members: MemberOption[];
   exclude: string[];
@@ -18,8 +19,10 @@ export default function PlayerPicker({
   /** Guests that can still be added. */
   maxGuests?: number;
   guestFee: number;
+  /** Members already chosen, e.g. the group from Find a game. */
+  initial?: MemberOption[];
 }) {
-  const [picked, setPicked] = useState<MemberOption[]>([]);
+  const [picked, setPicked] = useState<MemberOption[]>(initial);
   const [guests, setGuests] = useState<string[]>([]);
   const [query, setQuery] = useState("");
   const [guestName, setGuestName] = useState("");

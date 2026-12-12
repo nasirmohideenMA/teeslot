@@ -16,6 +16,7 @@ export default function BookingForm({
   maxGuests,
   guestFee,
   staffMode,
+  initialPlayers,
 }: {
   slug: string;
   date: string;
@@ -27,6 +28,7 @@ export default function BookingForm({
   maxGuests: number;
   guestFee: number;
   staffMode: boolean;
+  initialPlayers?: MemberOption[];
 }) {
   const [state, action, pending] = useActionState(createBooking.bind(null, slug), undefined);
   const [bookerId, setBookerId] = useState(staffMode ? "" : me.id);
@@ -57,7 +59,7 @@ export default function BookingForm({
         </div>
       )}
 
-      <PlayerPicker members={members} exclude={[bookerId]} slotsLeft={maxPlayers - 1} maxGuests={staffMode ? maxPlayers : maxGuests} guestFee={guestFee} />
+      <PlayerPicker members={members} exclude={[bookerId]} slotsLeft={maxPlayers - 1} maxGuests={staffMode ? maxPlayers : maxGuests} guestFee={guestFee} initial={initialPlayers} />
 
       {staffMode && (
         <div>

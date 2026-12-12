@@ -1,7 +1,10 @@
 import type { NextConfig } from "next";
 import { initOpenNextCloudflareForDev } from "@opennextjs/cloudflare";
 
-const nextConfig: NextConfig = {};
+const nextConfig: NextConfig = {
+  // Membership applications upload documents (up to 2 MB each) through a server action.
+  experimental: { serverActions: { bodySizeLimit: "12mb" } },
+};
 
 export default nextConfig;
 
