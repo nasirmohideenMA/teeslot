@@ -3,6 +3,9 @@ import { requireMember, dayBookings, dayBlocks } from "@/lib/data";
 import { bookableDates, blockFor, minutesUntil, slotTimes } from "@/lib/rules";
 import { formatDate, formatTime } from "@/lib/time";
 import { bookingBlock } from "@/lib/ledger";
+import { reservedAt, reservedTimes } from "@/lib/booking-data";
+import { weekdayOf } from "@/lib/booking";
+import { db } from "@/lib/db";
 
 export default async function BookPage({
   params,
@@ -19,11 +22,17 @@ export default async function BookPage({
   const date = sp.date && dates.includes(sp.date) ? sp.date : dates[0];
   const tee = sp.tee && rules.startTees.includes(sp.tee) ? sp.tee : rules.startTees[0];
 
-  const [bookings, blocks, blocked] = await Promise.all([
+  const [bookings, blocks, blocked, reserved, waits] = await Promise.all([
     dayBookings(club.id, date),
     dayBlocks(club.id, date),
     bookingBlock(club, member, now.date),
+    reservedTimes(club.id, weekdayOf(date)),
+    db()`select to_char(tee_time, 'HH24:MI') as time, member_id, status from waitlist
+      where club_id = ${club.id} and play_date = ${date} and start_tee = ${tee}
+        and (status = 'waiting' or (status = 'offered' and offer_until > now()))`,
   ]);
+  const heldFor = (t: string) => waits.filter((w) => w.time === t && w.status === "offered" && w.member_id !== member.id).length;
+  const myWait = (t: string) => waits.find((w) => w.time === t && w.member_id === member.id);
   const byTime = new Map(bookings.filter((b) => b.start_tee === tee).map((b) => [b.tee_time, b]));
   const times = slotTimes(rules, date).filter((t) => minutesUntil(now, date, t) > 0);
   const q = (d: string, t: string) => `/${slug}?date=${d}&tee=${t}`;
@@ -85,11 +94,29 @@ export default async function BookPage({
                   </Link>
                 </li>
               );
-            if (b || block)
+            const slotLink = `/${slug}/slot?date=${date}&time=${t}&tee=${tee}`;
+            const res = reservedAt(reserved, date, t, tee);
+            const wait = myWait(t);
+            if (block || (res && !res.member_ids.includes(member.id)))
               return (
                 <li key={t} className="rounded-lg bg-neutral-100 p-2 text-center text-neutral-400">
                   <div className="font-medium">{formatTime(t)}</div>
-                  <div className="truncate text-xs">{block ? block.reason : "Booked"}</div>
+                  <div className="truncate text-xs">{block ? block.reason : res!.group_name}</div>
+                </li>
+              );
+            const open = rules.maxPlayers - (b?.players.length ?? 0) - heldFor(t);
+            if (wait || b || open < rules.maxPlayers)
+              return (
+                <li key={t}>
+                  <Link
+                    href={slotLink}
+                    className={`block rounded-lg border p-2 text-center ${open > 0 ? "border-amber-300 bg-amber-50" : "border-neutral-200 bg-neutral-100 text-neutral-500"}`}
+                  >
+                    <div className="font-medium">{formatTime(t)}</div>
+                    <div className={`text-xs ${open > 0 ? "text-amber-800" : ""}`}>
+                      {wait?.status === "offered" ? "Held for you" : wait ? "On waitlist" : open > 0 ? `${open} open` : "Full · waitlist"}
+                    </div>
+                  </Link>
                 </li>
               );
             return (
@@ -99,7 +126,7 @@ export default async function BookPage({
                   className="block rounded-lg border border-neutral-200 bg-white p-2 text-center hover:border-brand"
                 >
                   <div className="font-medium">{formatTime(t)}</div>
-                  <div className="text-xs text-neutral-500">Free</div>
+                  <div className="text-xs text-neutral-500">{res ? res.group_name : "Free"}</div>
                 </Link>
               </li>
             );

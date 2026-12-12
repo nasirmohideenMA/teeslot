@@ -8,11 +8,21 @@ import BillingSettingsForm from "@/components/billing/BillingSettingsForm";
 import TeeSetForm from "@/components/scores/TeeSetForm";
 import { teeSets } from "@/lib/scores";
 import { removeTeeSet } from "@/lib/score-actions";
+import BookingSettingsForm from "@/components/booking/BookingSettingsForm";
+import { regenerateTvKey } from "@/lib/booking-actions";
+import { baseUrl } from "@/lib/booking-data";
+import { db } from "@/lib/db";
 
 export default async function AdminPage({ params }: { params: Promise<{ club: string }> }) {
   const slug = (await params).club;
   const { club, member } = await requireMember(slug, ["admin"]);
-  const [members, tees] = await Promise.all([clubMembers(club.id, true), teeSets(club.id)]);
+  const [members, tees, [counts]] = await Promise.all([
+    clubMembers(club.id, true),
+    teeSets(club.id),
+    db()`select (select count(*)::int from member_requests where club_id = ${club.id} and status = 'open') as requests,
+                (select count(*)::int from standing_requests where club_id = ${club.id} and status = 'pending') as standing`,
+  ]);
+  const tvUrl = `${await baseUrl()}/${slug}/tv?key=${club.tv_key}`;
   const active = members.filter((m) => m.active).length;
 
   return (
@@ -24,6 +34,33 @@ export default async function AdminPage({ params }: { params: Promise<{ club: st
           club={{ name: club.name, brandColor: club.brand_color, deskPhone: club.desk_phone ?? "" }}
           rules={club.rules}
         />
+        <h2 className="mt-8 text-xl font-semibold">Booking extras</h2>
+        <div className="card mt-3 divide-y divide-neutral-100 text-sm">
+          <Link className="flex justify-between p-3" href={`/${slug}/admin/groups`}>
+            <span>Reserved times and groups</span>
+            <span className="text-neutral-500">{counts.standing ? `${counts.standing} to approve ›` : "›"}</span>
+          </Link>
+          <Link className="flex justify-between p-3" href={`/${slug}/admin/requests`}>
+            <span>Member requests (changes, data deletion)</span>
+            <span className="text-neutral-500">{counts.requests ? `${counts.requests} open ›` : "›"}</span>
+          </Link>
+          <Link className="flex justify-between p-3" href={`/${slug}/admin/no-shows`}>
+            <span>No-shows</span>
+            <span className="text-neutral-500">›</span>
+          </Link>
+          <Link className="flex justify-between p-3" href={`/${slug}/admin/summary`}>
+            <span>Monthly summary</span>
+            <span className="text-neutral-500">›</span>
+          </Link>
+          <div className="p-3">
+            <div>Clubhouse TV screen (no sign-in needed, keep the link private)</div>
+            <a className="mt-1 block break-all text-xs text-brand underline" href={tvUrl} target="_blank" rel="noreferrer">{tvUrl}</a>
+            <form action={regenerateTvKey.bind(null, slug)} className="mt-2">
+              <button className="btn-quiet">Make a new link (the old one stops working)</button>
+            </form>
+          </div>
+        </div>
+        <BookingSettingsForm slug={slug} rules={club.rules} />
         <h2 className="mt-8 text-xl font-semibold">Billing settings</h2>
         <BillingSettingsForm slug={slug} b={club.billing} categories={[...new Set(members.filter((m) => m.role === "member").map((m) => m.category))]} />
         <h2 className="mt-8 text-xl font-semibold">Course and tees</h2>

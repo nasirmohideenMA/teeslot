@@ -5,6 +5,9 @@ import { formatDate, formatTime } from "@/lib/time";
 import { removeBlock } from "@/lib/actions";
 import SheetBooking from "@/components/SheetBooking";
 import BlockForm from "@/components/BlockForm";
+import AutoRefresh from "@/components/booking/AutoRefresh";
+import { reservedAt, reservedTimes } from "@/lib/booking-data";
+import { isLate, weekdayOf } from "@/lib/booking";
 
 export default async function TeeSheet({
   params,
@@ -18,7 +21,12 @@ export default async function TeeSheet({
   const sp = await searchParams;
   const date = /^\d{4}-\d{2}-\d{2}$/.test(sp.date ?? "") ? sp.date! : now.date;
   const { rules } = club;
-  const [bookings, blocks] = await Promise.all([dayBookings(club.id, date), dayBlocks(club.id, date)]);
+  const [bookings, blocks, reserved] = await Promise.all([
+    dayBookings(club.id, date),
+    dayBlocks(club.id, date),
+    reservedTimes(club.id, weekdayOf(date)),
+  ]);
+  const isToday = date === now.date;
   const times = slotTimes(rules, date);
   const key = (t: string, tee: string) => `${t}|${tee}`;
   const byKey = new Map(bookings.map((b) => [key(b.tee_time, b.start_tee), b]));
@@ -29,6 +37,9 @@ export default async function TeeSheet({
     b.players.filter((p) => p.is_guest).map((p) => ({ ...p, time: b.tee_time, tee: b.start_tee, host: b.booked_by_name })),
   );
   const players = bookings.reduce((n, b) => n + b.players.length, 0);
+  const arrived = bookings.reduce((n, b) => n + b.players.filter((p) => p.arrived).length, 0);
+  const buggies = bookings.reduce((n, b) => n + b.buggies, 0);
+  const caddies = bookings.reduce((n, b) => n + b.caddies, 0);
 
   return (
     <div>
@@ -42,9 +53,18 @@ export default async function TeeSheet({
           <button className="btn-quiet">Go</button>
         </form>
       </div>
-      <p className="mt-1 text-sm text-neutral-600">
-        {plural(bookings.length, "booking")} · {plural(players, "player")} · {plural(guests.length, "guest")}
-      </p>
+      {isToday && <AutoRefresh seconds={30} />}
+      <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+        <p className="mr-auto text-neutral-600">
+          {plural(bookings.length, "booking")} · {plural(players, "player")} · {plural(guests.length, "guest")}
+          {isToday ? ` · ${arrived} arrived` : ""}
+          {buggies ? ` · ${plural(buggies, "buggy")}`.replace("buggys", "buggies") : ""}
+          {caddies ? ` · ${plural(caddies, "caddie")}` : ""}
+        </p>
+        <Link className="text-brand underline" href={`/${slug}/staff/print?date=${date}`}>Print day sheet</Link>
+        <a className="text-brand underline" href={`/${slug}/staff/export?date=${date}`}>Download CSV</a>
+        <Link className="text-brand underline" href={`/${slug}/staff/checkin`}>Check-in QR code</Link>
+      </div>
 
       <div className="mt-4 overflow-x-auto">
         <table className="w-full min-w-[640px] border-separate border-spacing-y-1 text-sm">
@@ -63,10 +83,11 @@ export default async function TeeSheet({
                 {rules.startTees.map((tee) => {
                   const b = byKey.get(key(t, tee));
                   const block = blockFor(blocks, t, tee);
+                  const res = reservedAt(reserved, date, t, tee);
                   return (
                     <td key={tee} className="px-1 align-top">
                       {b ? (
-                        <SheetBooking slug={slug} booking={b} freeSlots={free} />
+                        <SheetBooking slug={slug} booking={b} freeSlots={free} late={isToday && isLate(rules, now, date, t)} />
                       ) : block ? (
                         <div className="rounded-lg bg-neutral-200 px-3 py-2 text-neutral-600">{block.reason}</div>
                       ) : (
@@ -74,7 +95,7 @@ export default async function TeeSheet({
                           href={`/${slug}/book?date=${date}&time=${t}&tee=${tee}&staff=1`}
                           className="block rounded-lg border border-dashed border-neutral-300 px-3 py-2 text-neutral-400 hover:border-brand hover:text-brand"
                         >
-                          + Book
+                          + Book{res ? ` · ${res.group_name} only` : ""}
                         </Link>
                       )}
                     </td>
@@ -118,6 +139,7 @@ export default async function TeeSheet({
               <li key={b.id} className="card flex items-center justify-between p-3 text-sm">
                 <span>
                   {formatTime(b.start_time)} to {formatTime(b.end_time)} · {b.start_tee ? `Hole ${b.start_tee}` : "Both tees"} ·{" "}
+                  {b.closure ? "Course closed: " : ""}
                   {b.reason}
                 </span>
                 <form action={removeBlock.bind(null, slug, b.id)}>

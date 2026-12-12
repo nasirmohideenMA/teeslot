@@ -2,6 +2,7 @@ import Link from "next/link";
 import { currentMember } from "@/lib/data";
 import { can } from "@/lib/permissions";
 import { signOut } from "@/lib/actions";
+import ConsentScreen from "@/components/booking/ConsentScreen";
 
 export async function generateMetadata({ params }: { params: Promise<{ club: string }> }) {
   const { club } = await currentMember((await params).club);
@@ -23,7 +24,9 @@ export default async function ClubLayout({
         { href: "", label: "Book", show: true },
         { href: "/bookings", label: "My bookings", show: true },
         { href: "/scores", label: "Scores", show: true },
+        { href: "/directory", label: "Members", show: true },
         { href: "/account", label: "My account", show: true },
+        { href: "/profile", label: "Profile", show: true },
         { href: "/staff", label: "Tee sheet", show: can(member, "teesheet") },
         { href: "/billing", label: "Billing", show: can(member, "billing") },
         { href: "/admin", label: "Club settings", show: member.role === "admin" },
@@ -31,7 +34,7 @@ export default async function ClubLayout({
     : [];
   return (
     <div style={{ ["--brand" as string]: club.brand_color }} className="min-h-dvh">
-      <header className="bg-brand text-white">
+      <header className="bg-brand text-white print:hidden">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3">
           <Link href={`/${slug}`} className="text-lg font-semibold">
             {club.name}
@@ -42,7 +45,7 @@ export default async function ClubLayout({
             </form>
           )}
         </div>
-        {member && (
+        {member && member.consent_at && (
           <nav className="mx-auto flex max-w-5xl gap-1 overflow-x-auto px-2 pb-2 text-sm">
             {nav
               .filter((n) => n.show)
@@ -54,7 +57,10 @@ export default async function ClubLayout({
           </nav>
         )}
       </header>
-      <main className="mx-auto max-w-5xl px-4 py-5">{children}</main>
+      <main className="mx-auto max-w-5xl px-4 py-5">
+        {/* First sign-in: members accept the privacy notice before using the app (DPDP Act). */}
+        {member && !member.consent_at ? <ConsentScreen slug={slug} club={club.name} /> : children}
+      </main>
     </div>
   );
 }

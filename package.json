@@ -16,6 +16,7 @@
     "jose": "^6.2.18",
     "next": "15.5.29",
     "postgres": "^4.2.0",
+    "qrcode-generator": "^1.5.2",
     "react": "19.1.0",
     "react-dom": "19.1.0",
     "server-only": "^0.0.1"

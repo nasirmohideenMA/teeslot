@@ -17,6 +17,8 @@ export type Club = {
   timezone: string;
   rules: Rules;
   billing: BillingSettings;
+  tv_key: string;
+  checkin_key: string;
 };
 
 export type Member = {
@@ -31,6 +33,9 @@ export type Member = {
   joined_on: string;
   email: string | null;
   permissions: string[];
+  photo: string | null;
+  show_phone: boolean;
+  consent_at: string | null;
 };
 
 export type Player = {
@@ -40,6 +45,11 @@ export type Player = {
   is_guest: boolean;
   guest_fee: number | null;
   fee_settled: boolean;
+  guest_phone: string | null;
+  category: string | null;
+  family_of: string | null;
+  arrived: boolean;
+  no_show: boolean;
 };
 
 export type Booking = {
@@ -51,6 +61,10 @@ export type Booking = {
   booked_by: string;
   booked_by_name: string;
   notes: string | null;
+  holes: 9 | 18;
+  buggies: number;
+  caddies: number;
+  cancel_reason: string | null;
   players: Player[];
 };
 
@@ -96,9 +110,12 @@ export async function requirePermission(slug: string, p: Permission) {
 const bookingSelect = (where: ReturnType<ReturnType<typeof db>>) => db()`
   select b.id, to_char(b.play_date, 'YYYY-MM-DD') as play_date, to_char(b.tee_time, 'HH24:MI') as tee_time,
          b.start_tee, b.status, b.booked_by, bm.name as booked_by_name, b.notes,
+         b.holes, b.buggies, b.caddies, b.cancel_reason,
          coalesce(json_agg(json_build_object(
            'id', p.id, 'member_id', p.member_id, 'name', coalesce(pm.name, p.guest_name),
-           'is_guest', p.member_id is null, 'guest_fee', p.guest_fee, 'fee_settled', p.fee_settled
+           'is_guest', p.member_id is null, 'guest_fee', p.guest_fee, 'fee_settled', p.fee_settled,
+           'guest_phone', p.guest_phone, 'category', pm.category, 'family_of', pm.family_of,
+           'arrived', p.arrived_at is not null, 'no_show', p.no_show_at is not null
          ) order by p.member_id is distinct from b.booked_by, p.member_id is null, coalesce(pm.name, p.guest_name)) filter (where p.id is not null), '[]') as players
   from bookings b
   join members bm on bm.id = b.booked_by
@@ -128,17 +145,18 @@ export async function myBookings(clubId: string, memberId: string, today: string
   `)) as unknown as Booking[];
 }
 
-export async function dayBlocks(clubId: string, date: string): Promise<(Block & { id: string })[]> {
+export async function dayBlocks(clubId: string, date: string): Promise<(Block & { id: string; closure: boolean })[]> {
   return (await db()`
-    select id, to_char(start_time, 'HH24:MI') as start_time, to_char(end_time, 'HH24:MI') as end_time, start_tee, reason
+    select id, to_char(start_time, 'HH24:MI') as start_time, to_char(end_time, 'HH24:MI') as end_time, start_tee, reason, closure
     from blocks where club_id = ${clubId} and play_date = ${date} order by start_time`) as unknown as (Block & {
     id: string;
+    closure: boolean;
   })[];
 }
 
 export async function clubMembers(clubId: string, includeInactive = false): Promise<Member[]> {
   return (await db()`
-    select *, to_char(joined_on, 'YYYY-MM-DD') as joined_on from members
+    select *, to_char(joined_on, 'YYYY-MM-DD') as joined_on, null as photo from members
     where club_id = ${clubId} ${includeInactive ? db()`` : db()`and active`}
     order by name`) as unknown as Member[];
 }
