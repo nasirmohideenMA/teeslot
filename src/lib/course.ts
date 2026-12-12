@@ -189,19 +189,80 @@ export const CLUBS: [string, number][] = [
 ];
 export const DEFAULT_SEVEN_IRON = 150;
 
-/**
- * The club to hit a given distance, for a player whose 7 iron carries `sevenIron` yards.
- * Picks the shortest club that gets there; past the driver it is still the driver.
- */
-export function suggestClub(metres: number | null | undefined, sevenIron = DEFAULT_SEVEN_IRON): string | null {
-  if (metres == null || !Number.isFinite(metres) || metres <= 0) return null;
+/** One club in a player's bag: carry in yards, whether it is in the bag, and whether it is a favourite. */
+export type BagClub = { name: string; yards: number; inBag: boolean; fav: boolean };
+
+/** The standard bag, every club scaled to the player's 7 iron. */
+export function defaultBag(sevenIron = DEFAULT_SEVEN_IRON): BagClub[] {
   const k = (Number.isFinite(sevenIron) && sevenIron >= 60 && sevenIron <= 250 ? sevenIron : DEFAULT_SEVEN_IRON) / 150;
+  return CLUBS.map(([name, y]) => ({ name, yards: Math.round(y * k), inBag: true, fav: false }));
+}
+
+/** Clean a bag from untrusted input. Unknown clubs are dropped; missing ones are added (out of the bag). */
+export function parseBag(v: unknown): BagClub[] {
+  const given = new Map<string, Record<string, unknown>>();
+  for (const c of Array.isArray(v) ? v : []) if (c && typeof c === "object") given.set(String((c as Record<string, unknown>).name), c as Record<string, unknown>);
+  const base = defaultBag();
+  if (!given.size) return base;
+  return base.map((d) => {
+    const g = given.get(d.name);
+    if (!g) return { ...d, inBag: false };
+    const y = Math.round(Number(g.yards));
+    return { name: d.name, yards: y >= 10 && y <= 400 ? y : d.yards, inBag: g.inBag !== false, fav: g.fav === true };
+  });
+}
+
+/**
+ * The club to hit a given distance from the player's bag: the shortest club that gets there
+ * (a few yards' leeway). A favourite within 6 yards of the distance wins. Past the longest club, the longest club.
+ */
+export function clubFromBag(metres: number | null | undefined, bag: BagClub[]): string | null {
+  if (metres == null || !Number.isFinite(metres) || metres <= 0) return null;
   const yards = metres / 0.9144;
+  const clubs = bag.filter((c) => c.inBag).sort((a, b) => a.yards - b.yards);
+  if (!clubs.length) return null;
+  const shortest = clubs[0].yards;
   if (yards <= 15) return "Putter or chip";
-  if (yards <= 45 * k) return "Chip or pitch";
-  if (yards <= 60 * k) return "Lob wedge, part swing";
-  for (let i = CLUBS.length - 1; i >= 0; i--) if (CLUBS[i][1] * k >= yards - 4) return CLUBS[i][0];
-  return "Driver";
+  if (yards <= shortest * 0.65) return "Chip or pitch";
+  if (yards <= shortest - 6) return `${clubs[0].name}, part swing`;
+  const fav = clubs.filter((c) => c.fav && Math.abs(c.yards - yards) <= 6).sort((a, b) => Math.abs(a.yards - yards) - Math.abs(b.yards - yards))[0];
+  if (fav) return fav.name;
+  return (clubs.find((c) => c.yards >= yards - 4) ?? clubs[clubs.length - 1]).name;
+}
+
+/** The club for a distance, for a player whose 7 iron carries `sevenIron` yards and who carries the standard bag. */
+export function suggestClub(metres: number | null | undefined, sevenIron = DEFAULT_SEVEN_IRON): string | null {
+  return clubFromBag(metres, defaultBag(sevenIron));
+}
+
+// ---------- uphill and downhill ----------
+
+/** Ground heights over the course, a grid of metres above sea level (row 0 is the north edge). */
+export type HeightGrid = { west: number; north: number; step: number; cols: number; rows: number; h: number[] };
+
+/** Height of the ground at a point, read from the grid between its four nearest values. Null off the grid. */
+export function heightAt(g: HeightGrid | null | undefined, p: LatLng | null | undefined): number | null {
+  if (!g || !p) return null;
+  const x = (p.lng - g.west) / g.step - 0.5;
+  const y = (g.north - p.lat) / g.step - 0.5;
+  if (x < 0 || y < 0 || x > g.cols - 1 || y > g.rows - 1) return null;
+  const x0 = Math.min(Math.floor(x), g.cols - 2), y0 = Math.min(Math.floor(y), g.rows - 2);
+  const fx = x - x0, fy = y - y0;
+  const v = (c: number, r: number) => g.h[r * g.cols + c];
+  return (v(x0, y0) * (1 - fx) + v(x0 + 1, y0) * fx) * (1 - fy) + (v(x0, y0 + 1) * (1 - fx) + v(x0 + 1, y0 + 1) * fx) * fy;
+}
+
+/**
+ * "Plays like" distance: a shot to a target higher than you plays longer by about the rise, and downhill shorter.
+ * Returns null when heights are unknown or the slope is too small to matter (under 2 m).
+ */
+export function playsLike(metres: number | null, from: LatLng | null, to: LatLng | null, g: HeightGrid | null | undefined) {
+  if (metres == null) return null;
+  const a = heightAt(g, from), b = heightAt(g, to);
+  if (a == null || b == null) return null;
+  const rise = b - a;
+  if (Math.abs(rise) < 2) return null;
+  return { metres: Math.max(0, metres + rise), rise };
 }
 
 // ---------- reading and checking map data (editor, import) ----------

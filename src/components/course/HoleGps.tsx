@@ -6,15 +6,17 @@ import type * as Leaflet from "leaflet";
 import {
   bearing,
   cardRound,
-  DEFAULT_SEVEN_IRON,
   formatDistance,
   greenMiddle,
   haversine,
   holeBounds,
   holeDistances,
   HAZARD_TYPES,
-  suggestClub,
+  clubFromBag,
+  playsLike,
+  type BagClub,
   type Card,
+  type HeightGrid,
   type HoleMap,
   type LatLng,
   type Unit,
@@ -29,26 +31,6 @@ type Person = { id: string; name: string };
 type Fix = LatLng & { accuracy: number };
 
 const POST_EVERY_MS = 30_000;
-const SEVEN_IRON_KEY = "teeslot:seven-iron";
-
-/** The player's 7-iron distance in yards, kept on this phone. */
-function useSevenIron(): [number, (n: number) => void] {
-  const [v, setV] = useState(DEFAULT_SEVEN_IRON);
-  useEffect(() => {
-    try {
-      const n = Number(localStorage.getItem(SEVEN_IRON_KEY));
-      if (n >= 60 && n <= 250) setV(n);
-    } catch {}
-  }, []);
-  const set = (n: number) => {
-    setV(n);
-    try {
-      localStorage.setItem(SEVEN_IRON_KEY, String(n));
-    } catch {}
-  };
-  return [v, set];
-}
-
 export default function HoleGps({
   slug,
   memberId,
@@ -61,6 +43,8 @@ export default function HoleGps({
   partners,
   members,
   bookingId,
+  bag,
+  heights,
 }: {
   slug: string;
   memberId: string;
@@ -73,6 +57,8 @@ export default function HoleGps({
   partners: Person[];
   members: Person[];
   bookingId?: string;
+  bag: BagClub[];
+  heights: HeightGrid | null;
 }) {
   const [unit, setUnit] = useState<Unit>(prefs.unit);
   const [share, setShare] = useState(prefs.share);
@@ -80,7 +66,6 @@ export default function HoleGps({
   const [gpsError, setGpsError] = useState<string | null>(null);
   const [tapped, setTapped] = useState<LatLng | null>(null);
   const [onHole, setOnHole] = useState<number | null>(null);
-  const [sevenIron, setSevenIron] = useSevenIron();
 
   // ---- live position from the phone ----
   useEffect(() => {
@@ -132,8 +117,11 @@ export default function HoleGps({
   const measure =
     tapped && dist.origin ? { toPoint: haversine(dist.origin, tapped), toGreen: middle ? haversine(tapped, middle) : null } : null;
   const hazards = [...dist.hazards].sort((a, b) => a.distance - b.distance);
-  const club = suggestClub(dist.middle, sevenIron);
-  const clubToPoint = measure ? suggestClub(measure.toPoint, sevenIron) : null;
+  // Uphill plays longer, downhill shorter; the club is picked for the distance it plays.
+  const plays = playsLike(dist.middle, dist.origin, middle, heights);
+  const club = clubFromBag(plays?.metres ?? dist.middle, bag);
+  const playsToPoint = measure && tapped ? playsLike(measure.toPoint, dist.origin, tapped, heights) : null;
+  const clubToPoint = measure ? clubFromBag(playsToPoint?.metres ?? measure.toPoint, bag) : null;
   const n = hole.hole;
   const prev = n > 1 ? n - 1 : 18;
   const next = n < 18 ? n + 1 : 1;
@@ -165,7 +153,12 @@ export default function HoleGps({
       </div>
       {club && (
         <p className="bg-white px-4 pt-2 text-center text-sm" data-testid="club">
-          Suggested club <strong>{club}</strong>
+          {plays && (
+            <span data-testid="plays-like">
+              Plays like <strong>{formatDistance(plays.metres, unit)}</strong> ({plays.rise > 0 ? "uphill" : "downhill"} {Math.round(Math.abs(plays.rise))} m) ·{" "}
+            </span>
+          )}
+          Club <strong>{club}</strong>
         </p>
       )}
       <p className="bg-white px-4 pb-2 pt-1 text-center text-xs text-neutral-500" data-testid="gps-status">
@@ -252,29 +245,10 @@ export default function HoleGps({
               ))}
             </div>
           </div>
-          <label className="flex items-center justify-between gap-3">
-            <span>
-              My 7 iron goes
-              <span className="block text-xs text-neutral-500">Used for the suggested club. Kept on this phone.</span>
-            </span>
-            <span className="flex items-center gap-1">
-              <input
-                type="number"
-                inputMode="numeric"
-                min={60}
-                max={250}
-                className="input w-20 py-1 text-right"
-                value={sevenIron}
-                onChange={(e) => {
-                  const n = Math.round(Number(e.target.value));
-                  if (n >= 60 && n <= 250) setSevenIron(n);
-                }}
-                aria-label="My 7 iron distance in yards"
-                data-testid="seven-iron"
-              />
-              yd
-            </span>
-          </label>
+          <div className="flex items-center justify-between gap-3">
+            <span>Suggested clubs use your bag</span>
+            <Link href={`/${slug}/bag`} className="btn-quiet" data-testid="my-bag">My bag</Link>
+          </div>
           <label className="flex items-start justify-between gap-3">
             <span>
               Share my location with the club
