@@ -26,6 +26,11 @@ export default async function AdminPage({ params }: { params: Promise<{ club: st
         />
         <h2 className="mt-8 text-xl font-semibold">Billing settings</h2>
         <BillingSettingsForm slug={slug} b={club.billing} categories={[...new Set(members.filter((m) => m.role === "member").map((m) => m.category))]} />
+        <h2 className="mt-8 text-xl font-semibold">Lessons, academy, range and notices</h2>
+        <p className="mt-1 text-sm text-neutral-600">
+          <Link href={`/${slug}/club/settings`} className="underline">Lesson cancellation and driving range settings</Link> ·{" "}
+          <Link href={`/${slug}/club`} className="underline">Coaches, academy, clubhouse charges and notices</Link>
+        </p>
         <h2 className="mt-8 text-xl font-semibold">Course and tees</h2>
         <p className="mt-1 text-sm text-neutral-600">Needed for score entry and handicaps. Add each set of tees from the scorecard.</p>
         {tees.length > 0 && (

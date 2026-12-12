@@ -39,7 +39,8 @@ export async function requestCode(slug: string, _: FormState, form: FormData): P
   const club = await getClubOr404(slug);
   const phone = await cleanPhone(String(form.get("phone") ?? ""));
   if (phone.length !== 10) return { error: "Enter your 10 digit mobile number." };
-  const [m] = await db()`select id from members where club_id = ${club.id} and phone = ${phone} and active`;
+  const [m] = await db()`select id from members where club_id = ${club.id} and phone = ${phone} and active
+    union all select id from visitors where club_id = ${club.id} and phone = ${phone} and active`;
   if (!m) return { error: "This number is not on the club's member list. Please call the desk." };
   await sendCode(phone);
   return { step: "code", phone };
@@ -50,7 +51,14 @@ export async function verifySignIn(slug: string, _: FormState, form: FormData): 
   const phone = await cleanPhone(String(form.get("phone") ?? ""));
   const code = String(form.get("code") ?? "").trim();
   const [m] = await db()`select id, role from members where club_id = ${club.id} and phone = ${phone} and active`;
-  if (!m || !(await verifyCode(phone, code))) return { step: "code", phone, error: "That code is not right." };
+  if (!m) {
+    // Not a member: a non-member login (academy parent, lesson client or outside coach) goes to the Club page only.
+    const [v] = await db()`select id from visitors where club_id = ${club.id} and phone = ${phone} and active`;
+    if (!v || !(await verifyCode(phone, code))) return { step: "code", phone, error: "That code is not right." };
+    await setSession({ memberId: "", clubId: club.id, visitorId: v.id });
+    redirect(`/${slug}/club`);
+  }
+  if (!(await verifyCode(phone, code))) return { step: "code", phone, error: "That code is not right." };
   await setSession({ memberId: m.id, clubId: club.id });
   redirect(m.role === "member" ? `/${slug}` : `/${slug}/staff`);
 }
