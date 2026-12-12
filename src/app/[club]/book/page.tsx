@@ -11,10 +11,10 @@ export default async function ConfirmPage({
   searchParams,
 }: {
   params: Promise<{ club: string }>;
-  searchParams: Promise<{ date?: string; time?: string; tee?: string; staff?: string }>;
+  searchParams: Promise<{ date?: string; time?: string; tee?: string; staff?: string; with?: string }>;
 }) {
   const slug = (await params).club;
-  const { date = "", time = "", tee = "", staff } = await searchParams;
+  const { date = "", time = "", tee = "", staff, with: withIds = "" } = await searchParams;
   const { club, member } = await requireMember(slug);
   const staffMode = staff === "1" && isStaff(member);
   const members = (await clubMembers(club.id)).map((m) => ({ id: m.id, name: m.name, category: m.category }));
@@ -30,6 +30,9 @@ export default async function ConfirmPage({
           rate: club.rules.buggyRate,
         }
       : null;
+  // Players chosen beforehand (from Find a game), up to the group size.
+  const wanted = withIds.split(",").filter((id) => id && id !== member.id);
+  const initialPlayers = members.filter((m) => wanted.includes(m.id)).slice(0, club.rules.maxPlayers - 1);
   const back = staffMode ? `/${slug}/staff?date=${date}` : `/${slug}?date=${date}&tee=${tee}`;
 
   return (
@@ -55,6 +58,7 @@ export default async function ConfirmPage({
         buggies={buggies}
         caddieRate={club.rules.caddieRate}
         myGreenFee={staffMode ? 0 : greenFeeFor(club.rules, member.category, date)}
+        initialPlayers={staffMode ? [] : initialPlayers}
       />
     </div>
   );

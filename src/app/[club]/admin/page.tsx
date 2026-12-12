@@ -30,6 +30,18 @@ export default async function AdminPage({ params }: { params: Promise<{ club: st
     <div className="grid gap-8 lg:grid-cols-2">
       <section>
         <h1 className="text-xl font-semibold">Club settings</h1>
+        <nav className="card mt-3 grid grid-cols-2 gap-px overflow-hidden bg-neutral-100 text-sm">
+          {[
+            ["/admin/dashboard", "Committee dashboard"],
+            ["/admin/applications", "Membership applications"],
+            ["/billing/accounts", "Accounts and Tally export"],
+            ["/leagues/manage", "Leagues and interclub"],
+          ].map(([href, label]) => (
+            <Link key={href} href={`/${slug}${href}`} className="bg-white p-3 font-medium hover:bg-neutral-50">
+              {label} →
+            </Link>
+          ))}
+        </nav>
         <ClubSettingsForm
           slug={slug}
           club={{ name: club.name, brandColor: club.brand_color, deskPhone: club.desk_phone ?? "" }}

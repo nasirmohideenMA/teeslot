@@ -30,6 +30,8 @@ export default async function ClubLayout({
         { href: "/directory", label: "Members", show: true },
         { href: "/course", label: "Course", show: true },
         { href: "/competitions", label: "Competitions", show: true },
+        { href: "/events", label: "Events", show: true },
+        { href: "/games", label: "Find a game", show: true },
         { href: "/account", label: "My account", show: true },
         { href: "/profile", label: "Profile", show: true },
         { href: "/club", label: "Club", show: true },

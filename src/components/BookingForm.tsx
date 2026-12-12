@@ -22,6 +22,7 @@ export default function BookingForm({
   buggies,
   caddieRate = 0,
   myGreenFee = 0,
+  initialPlayers,
 }: {
   slug: string;
   date: string;
@@ -38,6 +39,7 @@ export default function BookingForm({
   buggies?: { free18: number; free9: number; rate: number } | null;
   caddieRate?: number;
   myGreenFee?: number;
+  initialPlayers?: MemberOption[];
 }) {
   const [state, action, pending] = useActionState(createBooking.bind(null, slug), undefined);
   const [bookerId, setBookerId] = useState(staffMode ? "" : me.id);
@@ -111,7 +113,7 @@ export default function BookingForm({
           </div>
         )}
 
-        <PlayerPicker members={members} exclude={[bookerId]} slotsLeft={maxPlayers - 1} maxGuests={staffMode ? maxPlayers : maxGuests} guestFee={guestFee} />
+        <PlayerPicker members={members} exclude={[bookerId]} slotsLeft={maxPlayers - 1} maxGuests={staffMode ? maxPlayers : maxGuests} guestFee={guestFee} initial={initialPlayers} />
 
         {(buggies || caddieRate > 0) && (
           <div className="card grid grid-cols-2 gap-3 p-3">
