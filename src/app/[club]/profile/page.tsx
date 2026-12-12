@@ -22,6 +22,11 @@ export default async function ProfilePage({ params }: { params: Promise<{ club: 
         <ChangeRequestForm slug={slug} />
       </div>
 
+      <Link href={`/${slug}/bag`} className="card mt-4 flex items-center justify-between p-4 text-sm">
+        <span><span className="font-medium">My bag</span><span className="block text-neutral-600">Your clubs and distances, for suggested clubs on the course map.</span></span>
+        <span aria-hidden>›</span>
+      </Link>
+
       <div className="card mt-4 space-y-2 p-4 text-sm">
         <div className="font-medium">Your data</div>
         <p className="text-neutral-600">

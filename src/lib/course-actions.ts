@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "./db";
 import { requireMember } from "./data";
 import { courseHoles } from "./course-data";
-import { nearestHole, parseCourse, parseHole, type HoleMap } from "./course";
+import { nearestHole, parseBag, parseCourse, parseHole, type HoleMap } from "./course";
 import type { FormState } from "./actions";
 
 async function writeHole(clubId: string, h: HoleMap, source: "map" | "walk" = "map") {
@@ -93,4 +93,14 @@ export async function postPosition(
     insert into gps_positions (club_id, member_id, booking_id, lat, lng, accuracy, hole)
     values (${club.id}, ${member.id}, ${b?.id ?? null}, ${lat}, ${lng}, ${Number.isFinite(acc) ? acc : null}, ${hole})`;
   return { hole };
+}
+
+/** A player saves the clubs in their bag, their carry distances and favourites. */
+export async function saveBag(slug: string, bag: unknown): Promise<FormState> {
+  const { member } = await requireMember(slug);
+  const clean = parseBag(bag);
+  if (!clean.some((c) => c.inBag)) return { error: "Put at least one club in your bag." };
+  await db()`update members set bag = ${db().json(clean as never)} where id = ${member.id}`;
+  revalidatePath(`/${slug}`, "layout");
+  return { ok: "Bag saved." };
 }

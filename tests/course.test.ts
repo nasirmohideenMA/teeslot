@@ -3,6 +3,11 @@ import assert from "node:assert/strict";
 import {
   along,
   bearing,
+  clubFromBag,
+  defaultBag,
+  heightAt,
+  parseBag,
+  playsLike,
   suggestClub,
   cardRound,
   distanceToSegment,
@@ -184,4 +189,46 @@ test("suggested club", () => {
   assert.equal(suggestClub(yd(150), 120), "5 wood");
   assert.equal(suggestClub(null), null);
   assert.equal(suggestClub(yd(150), 9999), "7 iron"); // silly setting ignored
+});
+
+test("my bag: suggested club from the clubs I carry", () => {
+  const yd = (y: number) => y * 0.9144;
+  const bag = defaultBag();
+  assert.equal(clubFromBag(yd(150), bag), "7 iron");
+  // Without a 7 iron in the bag, the next club up.
+  const no7 = bag.map((c) => (c.name === "7 iron" ? { ...c, inBag: false } : c));
+  assert.equal(clubFromBag(yd(150), no7), "6 iron");
+  // A favourite within a few yards wins.
+  const fav = bag.map((c) => (c.name === "6 iron" ? { ...c, fav: true } : c));
+  assert.equal(clubFromBag(yd(154), bag), "7 iron");
+  assert.equal(clubFromBag(yd(154), fav), "6 iron");
+  // Own distances.
+  const mine = bag.map((c) => (c.name === "8 iron" ? { ...c, yards: 155 } : c));
+  assert.equal(clubFromBag(yd(152), mine), "7 iron");
+  assert.equal(clubFromBag(yd(60), bag), "Lob wedge, part swing");
+  assert.equal(clubFromBag(yd(150), bag.map((c) => ({ ...c, inBag: false }))), null);
+});
+
+test("my bag: reading what the phone sends", () => {
+  const b = parseBag([{ name: "Driver", yards: "250", fav: true }, { name: "Bazooka", yards: 999 }, { name: "7 iron", yards: 5000 }]);
+  assert.equal(b.length, defaultBag().length);
+  const d = b.find((c) => c.name === "Driver")!;
+  assert.deepEqual([d.yards, d.inBag, d.fav], [250, true, true]);
+  assert.equal(b.find((c) => c.name === "7 iron")!.yards, 150); // silly number ignored
+  assert.equal(b.find((c) => c.name === "3 wood")!.inBag, false); // not sent = not in the bag
+  assert.deepEqual(parseBag(null), defaultBag());
+});
+
+test("plays like: uphill longer, downhill shorter", () => {
+  // 3 x 3 grid of 0.001 degree cells, rising 10 m per cell from west to east.
+  const g = { west: 74.0, north: 13.0, step: 0.001, cols: 3, rows: 3, h: [0, 10, 20, 0, 10, 20, 0, 10, 20] };
+  const w = { lat: 12.9985, lng: 74.0005 }, e = { lat: 12.9985, lng: 74.0025 };
+  near(heightAt(g, w)!, 0, 0.01);
+  near(heightAt(g, e)!, 20, 0.01);
+  near(heightAt(g, { lat: 12.9985, lng: 74.0015 })!, 10, 0.01);
+  assert.equal(heightAt(g, { lat: 10, lng: 10 }), null);
+  near(playsLike(150, w, e, g)!.metres, 170, 0.01);
+  near(playsLike(150, e, w, g)!.rise, -20, 0.01);
+  assert.equal(playsLike(150, w, { lat: 12.9985, lng: 74.0006 }, g), null); // under 2 m: no change
+  assert.equal(playsLike(150, w, e, null), null);
 });

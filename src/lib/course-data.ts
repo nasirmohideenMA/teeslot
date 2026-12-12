@@ -1,6 +1,6 @@
 import "server-only";
 import { db } from "./db";
-import { FRESH_MINUTES, type HoleMap, type Unit } from "./course";
+import { FRESH_MINUTES, parseBag, type BagClub, type HeightGrid, type HoleMap, type Unit } from "./course";
 
 /** Every mapped hole of the club, in order. */
 export async function courseHoles(clubId: string): Promise<HoleMap[]> {
@@ -44,4 +44,17 @@ export async function livePositions(clubId: string): Promise<LivePosition[]> {
     from gps_positions p join members m on m.id = p.member_id
     where p.club_id = ${clubId} and p.recorded_at > now() - make_interval(mins => ${FRESH_MINUTES}) and m.share_location
     order by p.member_id, p.recorded_at desc`) as unknown as LivePosition[];
+}
+
+/** The player's bag (the standard bag until they change it). */
+export async function memberBag(memberId: string): Promise<BagClub[]> {
+  const [r] = await db()`select bag from members where id = ${memberId}`;
+  return parseBag(r?.bag);
+}
+
+/** Ground heights over the club's course, if known. */
+export async function courseHeights(clubId: string): Promise<HeightGrid | null> {
+  const [r] = await db()`select course_heights from clubs where id = ${clubId}`;
+  const g = r?.course_heights as HeightGrid | null;
+  return g && Array.isArray(g.h) && g.h.length === g.cols * g.rows ? g : null;
 }
