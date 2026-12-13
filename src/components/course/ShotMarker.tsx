@@ -1,0 +1,132 @@
+"use client";
+
+// Optional one-tap shot marking. Nothing shows until the player is on the course with live GPS,
+// and nothing changes for a player who never taps it.
+import { useEffect, useState } from "react";
+import { formatDistance, type BagClub, type HoleMap, type LatLng, type Unit } from "@/lib/course";
+import { atTee, shotMetres, type Fix } from "@/lib/shots";
+import { markShot, setShotClub, undoShot } from "@/lib/shot-actions";
+
+export type Mark = { id: string; at: LatLng; metres: number | null; club: string | null };
+type Saved = { date: string; hole: number; tee: LatLng | null; marks: Mark[] };
+
+const key = (slug: string, memberId: string) => `teeslot:shots:${slug}:${memberId}`;
+
+function read(k: string, date: string, hole: number): Saved {
+  try {
+    const s = JSON.parse(localStorage.getItem(k) ?? "null") as Saved | null;
+    if (s && s.date === date && s.hole === hole && Array.isArray(s.marks)) return s;
+  } catch {}
+  return { date, hole, tee: null, marks: [] };
+}
+
+/** This hole's marks, kept on the phone so a reload doesn't lose them. */
+export function useShots(slug: string, memberId: string, hole: HoleMap, today: string, fix: Fix | null) {
+  const k = key(slug, memberId);
+  const [s, setS] = useState<Saved>({ date: today, hole: hole.hole, tee: null, marks: [] });
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => setS(read(k, today, hole.hole)), [k, today, hole.hole]);
+  const save = (next: Saved) => {
+    setS(next);
+    try {
+      localStorage.setItem(k, JSON.stringify(next));
+    } catch {}
+  };
+
+  // While the player stands on a tee (before their first mark), remember the spot they hit from.
+  const onTee = s.marks.length === 0 && atTee(hole, fix);
+  useEffect(() => {
+    if (onTee && fix) save({ ...s, tee: { lat: fix.lat, lng: fix.lng } });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [onTee, fix?.lat, fix?.lng]);
+
+  const last = s.marks[s.marks.length - 1];
+  const from = last?.at ?? s.tee;
+
+  async function mark() {
+    if (!fix || busy) return;
+    setBusy(true);
+    const to = { lat: fix.lat, lng: fix.lng };
+    const metres = shotMetres(from, fix);
+    try {
+      const r = await markShot(slug, { hole: hole.hole, to, from, metres });
+      if (r.id) save({ ...s, marks: [...s.marks, { id: r.id, at: to, metres, club: null }] });
+    } catch {}
+    setBusy(false);
+  }
+  function setClub(club: string | null) {
+    if (!last) return;
+    save({ ...s, marks: s.marks.map((m) => (m.id === last.id ? { ...m, club } : m)) });
+    setShotClub(slug, last.id, club).catch(() => {});
+  }
+  function undo() {
+    if (!last) return;
+    save({ ...s, marks: s.marks.slice(0, -1) });
+    undoShot(slug, last.id).catch(() => {});
+  }
+  return { marks: s.marks, tee: s.tee, last, busy, mark, setClub, undo };
+}
+
+/** The small bar under the map: a quiet "Mark ball" button, then the shot just marked with an optional club. */
+export function ShotBar({
+  shots,
+  bag,
+  unit,
+}: {
+  shots: ReturnType<typeof useShots>;
+  bag: BagClub[];
+  unit: Unit;
+}) {
+  const { marks, last, busy, mark, setClub, undo } = shots;
+  const clubs = bag.filter((c) => c.inBag);
+  return (
+    <div className="border-t border-neutral-100 bg-white px-4 py-2 text-sm" data-testid="shot-bar">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-neutral-600" data-testid="shot-info">
+          {last ? (
+            <>
+              Shot {marks.length}
+              {last.metres != null ? (
+                <>
+                  {" "}· <strong className="text-neutral-900">{formatDistance(last.metres, unit)}</strong>
+                </>
+              ) : (
+                " marked"
+              )}
+            </>
+          ) : (
+            "At your ball?"
+          )}
+        </span>
+        <span className="flex items-center gap-2">
+          {last && (
+            <button type="button" className="text-neutral-500 underline" onClick={undo}>
+              Undo
+            </button>
+          )}
+          <button type="button" className="btn-quiet py-1" disabled={busy} onClick={mark} data-testid="mark-shot">
+            {busy ? "Marking…" : "Mark ball"}
+          </button>
+        </span>
+      </div>
+      {last && last.metres != null && (
+        <div className="-mx-4 mt-2 flex gap-1.5 overflow-x-auto px-4 pb-1" data-testid="shot-clubs" aria-label="Club for that shot (optional)">
+          {clubs.map((c) => (
+            <button
+              key={c.name}
+              type="button"
+              aria-pressed={last.club === c.name}
+              onClick={() => setClub(last.club === c.name ? null : c.name)}
+              className={`flex-none whitespace-nowrap rounded-full border px-3 py-1 text-xs ${
+                last.club === c.name ? "border-brand bg-brand text-white" : "border-neutral-300 bg-white"
+              }`}
+            >
+              {c.name}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

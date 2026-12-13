@@ -1,6 +1,7 @@
 import "server-only";
 import { db } from "./db";
 import { FRESH_MINUTES, parseBag, type BagClub, type HeightGrid, type HoleMap, type Unit } from "./course";
+import { clubStats, type ShotStat } from "./shots";
 
 /** Every mapped hole of the club, in order. */
 export async function courseHoles(clubId: string): Promise<HoleMap[]> {
@@ -57,4 +58,10 @@ export async function courseHeights(clubId: string): Promise<HeightGrid | null> 
   const [r] = await db()`select course_heights from clubs where id = ${clubId}`;
   const g = r?.course_heights as HeightGrid | null;
   return g && Array.isArray(g.h) && g.h.length === g.cols * g.rows ? g : null;
+}
+
+/** The player's real club distances from the shots they chose to mark. Empty if they never marked any. */
+export async function memberShotStats(memberId: string): Promise<ShotStat[]> {
+  const rows = await db()`select golf_club, metres from shots where member_id = ${memberId} and golf_club is not null and metres is not null`;
+  return clubStats(rows.map((r) => ({ club: r.golf_club as string, metres: Number(r.metres) })));
 }
