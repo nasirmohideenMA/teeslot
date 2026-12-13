@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import type * as Leaflet from "leaflet";
 import {
+  greenFromMiddle,
   greenMiddle,
   haversine,
   holeBounds,
@@ -28,14 +29,27 @@ const MODES: [Mode, string][] = [
 
 const empty = (hole: number): HoleMap => ({ hole, tees: [], green: { front: null, middle: null, back: null }, hazards: [] });
 
-export default function CourseEditor({ slug, initial, paceMinutes }: { slug: string; initial: HoleMap[]; paceMinutes: number }) {
+/** What a walk step records: one of the club's tees, or the middle of the green. */
+type Target = { kind: "tee"; name: string } | { kind: "green" };
+
+export default function CourseEditor({
+  slug,
+  initial,
+  paceMinutes,
+  teeNames = ["White"],
+}: {
+  slug: string;
+  initial: HoleMap[];
+  paceMinutes: number;
+  teeNames?: string[];
+}) {
   const [holes, setHoles] = useState<Record<number, HoleMap>>(() =>
     Object.fromEntries(Array.from({ length: 18 }, (_, i) => [i + 1, initial.find((h) => h.hole === i + 1) ?? empty(i + 1)])),
   );
   const [dirty, setDirty] = useState<Set<number>>(new Set());
   const [sel, setSel] = useState(1);
   const [mode, setMode] = useState<Mode>("tee");
-  const [teeName, setTeeName] = useState("White");
+  const [teeName, setTeeName] = useState(teeNames[0] ?? "White");
   const [hType, setHType] = useState<HazardType>("bunker");
   const [hLabel, setHLabel] = useState("");
   const [msg, setMsg] = useState<FormState>(undefined);
@@ -43,17 +57,25 @@ export default function CourseEditor({ slug, initial, paceMinutes }: { slug: str
   const [goTo, setGoTo] = useState("");
   const [walked, setWalked] = useState<Set<number>>(new Set());
   const [gps, setGps] = useState<{ busy: boolean; text: string } | null>(null);
+  const [recording, setRecording] = useState<string | null>(null);
+  const [recorded, setRecorded] = useState<Set<string>>(new Set());
+  const holesRef = useRef(holes);
+  holesRef.current = holes;
   const hole = holes[sel];
 
-  /** Walk mode: stand on the spot, hold still, and record it with the phone's GPS. */
-  const recordHere = () => {
+  /** Walk mode: stand on the spot, hold still, tap. The point is recorded with the phone's GPS and the hole saved. */
+  const recordHere = (target: Target) => {
+    const n = sel;
+    const key = `${n}:${target.kind === "tee" ? target.name : "green"}`;
     if (!("geolocation" in navigator)) return setGps({ busy: false, text: "This device has no GPS." });
     const fixes: { lat: number; lng: number; acc: number }[] = [];
+    setRecording(key);
     setGps({ busy: true, text: "Hold still, finding your position…" });
     let id = 0;
     const finish = () => {
       navigator.geolocation.clearWatch(id);
       clearTimeout(timer);
+      setRecording(null);
       if (!fixes.length) return setGps({ busy: false, text: "No GPS fix. Step into the open and try again." });
       // Average the best readings.
       const best = Math.min(...fixes.map((f) => f.acc));
@@ -62,9 +84,22 @@ export default function CourseEditor({ slug, initial, paceMinutes }: { slug: str
         lat: Math.round((good.reduce((a, f) => a + f.lat, 0) / good.length) * 1e7) / 1e7,
         lng: Math.round((good.reduce((a, f) => a + f.lng, 0) / good.length) * 1e7) / 1e7,
       };
-      place(p);
-      setWalked((w) => new Set(w).add(sel));
-      setGps({ busy: false, text: `Recorded to within about ${Math.round(best)} m.${best > 10 ? " That is rough; try again in a more open spot." : ""}` });
+      const h = structuredClone(holesRef.current[n]);
+      if (target.kind === "tee") {
+        const i = h.tees.findIndex((t) => t.name.toLowerCase() === target.name.toLowerCase());
+        if (i >= 0) h.tees[i] = { name: h.tees[i].name, ...p };
+        else h.tees.push({ name: target.name, ...p });
+      } else {
+        h.green = greenFromMiddle(h, p);
+      }
+      update(h);
+      setWalked((w) => new Set(w).add(n));
+      setRecorded((r) => new Set(r).add(key));
+      save(h, true);
+      setGps({
+        busy: false,
+        text: `Saved to within about ${Math.round(best)} m.${best > 10 ? " That is rough; try again in a more open spot." : ""}`,
+      });
     };
     const timer = setTimeout(finish, 15_000);
     id = navigator.geolocation.watchPosition(
@@ -76,6 +111,7 @@ export default function CourseEditor({ slug, initial, paceMinutes }: { slug: str
       () => {
         navigator.geolocation.clearWatch(id);
         clearTimeout(timer);
+        setRecording(null);
         setGps({ busy: false, text: "Location is off. Allow location for this site and try again." });
       },
       { enableHighAccuracy: true, maximumAge: 0, timeout: 15_000 },
@@ -106,13 +142,13 @@ export default function CourseEditor({ slug, initial, paceMinutes }: { slug: str
     update(h);
   };
 
-  const save = (h: HoleMap) =>
+  const save = (h: HoleMap, onWalk = walked.has(h.hole)) =>
     startSaving(async () => {
-      const r = await saveHoleMap(slug, h, walked.has(h.hole));
+      const r = await saveHoleMap(slug, h, onWalk);
       setMsg(r);
       if (r?.ok) {
         setDirty((d) => { const n = new Set(d); n.delete(h.hole); return n; });
-        setHoles((all) => ({ ...all, [h.hole]: { ...all[h.hole], source: walked.has(h.hole) ? "walk" : "map" } }));
+        setHoles((all) => ({ ...all, [h.hole]: { ...all[h.hole], source: onWalk ? "walk" : "map" } }));
       }
     });
 
@@ -169,9 +205,39 @@ export default function CourseEditor({ slug, initial, paceMinutes }: { slug: str
             );
           })}
         </div>
+        <div className="card mb-3 space-y-2 p-3" data-testid="walk">
+          <div className="flex items-center justify-between gap-2">
+            <button type="button" className="btn-quiet px-3" disabled={sel === 1} onClick={() => setSel(sel - 1)} aria-label="Previous hole">‹</button>
+            <h2 className="font-semibold">Walk hole {sel}</h2>
+            <button type="button" className="btn-quiet px-3" disabled={sel === 18} onClick={() => setSel(sel + 1)} aria-label="Next hole">›</button>
+          </div>
+          <p className="text-xs text-neutral-600">On the course: stand on the spot, hold the phone still and tap. Each tap saves the hole.</p>
+          {[...teeNames.map((name) => ({ kind: "tee", name }) as Target), { kind: "green" } as Target].map((t) => {
+            const key = `${sel}:${t.kind === "tee" ? t.name : "green"}`;
+            const label = t.kind === "tee" ? `${t.name} tee` : "Middle of the green";
+            return (
+              <div key={key} className="flex items-center justify-between gap-2">
+                <span className="text-sm">
+                  {label}
+                  {recorded.has(key) && <span className="ml-1 text-green-700"> ✓</span>}
+                </span>
+                <button
+                  type="button"
+                  className="btn px-4 py-2"
+                  disabled={!!recording || saving}
+                  onClick={() => recordHere(t)}
+                  data-testid={`record-${t.kind === "tee" ? t.name.toLowerCase() : "green"}`}
+                >
+                  {recording === key ? "Recording…" : "Record here"}
+                </button>
+              </div>
+            );
+          })}
+          {gps && <p className="text-xs text-green-900" data-testid="gps-text">{gps.text}</p>}
+        </div>
         <EditorMap holes={holes} sel={sel} onPlace={place} onMove={update} goTo={goTo} />
         <p className="mt-1 text-xs text-neutral-500">
-          Choose what to place, then tap the map, or record it standing on the spot. Drag a marker to move it. Imagery: Esri World Imagery.
+          At a desk: choose what to place, then tap the map. Drag a marker to move it. Imagery: Esri World Imagery.
         </p>
       </div>
 
@@ -188,7 +254,7 @@ export default function CourseEditor({ slug, initial, paceMinutes }: { slug: str
           )}
           {hole.source === "walk" && !dirty.has(sel) && <p className="text-xs text-green-800">Recorded on a course walk.</p>}
           <div>
-            <span className="label">Click the map to place</span>
+            <span className="label">Tap the map to place</span>
             <div className="flex flex-wrap gap-1">
               {MODES.map(([m, l]) => (
                 <button
@@ -203,18 +269,11 @@ export default function CourseEditor({ slug, initial, paceMinutes }: { slug: str
               ))}
             </div>
           </div>
-          <div className="rounded-lg border border-green-200 bg-green-50 p-3">
-            <button type="button" className="btn w-full" disabled={gps?.busy} onClick={recordHere} data-testid="record-here">
-              {gps?.busy ? "Recording…" : `Record ${MODES.find(([m]) => m === mode)?.[1].toLowerCase()} where I'm standing`}
-            </button>
-            <p className="mt-1 text-xs text-green-900" data-testid="gps-text">
-              {gps?.text ?? "On the course: stand on the spot, hold the phone still and tap. Most exact way to map a hole."}
-            </p>
-          </div>
           {mode === "tee" && (
             <div>
               <label className="label" htmlFor="tee-name">Tee name</label>
-              <input id="tee-name" className="input" value={teeName} onChange={(e) => setTeeName(e.target.value)} placeholder="White" />
+              <input id="tee-name" className="input" list="tee-names" value={teeName} onChange={(e) => setTeeName(e.target.value)} placeholder="White" />
+              <datalist id="tee-names">{teeNames.map((n) => <option key={n} value={n} />)}</datalist>
               <p className="mt-1 text-xs text-neutral-500">Place the back tee first: it is used when a player is away from the course.</p>
             </div>
           )}

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   along,
   bearing,
+  greenFromMiddle,
   clubFromBag,
   defaultBag,
   heightAt,
@@ -231,4 +232,18 @@ test("plays like: uphill longer, downhill shorter", () => {
   near(playsLike(150, e, w, g)!.rise, -20, 0.01);
   assert.equal(playsLike(150, w, { lat: 12.9985, lng: 74.0006 }, g), null); // under 2 m: no change
   assert.equal(playsLike(150, w, e, null), null);
+});
+
+test("recording the green middle on a walk moves front and back with it", () => {
+  const tee = { name: "Blue", lat: 12.9275, lng: 74.8937 };
+  const h = { hole: 1, tees: [tee], green: { front: null, middle: null, back: null }, hazards: [] };
+  const mid = { lat: 12.9274, lng: 74.8962 };
+  const g = greenFromMiddle(h, mid);
+  assert.equal(Math.round(haversine(g.front!, mid)), 12);
+  assert.equal(Math.round(haversine(g.back!, mid)), 12);
+  assert.ok(haversine(tee, g.front!) < haversine(tee, g.back!));
+  const moved = { lat: 12.9275, lng: 74.8963 };
+  const g2 = greenFromMiddle({ ...h, green: g }, moved);
+  assert.equal(Math.round(haversine(g2.front!, moved)), 12);
+  assert.equal(g2.middle, moved);
 });

@@ -169,6 +169,32 @@ export function bearing(a: LatLng, b: LatLng): number {
   return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
 }
 
+/** A point `metres` away from `p` in compass direction `deg`. Good enough over a golf hole. */
+export function offset(p: LatLng, deg: number, metres: number): LatLng {
+  const r = rad(deg);
+  const lat = p.lat + (metres * Math.cos(r)) / 111_320;
+  const lng = p.lng + (metres * Math.sin(r)) / (111_320 * Math.cos(rad(p.lat)));
+  return { lat: Math.round(lat * 1e7) / 1e7, lng: Math.round(lng * 1e7) / 1e7 };
+}
+
+/**
+ * The green after the middle is recorded on a course walk: front and back move with it, keeping their spacing,
+ * or are set 12 m either side along the line from the first tee when the hole has none yet.
+ */
+export function greenFromMiddle(h: HoleMap, middle: LatLng): HoleMap["green"] {
+  const old = h.green.middle;
+  const shift = (q: LatLng | null): LatLng | null =>
+    q && old ? { lat: Math.round((q.lat + middle.lat - old.lat) * 1e7) / 1e7, lng: Math.round((q.lng + middle.lng - old.lng) * 1e7) / 1e7 } : null;
+  let front = shift(h.green.front);
+  let back = shift(h.green.back);
+  if ((!front || !back) && h.tees[0]) {
+    const deg = bearing(h.tees[0], middle);
+    front = front ?? offset(middle, deg + 180, 12);
+    back = back ?? offset(middle, deg, 12);
+  }
+  return { front, middle, back };
+}
+
 // ---------- suggested club ----------
 
 /** Typical carry of each club in yards for a player whose 7 iron goes 150 yards. Scaled for each player. */
