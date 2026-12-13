@@ -25,6 +25,7 @@ import { postPosition, setDistanceUnit, setShareLocation } from "@/lib/course-ac
 import { submitRound } from "@/lib/score-actions";
 import type { TeeSet } from "@/lib/handicap";
 import { Message } from "../Message";
+import { ShotBar, useShots, type Mark } from "./ShotMarker";
 import { dot, esc, GREEN_COLOUR, HAZARD_COLOURS, ll, pointUp, TEE_COLOUR, useLeafletMap } from "./leaflet";
 
 type Person = { id: string; name: string };
@@ -122,6 +123,9 @@ export default function HoleGps({
   const club = clubFromBag(plays?.metres ?? dist.middle, bag);
   const playsToPoint = measure && tapped ? playsLike(measure.toPoint, dist.origin, tapped, heights) : null;
   const clubToPoint = measure ? clubFromBag(playsToPoint?.metres ?? measure.toPoint, bag) : null;
+  // Optional shot marking: only on the course with live GPS.
+  const live = !dist.fromTee && fix != null;
+  const shots = useShots(slug, memberId, hole, today, live ? fix : null);
   const n = hole.hole;
   const prev = n > 1 ? n - 1 : 18;
   const next = n < 18 ? n + 1 : 1;
@@ -174,7 +178,15 @@ export default function HoleGps({
         </p>
       )}
 
-      <HoleMapView hole={hole} origin={dist.origin} player={dist.fromTee ? null : fix} tapped={tapped} onTap={setTapped} />
+      <HoleMapView
+        hole={hole}
+        origin={dist.origin}
+        player={dist.fromTee ? null : fix}
+        tapped={tapped}
+        onTap={setTapped}
+        marks={shots.marks}
+        tee={shots.marks.length ? shots.tee : null}
+      />
 
       {measure ? (
         <div className="flex items-center justify-between gap-2 bg-amber-50 px-4 py-2 text-sm" data-testid="measure">
@@ -194,6 +206,7 @@ export default function HoleGps({
       ) : (
         <p className="bg-white px-4 py-2 text-center text-xs text-neutral-500">Tap the map to measure to any point and get a club for it.</p>
       )}
+      {(live || shots.marks.length > 0) && <ShotBar shots={shots} bag={bag} unit={unit} />}
 
       <div className="space-y-4 px-4 py-4 sm:px-0">
         {hazards.length > 0 && (
@@ -305,12 +318,16 @@ function HoleMapView({
   player,
   tapped,
   onTap,
+  marks,
+  tee,
 }: {
   hole: HoleMap;
   origin: LatLng | null;
   player: Fix | null;
   tapped: LatLng | null;
   onTap: (p: LatLng) => void;
+  marks: Mark[];
+  tee: LatLng | null;
 }) {
   const el = useRef<HTMLDivElement>(null);
   const start = greenMiddle(hole) ?? hole.tees[0] ?? { lat: 0, lng: 0 };
@@ -362,13 +379,21 @@ function HoleMapView({
       L.circle(ll(player), { radius: player.accuracy, color: "#3b82f6", weight: 1, fillOpacity: 0.15 }).addTo(g);
       L.marker(ll(player), { icon: dot(L, "#2563eb", "", 16), keyboard: false }).bindTooltip("You").addTo(g);
     }
+    // Shots the player marked on this hole: white dots joined from where they teed off.
+    if (marks.length) {
+      const path = [tee, ...marks.map((m) => m.at)].filter(Boolean).map((p) => ll(p!));
+      if (path.length > 1) L.polyline(path, { color: "#fff", weight: 2, opacity: 0.9 }).addTo(g);
+      marks.forEach((m, i) =>
+        L.marker(ll(m.at), { icon: dot(L, "#fff", String(i + 1), 16, "#111"), keyboard: false }).addTo(g),
+      );
+    }
     const mid = greenMiddle(hole);
     if (tapped) {
       const line = [origin, tapped, mid].filter(Boolean).map((p) => ll(p!));
       L.polyline(line, { color: "#facc15", weight: 3 }).addTo(g);
       L.marker(ll(tapped), { icon: dot(L, "#facc15", "", 14), keyboard: false }).addTo(g);
     }
-  }, [ready, player, tapped, origin, hole]);
+  }, [ready, player, tapped, origin, hole, marks, tee]);
 
   return (
     <div ref={el} className="relative z-0 h-[52dvh] min-h-72 w-full bg-neutral-800" data-testid="hole-map" aria-label={`Map of hole ${hole.hole}`} />

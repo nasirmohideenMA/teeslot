@@ -3,10 +3,12 @@
 import { useState, useTransition } from "react";
 import { defaultBag, type BagClub } from "@/lib/course";
 import { saveBag } from "@/lib/course-actions";
+import { clearShots } from "@/lib/shot-actions";
+import { MIN_SHOTS, type ShotStat } from "@/lib/shots";
 import type { FormState } from "@/lib/actions";
 import { Message } from "../Message";
 
-export default function BagForm({ slug, initial }: { slug: string; initial: BagClub[] }) {
+export default function BagForm({ slug, initial, shots = [] }: { slug: string; initial: BagClub[]; shots?: ShotStat[] }) {
   const [bag, setBag] = useState(initial);
   const [msg, setMsg] = useState<FormState>(undefined);
   const [saving, start] = useTransition();
@@ -16,6 +18,10 @@ export default function BagForm({ slug, initial }: { slug: string; initial: BagC
     setMsg(undefined);
   };
   const count = bag.filter((c) => c.inBag).length;
+  const [stats, setStats] = useState(shots);
+  const stat = new Map(stats.map((x) => [x.club, x]));
+  // Only clubs with enough marked shots, and only where they differ from what the player typed.
+  const usable = stats.filter((x) => x.shots >= MIN_SHOTS && bag.some((c) => c.name === x.club && c.inBag && c.yards !== x.yards));
 
   return (
     <div className="mt-4 space-y-4">
@@ -29,7 +35,14 @@ export default function BagForm({ slug, initial }: { slug: string; initial: BagC
               onChange={(e) => set(i, { inBag: e.target.checked })}
               aria-label={`${c.name} in my bag`}
             />
-            <span className="min-w-0 flex-1 whitespace-nowrap">{c.name}</span>
+            <span className="min-w-0 flex-1 whitespace-nowrap">
+              {c.name}
+              {stat.get(c.name) && (
+                <span className="block text-xs text-neutral-500" data-testid={`shots-${c.name}`}>
+                  Your shots: {stat.get(c.name)!.yards} yd ({stat.get(c.name)!.shots})
+                </span>
+              )}
+            </span>
             <input
               type="number"
               inputMode="numeric"
@@ -60,6 +73,22 @@ export default function BagForm({ slug, initial }: { slug: string; initial: BagC
         {count} clubs ticked, plus your putter. ★ = favourite: picked when it is within a few yards. Distances are how far the ball carries.
       </p>
       {count > 13 && <p className="text-xs text-amber-700">The rules allow 14 clubs including the putter.</p>}
+      {usable.length > 0 && (
+        <button
+          type="button"
+          className="btn-quiet w-full"
+          data-testid="use-shots"
+          onClick={() => {
+            setBag((b) => b.map((c) => {
+              const x = usable.find((u) => u.club === c.name);
+              return x ? { ...c, yards: x.yards } : c;
+            }));
+            setMsg({ ok: "Filled in from your shots. Press Save to keep them." });
+          }}
+        >
+          Use my shot distances ({usable.length} {usable.length === 1 ? "club" : "clubs"})
+        </button>
+      )}
       <Message state={msg} />
       <button
         type="button"
@@ -87,6 +116,22 @@ export default function BagForm({ slug, initial }: { slug: string; initial: BagC
           </button>
         </div>
       </details>
+      {stats.length > 0 && (
+        <p className="text-xs text-neutral-500">
+          &quot;Your shots&quot; come from balls you marked on the course, roll included.{" "}
+          <button
+            type="button"
+            className="underline"
+            onClick={() => {
+              if (!confirm("Forget all your marked shots?")) return;
+              setStats([]);
+              clearShots(slug).catch(() => {});
+            }}
+          >
+            Clear
+          </button>
+        </p>
+      )}
     </div>
   );
 }
