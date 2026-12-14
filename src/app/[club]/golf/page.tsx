@@ -3,7 +3,7 @@ import Link from "next/link";
 import { myBookings, requireMember } from "@/lib/data";
 import { minutesUntil } from "@/lib/rules";
 import { formatDate, formatTime } from "@/lib/time";
-import { handicapOf, roundsOf, roundsToConfirm, teeMap, teeSets } from "@/lib/scores";
+import { handicapOf, roundsOf, roundsToAccept, roundsToConfirm, teeMap, teeSets } from "@/lib/scores";
 import { formatIndex, stats } from "@/lib/handicap";
 import { carryOn, trend, toParText } from "@/lib/play";
 import { activeGroupId, liveCard } from "@/lib/play-data";
@@ -25,7 +25,7 @@ export default async function MyGolf({
   const { saved } = await searchParams;
   const { club, member, now } = await requireMember(slug);
   const tees = await teeMap(club.id);
-  const [history, mine, toConfirm, bookings, comps, entries, account, active, groupId] = await Promise.all([
+  const [history, mine, toConfirm, bookings, comps, entries, account, active, groupId, toAccept] = await Promise.all([
     handicapOf(club.id, member.id, tees),
     roundsOf(club.id, member.id),
     roundsToConfirm(club.id, member.id),
@@ -35,6 +35,7 @@ export default async function MyGolf({
     getAccount(club, accountOf(member), now.date),
     teeSets(club.id),
     activeGroupId(club.id, member.id, now.date),
+    roundsToAccept(club.id, member.id),
   ]);
   const card = groupId ? await liveCard(club.id, groupId) : null;
   const playing = card ? carryOn(card, member.id, (tees.get(card.teeId) ?? active[0])?.par ?? null) : null;
@@ -54,10 +55,16 @@ export default async function MyGolf({
   return (
     <div className="rise mx-auto max-w-lg space-y-4">
       {saved && (
-        <p className="rounded-xl bg-brand-soft p-3 text-sm text-brand-dark">Round sent. It counts once a playing partner confirms it.</p>
+        <p className="rounded-xl bg-brand-soft p-3 text-sm text-brand-dark">Round sent. It counts once each player accepts their score and a partner confirms it.</p>
       )}
       <PlayHero slug={slug} active={playing} />
 
+      {toAccept.length > 0 && (
+        <Link href={`/${slug}/scores/${toAccept[0].id}`} className="note-warn flex min-h-12 items-center justify-between gap-3 font-medium" data-testid="to-accept">
+          <span>Check your score from {toAccept[0].played_on === now.date ? "today" : "your last round"}: {toAccept[0].scores.reduce((a, b) => a + b, 0)}</span>
+          <Icon name="chevron" className="size-4 shrink-0" />
+        </Link>
+      )}
       {toConfirm.length > 0 && (
         <Link href={`/${slug}/scores`} className="note-warn flex min-h-12 items-center justify-between gap-3 font-medium" data-testid="to-confirm">
           <span>

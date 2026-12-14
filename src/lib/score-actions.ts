@@ -84,9 +84,9 @@ export async function submitRound(slug: string, _: FormState, form: FormData): P
 
   try {
     await sql`
-      insert into rounds (club_id, member_id, tee_set_id, played_on, start_hole, holes, scores, putts, marker_id, booking_id)
+      insert into rounds (club_id, member_id, tee_set_id, played_on, start_hole, holes, scores, putts, marker_id, booking_id, attested_at)
       values (${club.id}, ${member.id}, ${teeId}, ${playedOn}, ${startHole}, ${holes}, ${scores},
-        ${putts.length === holes ? putts : null}, ${markerId}, ${bookingId})`;
+        ${putts.length === holes ? putts : null}, ${markerId}, ${bookingId}, now())`;
   } catch (e) {
     if ((e as { code?: string }).code === "23505") return { error: "You have already entered a score for this booking." };
     throw e;
@@ -113,8 +113,34 @@ export async function confirmGroupRounds(slug: string, groupId: string) {
   await db()`
     update rounds r set status = 'confirmed', confirmed_at = now(), marker_id = ${member.id}
     where r.club_id = ${club.id} and r.play_group_id = ${groupId} and r.status = 'pending' and r.member_id <> ${member.id}
+      and r.attested_at is not null
       and exists (select 1 from play_players p where p.group_id = ${groupId} and p.member_id = ${member.id})`;
   revalidatePath(`/${slug}`, "layout");
+}
+
+/** The player accepts their own score from a group card ("This is my score"), or says it's wrong: then the secretary checks it. */
+export async function acceptRound(slug: string, id: string, ok: boolean) {
+  const { club, member } = await requireMember(slug);
+  await db()`update rounds set ${ok ? db()`attested_at = now()` : db()`disputed_at = now()`}
+    where id = ${id} and club_id = ${club.id} and member_id = ${member.id} and status = 'pending'
+      and attested_at is null and disputed_at is null`;
+  revalidatePath(`/${slug}`, "layout");
+}
+
+/** Secretary: the official GHIN index for a member, until the app is linked to GHIN. */
+export async function saveOfficialIndex(slug: string, memberId: string, _: FormState, form: FormData): Promise<FormState> {
+  const { club, member } = await requireMember(slug);
+  if (!can(member, "scores")) return { error: "Only the secretary can change this." };
+  const ghin = String(form.get("ghin") ?? "").trim().slice(0, 20);
+  const raw = String(form.get("index") ?? "").trim();
+  const plus = raw.startsWith("+");
+  const n = raw === "" ? null : Number(plus ? raw.slice(1) : raw) * (plus ? -1 : 1);
+  if (n != null && !(Number.isFinite(n) && n >= -10 && n <= 54)) return { error: "The index is a number from +10.0 to 54.0." };
+  if (ghin && !/^\d{4,12}$/.test(ghin)) return { error: "The GHIN number is digits only." };
+  await db()`update members set ghin_number = ${ghin || null}, official_index = ${n == null ? null : Math.round(n * 10) / 10},
+    official_index_on = ${n == null ? null : db()`current_date`} where id = ${memberId} and club_id = ${club.id}`;
+  revalidatePath(`/${slug}`, "layout");
+  return { ok: "Saved." };
 }
 
 /** Secretary (or whoever the club lets approve scores): a round nobody confirmed in time. */

@@ -6,11 +6,15 @@ import { requireMember } from "@/lib/data";
 import { handicapOf, teeMap } from "@/lib/scores";
 import { formatIndex, stats } from "@/lib/handicap";
 import RoundList from "@/components/scores/RoundList";
+import OfficialIndexForm from "@/components/scores/OfficialIndexForm";
+import { can } from "@/lib/permissions";
 
 export default async function PlayerPage({ params }: { params: Promise<{ club: string; id: string }> }) {
   const { club: slug, id } = await params;
-  const { club } = await requireMember(slug);
-  const [p] = await db()`select id, name, category from members where id = ${id} and club_id = ${club.id} and active`;
+  const { club, member } = await requireMember(slug);
+  if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
+  const [p] = await db()`select id, name, category, ghin_number, official_index::float8 as official_index,
+    to_char(official_index_on, 'DD Mon YYYY') as official_on from members where id = ${id} and club_id = ${club.id} and active`;
   if (!p) notFound();
   const tees = await teeMap(club.id);
   const history = await handicapOf(club.id, id, tees);
@@ -31,6 +35,12 @@ export default async function PlayerPage({ params }: { params: Promise<{ club: s
         {st.average18 != null && ` · average ${st.average18}`}
         {st.best18 && ` · best ${st.best18.gross}`}
       </p>
+      {p.official_index != null && (
+        <p className="mt-1 text-sm text-neutral-600">Official GHIN index {formatIndex(p.official_index as number)} · {p.official_on as string}</p>
+      )}
+      {can(member, "scores") && (
+        <OfficialIndexForm slug={slug} memberId={id} ghin={p.ghin_number as string | null} index={p.official_index == null ? "" : formatIndex(p.official_index as number)} />
+      )}
       <RoundList rounds={history.rounds} tees={tees} slug={slug} />
     </div>
   );

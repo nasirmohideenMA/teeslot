@@ -266,8 +266,9 @@ export default function ScoreBar({
 function Finished({ slug, card, memberId, par }: { slug: string; card: LiveCard; memberId: string; par: number[] }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
-  const toConfirm = card.players.filter((p) => p.memberId && p.memberId !== memberId && p.roundStatus === "pending");
+  const toConfirm = card.players.filter((p) => p.memberId && p.memberId !== memberId && p.roundStatus === "pending" && p.accepted);
   const inIt = card.players.some((p) => p.memberId === memberId);
+  const mine = card.players.find((p) => p.memberId === memberId && p.roundId && p.roundStatus === "pending" && !p.accepted);
   return (
     <Bar>
       <span className="min-w-0 text-sm">
@@ -276,7 +277,9 @@ function Finished({ slug, card, memberId, par }: { slug: string; card: LiveCard;
           {card.players.map((p) => `${firstName(p.name)} ${totals(p, par).strokes}`).join(" · ")}
         </span>
       </span>
-      {inIt && toConfirm.length > 0 ? (
+      {mine ? (
+        <Link href={`/${slug}/scores/${mine.roundId}`} className="btn shrink-0 py-2" data-testid="check-mine">Check my score</Link>
+      ) : inIt && toConfirm.length > 0 ? (
         <button
           type="button"
           className="btn shrink-0 py-2"

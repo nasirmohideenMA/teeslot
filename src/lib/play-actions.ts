@@ -147,9 +147,9 @@ export async function finishGroup(slug: string, groupId: string): Promise<{ ok?:
       const putts = ok.every((s) => s.putts != null) ? ok.map((s) => s.putts!) : null;
       const marker = confirmerFor(p.memberId, members, r.member.id);
       const [round] = await tx`
-        insert into rounds (club_id, member_id, tee_set_id, played_on, start_hole, holes, scores, putts, marker_id, booking_id, play_group_id)
+        insert into rounds (club_id, member_id, tee_set_id, played_on, start_hole, holes, scores, putts, marker_id, booking_id, play_group_id, attested_at)
         values (${r.club.id}, ${p.memberId}, ${card.teeId}, ${card.playedOn}, ${first}, ${card.holes}, ${scores}, ${putts},
-          ${marker}, ${card.bookingId}, ${groupId})
+          ${marker}, ${card.bookingId}, ${groupId}, ${p.memberId === r.member.id ? tx`now()` : null})
         on conflict do nothing returning id`;
       if (round) await tx`update play_players set round_id = ${round.id} where id = ${p.id}`;
     }
