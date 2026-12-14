@@ -5,13 +5,14 @@ import { clubStats, type ShotStat } from "./shots";
 
 /** Every mapped hole of the club, in order. */
 export async function courseHoles(clubId: string): Promise<HoleMap[]> {
-  const rows = await db()`select hole, tees, green, hazards, source from course_holes where club_id = ${clubId} order by hole`;
+  const rows = await db()`select hole, tees, green, hazards, source, updated_at from course_holes where club_id = ${clubId} order by hole`;
   return rows.map((r) => ({
     hole: r.hole as number,
     tees: r.tees ?? [],
     green: { front: r.green?.front ?? null, middle: r.green?.middle ?? null, back: r.green?.back ?? null },
     hazards: r.hazards ?? [],
     source: (r.source as HoleMap["source"]) ?? "map",
+    updatedAt: r.updated_at ? new Date(r.updated_at as string).toISOString() : undefined,
   }));
 }
 

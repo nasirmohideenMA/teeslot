@@ -3,7 +3,7 @@
 import { db } from "./db";
 import { requireMember } from "./data";
 import { isClubName, MAX_SHOT_METRES, MIN_SHOT_METRES } from "./shots";
-import type { LatLng } from "./course";
+import { haversine, type LatLng } from "./course";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -16,7 +16,9 @@ export async function markShot(slug: string, s: { hole: number; to: LatLng; from
   const { club, member, now } = await requireMember(slug);
   if (!Number.isInteger(s?.hole) || s.hole < 1 || s.hole > 18 || !okPoint(s.to)) return { error: "Couldn't mark that shot." };
   const from = okPoint(s.from) ? s.from : null;
-  const m = from && Number.isFinite(s.metres) && s.metres! >= MIN_SHOT_METRES && s.metres! <= MAX_SHOT_METRES ? s.metres : null;
+  // The length is measured here from the two points; the phone only says whether its fix was good enough.
+  const d = from ? Math.round(haversine(from, s.to) * 10) / 10 : null;
+  const m = d != null && s.metres != null && d >= MIN_SHOT_METRES && d <= MAX_SHOT_METRES ? d : null;
   const [r] = await db()`
     insert into shots (club_id, member_id, played_on, hole, from_lat, from_lng, to_lat, to_lng, metres)
     values (${club.id}, ${member.id}, ${now.date}, ${s.hole}, ${from?.lat ?? null}, ${from?.lng ?? null}, ${s.to.lat}, ${s.to.lng}, ${m})

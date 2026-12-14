@@ -7,7 +7,7 @@ export type Hazard = LatLng & { type: HazardType; label: string };
 export type Green = { front: LatLng | null; middle: LatLng | null; back: LatLng | null };
 /** Where a hole's positions came from: traced from a satellite photo (rough), placed on the map, or recorded on a course walk. */
 export type MapSource = "estimate" | "map" | "walk";
-export type HoleMap = { hole: number; tees: Tee[]; green: Green; hazards: Hazard[]; source?: MapSource };
+export type HoleMap = { hole: number; tees: Tee[]; green: Green; hazards: Hazard[]; source?: MapSource; updatedAt?: string };
 export type Unit = "yd" | "m";
 
 export const HAZARD_TYPES: Record<HazardType, string> = {
@@ -22,7 +22,13 @@ export const DEFAULT_PACE_MINUTES = 255;
 /** Positions older than this are ignored on the staff screen. */
 export const FRESH_MINUTES = 15;
 /** Further than this from every hole and we say the player is not on the course. */
-export const OFF_COURSE_METRES = 2000;
+export const OFF_COURSE_METRES = 600;
+/** A phone position less accurate than this is not used for live distances. */
+export const WEAK_GPS_METRES = 50;
+/** A course-walk reading less accurate than this is not saved. */
+export const WALK_MAX_METRES = 20;
+/** A course-walk reading further than this from the rest of the course is a mistake (e.g. tapped at home). */
+export const WALK_AWAY_METRES = 1000;
 
 const R = 6371008.8; // mean Earth radius in metres
 const rad = (d: number) => (d * Math.PI) / 180;
@@ -106,6 +112,19 @@ export type HoleDistances = {
   back: number | null;
   hazards: (Hazard & { distance: number })[];
 };
+
+/**
+ * Why a reading taken on a course walk should not be saved, or null when it is fine to save.
+ * `accuracy` is the phone's best GPS accuracy in metres.
+ */
+export function walkProblem(accuracy: number, p: LatLng, holes: HoleMap[]): string | null {
+  if (!Number.isFinite(accuracy) || accuracy > WALK_MAX_METRES)
+    return `GPS too weak (±${Math.round(accuracy)} m), so this was not saved. Step into the open, wait a moment and try again.`;
+  const away = distanceToCourse(holes, p);
+  if (Number.isFinite(away) && away > WALK_AWAY_METRES)
+    return `You seem to be ${away >= 10_000 ? `${Math.round(away / 1000)} km` : `${(away / 1000).toFixed(1)} km`} from the course, so this was not saved. Record it standing on the spot.`;
+  return null;
+}
 
 /** Everything the hole screen shows. Far from the course (or no GPS) we measure from the first tee. */
 export function holeDistances(h: HoleMap, player: LatLng | null, allHoles: HoleMap[] = [h]): HoleDistances {
