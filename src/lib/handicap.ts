@@ -177,3 +177,24 @@ export function formatIndex(i: number | null): string {
   if (i == null) return "–";
   return i < 0 ? `+${(-i).toFixed(1)}` : i.toFixed(1);
 }
+
+export type TrailPoint = { v: number; on: string };
+
+/**
+ * The last few handicap updates for the Home chart, oldest first: the index after each round, and the
+ * official (GHIN) index as the latest point when the club plays off it and one is entered.
+ */
+export function handicapTrail(
+  rounds: { played_on: string; indexAfter: number | null }[],
+  official: { v: number; on: string | null } | null,
+  max = 10,
+): TrailPoint[] {
+  const pts: TrailPoint[] = rounds.filter((r) => r.indexAfter != null).map((r) => ({ v: r.indexAfter as number, on: r.played_on }));
+  if (official) {
+    const on = official.on ?? pts.at(-1)?.on ?? "";
+    const before = pts.filter((p) => p.on <= on);
+    before.push({ v: official.v, on });
+    return before.slice(-max);
+  }
+  return pts.slice(-max);
+}
