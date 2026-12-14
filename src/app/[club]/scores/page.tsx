@@ -25,7 +25,7 @@ export default async function ScoresPage({
   ]);
   const waiting = mine.filter((r) => r.status !== "confirmed");
   const st = stats(history.rounds, tees);
-  const counted = history.rounds.filter((r) => r.holes === 18).length;
+  const counted = history.rounds.length;
 
   if (!tees.size)
     return (
@@ -67,7 +67,7 @@ export default async function ScoresPage({
       </div>
       {history.index == null && (
         <p className="-mt-4 text-sm text-neutral-500">
-          Your index shows after 3 confirmed 18-hole rounds ({counted} so far).
+          Your index shows after 3 confirmed rounds ({counted} so far).
         </p>
       )}
 
@@ -79,7 +79,7 @@ export default async function ScoresPage({
               <li key={r.id} className="card p-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="text-sm">
-                    <strong>{r.member_name}</strong> · {formatDate(r.played_on)} · {r.tee_name} ·{" "}
+                    <Link href={`/${slug}/scores/${r.id}`} className="underline"><strong>{r.member_name}</strong></Link> · {formatDate(r.played_on)} · {r.tee_name} ·{" "}
                     {r.holes === 18 ? "18 holes" : r.start_hole === 10 ? "Back 9" : "Front 9"} · total{" "}
                     <strong>{r.scores.reduce((a, b) => a + b, 0)}</strong>
                   </div>
@@ -127,7 +127,7 @@ export default async function ScoresPage({
                   {r.status === "rejected" ? (
                     <span className="text-red-700">{r.marker_name} said this isn&apos;t right</span>
                   ) : (
-                    <span className="text-neutral-500">with {r.marker_name}</span>
+                    <span className="text-neutral-500">{r.marker_name ? "waiting for a partner" : "waiting for the secretary"}</span>
                   )}
                 </span>
                 <form action={deleteRound.bind(null, slug, r.id)}>
@@ -141,7 +141,7 @@ export default async function ScoresPage({
 
       <section>
         <h2 className="font-semibold">My rounds</h2>
-        <RoundList rounds={history.rounds} tees={tees} />
+        <RoundList rounds={history.rounds} tees={tees} slug={slug} />
       </section>
 
       {st.rounds > 0 && (

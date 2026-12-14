@@ -7,6 +7,7 @@ import { holeOrder } from "@/lib/tournament";
 import { strokesOnHole } from "@/lib/handicap";
 import { formatTime } from "@/lib/time";
 import ScoreEntry, { type ScoreRow } from "@/components/competitions/ScoreEntry";
+import ConfirmCard from "@/components/competitions/ConfirmCard";
 
 export default async function ScorePage({
   params,
@@ -111,6 +112,31 @@ export default async function ScorePage({
         order={holeOrder(group.start_hole)}
         initial={initial}
       />
+      {comp.format === "individual" && (
+        <section>
+          <h2 className="section-title">Cards</h2>
+          <p className="muted -mt-1 mb-2">A marker in the group confirms each finished card. Only confirmed cards count for handicaps.</p>
+          <ul className="list" data-testid="cards">
+            {inGroup.map((e) => {
+              const done = (cards.get(e.id) ?? []).filter((x) => x != null).length === 18;
+              return (
+                <li key={e.id} className="row justify-between">
+                  <span className="min-w-0 truncate">{e.name}</span>
+                  {e.card_confirmed_by ? (
+                    <span className="text-sm text-green-700">Confirmed by {e.card_confirmed_name?.split(" ")[0]}</span>
+                  ) : !done ? (
+                    <span className="text-sm text-muted">Playing</span>
+                  ) : e.member_id === member.id ? (
+                    <span className="text-sm text-amber-700">Waiting for your marker</span>
+                  ) : (
+                    <ConfirmCard slug={slug} compId={comp.id} entryId={e.id} />
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
     </div>
   );
 }

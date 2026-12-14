@@ -95,3 +95,62 @@ export function trend(indexes: (number | null)[]): "up" | "down" | "same" | null
   const before = known[Math.max(0, known.length - 6)]; // compared with about five rounds ago
   return now < before ? "down" : now > before ? "up" : "same";
 }
+
+// ---------- the shared group card ----------
+
+/** One person's entry for a player on a hole. */
+export type Entry = { by: string; strokes: number; putts: number | null; at: string };
+
+/** What the card shows for a player on a hole: agreed strokes, or a flag when two people entered different numbers. */
+export type HoleScore =
+  | { state: "empty" }
+  | { state: "ok"; strokes: number; putts: number | null }
+  | { state: "flagged"; options: { strokes: number; by: string[] }[] };
+
+export function resolveHole(entries: Entry[]): HoleScore {
+  if (!entries.length) return { state: "empty" };
+  const distinct = [...new Set(entries.map((e) => e.strokes))];
+  if (distinct.length > 1)
+    return {
+      state: "flagged",
+      options: distinct.sort((a, b) => a - b).map((s) => ({ strokes: s, by: entries.filter((e) => e.strokes === s).map((e) => e.by) })),
+    };
+  // Same strokes: the latest putts entered win.
+  const latest = [...entries].sort((a, b) => b.at.localeCompare(a.at))[0];
+  return { state: "ok", strokes: distinct[0], putts: latest.putts ?? entries.find((e) => e.putts != null)?.putts ?? null };
+}
+
+/** The card is ready to finish when every player has an agreed score on every hole of the round. */
+export function groupReady(order: number[], players: { holes: Record<number, HoleScore> }[]) {
+  let flagged = 0;
+  let missing = 0;
+  for (const p of players)
+    for (const h of order) {
+      const s = p.holes[h]?.state ?? "empty";
+      if (s === "flagged") flagged++;
+      else if (s === "empty") missing++;
+    }
+  return { ready: flagged === 0 && missing === 0, flagged, missing };
+}
+
+/** Who confirms a member's round from a group card: any other member in the group; none means the secretary. */
+export function confirmerFor(memberId: string, groupMembers: string[], scorer: string | null): string | null {
+  if (scorer && scorer !== memberId && groupMembers.includes(scorer)) return scorer;
+  return groupMembers.find((m) => m !== memberId) ?? null;
+}
+
+/** For "Carry on playing": the next hole without everyone's score, and my running score. */
+export function carryOn(
+  card: { order: number[]; players: { memberId: string | null; holes: Record<number, HoleScore> }[] },
+  memberId: string,
+  par: number[] | null,
+) {
+  const next = card.order.find((h) => card.players.some((p) => (p.holes[h]?.state ?? "empty") !== "ok")) ?? card.order[card.order.length - 1];
+  const me = card.players.find((p) => p.memberId === memberId);
+  const scores: Record<string, number> = {};
+  for (const h of card.order) {
+    const s = me?.holes[h];
+    if (s?.state === "ok") scores[h] = s.strokes;
+  }
+  return { next, ...running({ scores }, par) };
+}

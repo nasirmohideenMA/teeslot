@@ -40,6 +40,7 @@ export default async function ManagePage({ params }: { params: Promise<{ club: s
     {
       title: "Golf",
       items: [
+        { href: "/scores/approve", title: "Scores to approve", icon: "flag", show: can(member, "scores") },
         { href: "/competitions", title: "Competitions", icon: "trophy", show: can(member, "tournaments") },
         { href: "/leagues/manage", title: "Order of merit and leagues", icon: "chart", show: can(member, "tournaments") },
         { href: "/club/coaches", title: "Coaches and lessons", icon: "lessons", show: can(member, "academy") },

@@ -65,6 +65,8 @@ export type Entry = {
   group_no: number | null;
   team_no: number | null;
   round_id: string | null;
+  card_confirmed_by: string | null;
+  card_confirmed_name: string | null;
 };
 
 export type Group = { id: string; group_no: number; tee_time: string; start_hole: number; scorer_id: string | null };
@@ -97,8 +99,9 @@ export async function compEntries(compId: string, all = false): Promise<Entry[]>
   return (await db()`
     select e.id, e.member_id, coalesce(m.name, e.name) as name, coalesce(m.phone, e.phone) as phone, e.home_club,
            e.member_id is null as visitor, e.declared_index::float8 as declared_index, e.index_override::float8 as index_override,
-           e.hcp_confirmed, e.status, e.charge_id, e.paid, e.paid_method, e.group_no, e.team_no, e.round_id
-    from comp_entries e left join members m on m.id = e.member_id
+           e.hcp_confirmed, e.status, e.charge_id, e.paid, e.paid_method, e.group_no, e.team_no, e.round_id,
+           e.card_confirmed_by, k.name as card_confirmed_name
+    from comp_entries e left join members m on m.id = e.member_id left join members k on k.id = e.card_confirmed_by
     where e.competition_id = ${compId} ${all ? db()`` : db()`and e.status <> 'withdrawn'`}
     order by e.status, e.created_at`) as unknown as Entry[];
 }

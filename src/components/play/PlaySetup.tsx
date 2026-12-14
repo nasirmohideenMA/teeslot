@@ -3,15 +3,16 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { playOrder, running, startChoices, type Person, type PlayCard, type PlaySetup as Setup } from "@/lib/play";
-import { useStoredCard, writeCard } from "./card-store";
+import { startChoices, type Person } from "@/lib/play";
+import { startGroup } from "@/lib/play-actions";
+
+type Player = Person & { guest?: boolean };
 
 type Mode = "18" | "front" | "back";
 
 export default function PlaySetup({
   slug,
-  memberId,
-  today,
+  active,
   tees,
   startTees,
   mapped,
@@ -20,8 +21,7 @@ export default function PlaySetup({
   members,
 }: {
   slug: string;
-  memberId: string;
-  today: string;
+  active: { next: number; thru: number; strokes: number } | null;
   tees: Person[];
   startTees: string[];
   mapped: number[];
@@ -30,15 +30,17 @@ export default function PlaySetup({
   members: Person[];
 }) {
   const router = useRouter();
-  const { key, card, loaded } = useStoredCard(slug, memberId);
   const [fresh, setFresh] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [guest, setGuest] = useState("");
   const [tee, setTee] = useState(tees[0]?.id ?? "");
   const [mode, setMode] = useState<Mode>(booking?.holes === 9 ? (booking.start > 9 ? "back" : "front") : "18");
   const holes = mode === "18" ? 18 : 9;
   const nine = mode === "back" ? 10 : 1;
   const choices = startChoices(startTees, holes, nine);
   const [start, setStart] = useState<number>(booking?.start ?? choices[0]);
-  const [group, setGroup] = useState<Person[]>(partners);
+  const [group, setGroup] = useState<Player[]>(partners);
   const [query, setQuery] = useState("");
   // Keep the starting hole one of the choices when 9/18 changes.
   const choiceKey = choices.join(",");
@@ -47,43 +49,38 @@ export default function PlaySetup({
     if (!list.includes(start)) setStart(list[0]);
   }, [choiceKey, start]);
 
-  const inPlay = !fresh && card && (card.setup || Object.keys(card.scores).length > 0);
-  if (!loaded) return null;
-  if (inPlay) {
-    const r = running(card, null);
-    const order = card.setup ? playOrder(card.setup) : Array.from({ length: 18 }, (_, i) => i + 1);
-    const next = order.find((h) => !(card.scores[h] >= 1)) ?? order[order.length - 1];
+  if (active && !fresh)
     return (
       <div className="mt-4 space-y-3" data-testid="resume">
         <p className="text-neutral-600">
-          You have a round under way{card.date !== today ? ` from ${card.date}` : ""}: {r.thru} {r.thru === 1 ? "hole" : "holes"} in, {r.strokes} strokes.
+          Your group has a round under way{active.thru ? `: ${active.thru} ${active.thru === 1 ? "hole" : "holes"} in` : ""}.
         </p>
-        <Link href={`/${slug}/course/${next}`} className="btn w-full text-lg">Carry on at hole {next}</Link>
-        <button
-          type="button"
-          className="btn-quiet w-full"
-          onClick={() => {
-            if (confirm("Throw away the round on this phone and start a new one?")) {
-              writeCard(key, null);
-              setFresh(true);
-            }
-          }}
-        >
-          Start a new round
+        <Link href={`/${slug}/course/${active.next}`} className="btn w-full text-lg">Carry on at hole {active.next}</Link>
+        <button type="button" className="btn-quiet w-full" onClick={() => setFresh(true)}>
+          Start a new round instead
         </button>
       </div>
     );
-  }
 
   const q = query.trim().toLowerCase();
   const found = q.length < 2 ? [] : members.filter((m) => m.name.toLowerCase().includes(q) && !group.some((g) => g.id === m.id)).slice(0, 6);
 
-  function begin() {
-    const setup: Setup = { tee, holes, nine, start, players: group, bookingId: booking?.id };
-    const c: PlayCard = { date: today, scores: {}, putts: {}, setup };
-    writeCard(key, c);
-    const first = playOrder(setup)[0];
-    router.push(`/${slug}/course/${first}`);
+  async function begin() {
+    setBusy(true);
+    setError(null);
+    const r = await startGroup(slug, {
+      tee,
+      holes,
+      nine,
+      start,
+      bookingId: booking?.id,
+      players: group.map((p) => (p.guest ? { guestName: p.name } : { memberId: p.id })),
+    }).catch(() => ({ error: "No signal. Try again in a moment." }) as { id?: string; error?: string });
+    if (r.error || !r.id) {
+      setBusy(false);
+      return setError(r.error ?? "Couldn't start the round.");
+    }
+    router.push(`/${slug}/course/${start}`);
   }
 
   return (
@@ -121,7 +118,10 @@ export default function PlaySetup({
           <ul className="list mb-2">
             {group.map((p) => (
               <li key={p.id} className="row justify-between">
-                <span className="truncate">{p.name}</span>
+                <span className="truncate">
+                  {p.name}
+                  {p.guest && <span className="text-xs text-muted"> · guest</span>}
+                </span>
                 <button type="button" aria-label={`Remove ${p.name}`} className="px-2 text-xl text-neutral-400" onClick={() => setGroup(group.filter((g) => g.id !== p.id))}>
                   ×
                 </button>
@@ -129,7 +129,7 @@ export default function PlaySetup({
             ))}
           </ul>
         )}
-        {group.length < 3 && (
+        {group.length < 7 && (
           <>
             <input
               className="input"
@@ -156,12 +156,34 @@ export default function PlaySetup({
                 ))}
               </ul>
             )}
+            <div className="mt-2 flex gap-2">
+              <input
+                className="input"
+                placeholder="Or a guest's name"
+                value={guest}
+                onChange={(e) => setGuest(e.target.value)}
+                aria-label="Guest name"
+              />
+              <button
+                type="button"
+                className="btn-quiet shrink-0"
+                disabled={!guest.trim()}
+                onClick={() => {
+                  setGroup([...group, { id: `guest-${Date.now()}`, name: guest.trim(), guest: true }]);
+                  setGuest("");
+                }}
+              >
+                Add guest
+              </button>
+            </div>
           </>
         )}
+        <p className="mt-2 text-xs text-muted">Anyone in the group can keep the score; everyone sees the same card.</p>
       </div>
 
-      <button type="button" className="btn w-full text-lg" onClick={begin} disabled={!tee}>
-        Start at hole {start}
+      {error && <p className="text-sm text-red-700">{error}</p>}
+      <button type="button" className="btn w-full text-lg" onClick={begin} disabled={!tee || busy}>
+        {busy ? "Starting…" : `Start at hole ${start}`}
       </button>
       {!mapped.includes(start) && mapped.length > 0 && (
         <p className="text-center text-xs text-muted">Hole {start} has no map yet; you can still keep your score there.</p>

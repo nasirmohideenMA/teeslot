@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cardComplete, nextInRound, playOrder, puttsFor, running, startChoices, toParText, trend, type PlaySetup } from "../src/lib/play";
+import { cardComplete, confirmerFor, groupReady, resolveHole, nextInRound, playOrder, puttsFor, running, startChoices, toParText, trend, type PlaySetup } from "../src/lib/play";
 
 const setup = (o: Partial<PlaySetup>): PlaySetup => ({ tee: "t", holes: 18, nine: 1, start: 1, players: [], ...o });
 const all = (from: number, to: number, v = 4) => Object.fromEntries(Array.from({ length: to - from + 1 }, (_, i) => [from + i, v]));
@@ -58,4 +58,26 @@ test("handicap trend compares with about five rounds ago", () => {
   assert.equal(trend([null, 20, 19.5]), "down");
   assert.equal(trend([18, 18.4]), "up");
   assert.equal(trend([18, 18]), "same");
+});
+
+test("group card: same number agrees, different numbers are flagged", () => {
+  assert.deepEqual(resolveHole([]), { state: "empty" });
+  assert.deepEqual(resolveHole([{ by: "a", strokes: 5, putts: 2, at: "1" }, { by: "b", strokes: 5, putts: 1, at: "2" }]), { state: "ok", strokes: 5, putts: 1 });
+  const f = resolveHole([{ by: "a", strokes: 6, putts: 2, at: "1" }, { by: "b", strokes: 5, putts: null, at: "2" }]);
+  assert.equal(f.state, "flagged");
+  assert.deepEqual(f.state === "flagged" && f.options.map((o) => o.strokes), [5, 6]);
+});
+
+test("group card finishes only when every hole is in and agreed", () => {
+  const ok = { state: "ok", strokes: 4, putts: 2 } as const;
+  const order = [1, 2];
+  assert.deepEqual(groupReady(order, [{ holes: { 1: ok, 2: ok } }]), { ready: true, flagged: 0, missing: 0 });
+  assert.equal(groupReady(order, [{ holes: { 1: ok } }]).missing, 1);
+  assert.equal(groupReady(order, [{ holes: { 1: ok, 2: { state: "flagged", options: [] } } }]).ready, false);
+});
+
+test("who confirms a round from a group card", () => {
+  assert.equal(confirmerFor("a", ["a", "b", "c"], "c"), "c");
+  assert.equal(confirmerFor("a", ["a", "b"], "a"), "b");
+  assert.equal(confirmerFor("a", ["a"], "a"), null); // only guests with him: the secretary approves
 });

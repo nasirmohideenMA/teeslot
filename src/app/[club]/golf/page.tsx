@@ -4,7 +4,8 @@ import { minutesUntil } from "@/lib/rules";
 import { formatDate, formatTime } from "@/lib/time";
 import { handicapOf, roundsOf, roundsToConfirm, teeMap, teeSets } from "@/lib/scores";
 import { formatIndex, stats } from "@/lib/handicap";
-import { trend, toParText } from "@/lib/play";
+import { carryOn, trend, toParText } from "@/lib/play";
+import { activeGroupId, liveCard } from "@/lib/play-data";
 import { listCompetitions } from "@/lib/tournaments";
 import { accountOf, getAccount } from "@/lib/ledger";
 import { formatMoney } from "@/lib/billing";
@@ -23,7 +24,7 @@ export default async function MyGolf({
   const { saved } = await searchParams;
   const { club, member, now } = await requireMember(slug);
   const tees = await teeMap(club.id);
-  const [history, mine, toConfirm, bookings, comps, entries, account, active] = await Promise.all([
+  const [history, mine, toConfirm, bookings, comps, entries, account, active, groupId] = await Promise.all([
     handicapOf(club.id, member.id, tees),
     roundsOf(club.id, member.id),
     roundsToConfirm(club.id, member.id),
@@ -32,9 +33,12 @@ export default async function MyGolf({
     db()`select competition_id, status from comp_entries where member_id = ${member.id} and status <> 'withdrawn'`,
     getAccount(club, accountOf(member), now.date),
     teeSets(club.id),
+    activeGroupId(club.id, member.id, now.date),
   ]);
+  const card = groupId ? await liveCard(club.id, groupId) : null;
+  const playing = card ? carryOn(card, member.id, (tees.get(card.teeId) ?? active[0])?.par ?? null) : null;
   const st = stats(history.rounds, tees);
-  const way = trend(history.rounds.filter((r) => r.holes === 18).map((r) => r.indexAfter));
+  const way = trend(history.rounds.map((r) => r.indexAfter));
   const upcoming = bookings.filter((b) => minutesUntil(now, b.play_date, b.tee_time) > -240);
   const next = upcoming[0];
   const last = mine[0];
@@ -49,9 +53,9 @@ export default async function MyGolf({
   return (
     <div className="mx-auto max-w-lg space-y-4">
       {saved && (
-        <p className="rounded-xl bg-green-50 p-3 text-sm text-green-800">Score sent. It counts once your partner confirms it.</p>
+        <p className="rounded-xl bg-green-50 p-3 text-sm text-green-800">Round sent. It counts once a playing partner confirms it.</p>
       )}
-      <PlayHero slug={slug} memberId={member.id} par={active[0]?.par ?? null} />
+      <PlayHero slug={slug} active={playing} />
 
       {toConfirm.length > 0 && (
         <Link href={`/${slug}/scores`} className="flex items-center justify-between rounded-xl bg-amber-50 p-3 text-sm text-amber-900" data-testid="to-confirm">
@@ -108,7 +112,7 @@ export default async function MyGolf({
                 {lastPar != null && <span className="ml-1 text-base font-normal text-neutral-500">({toParText(lastGross - lastPar)})</span>}
               </span>
               {last.status !== "confirmed" && (
-                <span className="text-sm text-amber-700">{last.status === "pending" ? `Waiting for ${last.marker_name} to confirm` : "Not confirmed"}</span>
+                <span className="text-sm text-amber-700">{last.status === "pending" ? (last.marker_name ? `Waiting for a partner to confirm` : "Waiting for the secretary to approve") : "Not confirmed"}</span>
               )}
             </span>
             <span className="text-sm text-brand">Card ›</span>
