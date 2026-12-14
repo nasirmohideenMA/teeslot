@@ -11,6 +11,7 @@ import { can } from "./permissions";
 import { accountOf, addCharge, creditCharge } from "./ledger";
 import { notify, type Outgoing } from "./notify";
 import { createOrder, razorpayEnabled, verifySignature } from "./razorpay";
+import { paiseFromInput } from "./billing";
 import { clubIndexes, teeMap } from "./scores";
 import { courseHandicap } from "./handicap";
 import { clubNow, formatDate, formatTime } from "./time";
@@ -41,7 +42,7 @@ import { compBoard, compEntries, compGroups, compMatches, compPrizes, getCompeti
 
 type Sql = postgres.Sql | postgres.TransactionSql;
 
-const paise = (v: FormDataEntryValue | null) => Math.round(Number(String(v ?? "").replace(/[^\d.]/g, "") || 0) * 100);
+const paise = (v: FormDataEntryValue | null) => paiseFromInput(v);
 const str = (form: FormData, k: string) => String(form.get(k) ?? "").trim();
 const tenDigits = (raw: string) => raw.replace(/\D/g, "").slice(-10);
 const path = (slug: string, id?: string) => (id ? `/${slug}/competitions/${id}` : `/${slug}/competitions`);
@@ -109,6 +110,9 @@ export async function saveCompetition(slug: string, id: string | null, _: FormSt
     logoType = file.type;
   } else if (form.get("remove_logo") === "on") logo = null;
 
+  const entryFee = paise(form.get("entry_fee"));
+  const visitorFee = paise(form.get("visitor_fee"));
+  if (Number.isNaN(entryFee) || Number.isNaN(visitorFee)) return { error: "Enter the entry fees in rupees, e.g. 500 (0 for free)." };
   const v = {
     name,
     play_date: playDate,
@@ -120,8 +124,8 @@ export async function saveCompetition(slug: string, id: string | null, _: FormSt
     team_size: teamSize,
     group_size: groupSize,
     max_field: maxField,
-    entry_fee: paise(form.get("entry_fee")),
-    visitor_fee: paise(form.get("visitor_fee")),
+    entry_fee: entryFee,
+    visitor_fee: visitorFee,
     open: form.get("open") === "on",
     entries_open: id ? form.get("entries_open") === "on" : true,
     start_time: startTime,

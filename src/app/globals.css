@@ -34,6 +34,11 @@ body {
   h1 {
     @apply text-2xl font-semibold tracking-tight;
   }
+  /* Grid columns may shrink below their content, so a wide table scrolls inside its card instead of
+     pushing the whole page sideways on a phone. */
+  :where(.grid) > * {
+    min-width: 0;
+  }
 }
 
 @layer components {

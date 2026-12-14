@@ -65,7 +65,7 @@ export default async function AutopayList({ params }: { params: Promise<{ club: 
               </div>
             </li>
           ))}
-          {!mandates.length && <li className="p-3 text-neutral-500">No member has set up UPI Autopay yet. Members do it from My account.</li>}
+          {!mandates.length && <li className="p-3 text-neutral-500">No member has set up UPI Autopay yet. Members do it from Me › My bill.</li>}
         </ul>
       </section>
       <section>

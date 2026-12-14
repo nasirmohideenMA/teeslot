@@ -6,6 +6,7 @@ import { requireMember, requirePermission } from "./data";
 import {
   convenienceFee,
   normalizeBilling,
+  paiseFromInput,
   parseFees,
   rupeesToPaise,
   type BillingSettings,
@@ -13,8 +14,6 @@ import {
 import { accountOf, addCharge, creditCharge, getAccount, runDues, runInterest } from "./ledger";
 import { createOrder, razorpayEnabled, verifySignature } from "./razorpay";
 import type { FormState } from "./actions";
-
-const rupees = (v: FormDataEntryValue | null) => Number(String(v ?? "").replace(/[^\d.]/g, ""));
 
 async function memberOfClub(clubId: string, id: string) {
   const [m] = await db()`select id, name, category, family_of from members where id = ${id} and club_id = ${clubId}`;
@@ -52,9 +51,9 @@ export async function recordPayment(slug: string, accountId: string, _: FormStat
   const { club, member } = await requirePermission(slug, "billing");
   const target = await memberOfClub(club.id, accountId);
   if (!target) return { error: "Member not found." };
-  const amount = rupeesToPaise(rupees(form.get("amount")));
+  const amount = paiseFromInput(form.get("amount"));
   const method = String(form.get("method"));
-  if (amount <= 0) return { error: "Enter the amount received." };
+  if (!(amount > 0)) return { error: "Enter the amount received, in rupees, e.g. 1500." };
   if (!["cash", "cheque", "upi", "card"].includes(method)) return { error: "Choose how it was paid." };
   const reference = String(form.get("reference") ?? "").trim() || null;
   if (method === "cheque" && !reference) return { error: "Add the cheque number." };
@@ -70,7 +69,8 @@ export async function addManualCharge(slug: string, accountId: string, _: FormSt
   const target = await memberOfClub(club.id, accountId);
   if (!target) return { error: "Member not found." };
   const kind = String(form.get("kind")) === "joining" ? "joining" : "other";
-  let amount = rupeesToPaise(rupees(form.get("amount")));
+  let amount = paiseFromInput(form.get("amount"));
+  if (Number.isNaN(amount)) return { error: "Enter the amount in rupees, e.g. 1500." };
   let description = String(form.get("description") ?? "").trim();
   if (kind === "joining") {
     const fee = club.billing.fees[target.category];

@@ -38,6 +38,30 @@ export function normalizeBilling(raw: unknown): BillingSettings {
 
 export const rupeesToPaise = (r: number) => Math.round(r * 100);
 
+/** Largest amount a form accepts: ₹1 crore (keeps a slipped finger from recording a huge payment). */
+export const MAX_AMOUNT_PAISE = 1_00_00_000_00;
+
+/**
+ * A rupee amount typed into a form, in paise. Allows "₹1,500.50" and spaces; empty is 0.
+ * Anything else (minus signs, letters, more than 2 decimals, over ₹1 crore) gives NaN, so the form can ask again.
+ */
+export function paiseFromInput(v: unknown): number {
+  const t = String(v ?? "").replace(/[₹,\s]/g, "");
+  if (t === "") return 0;
+  if (!/^\d+(\.\d{1,2})?$/.test(t)) return NaN;
+  const p = Math.round(Number(t) * 100);
+  return p > MAX_AMOUNT_PAISE ? NaN : p;
+}
+
+/** Big totals for summary tiles: "₹12.8 lakh", "₹1.2 crore", or whole rupees below a lakh. */
+export function formatMoneyShort(paise: number): string {
+  const r = Math.round(paise / 100);
+  const one = (n: number) => n.toLocaleString("en-IN", { maximumFractionDigits: 1 });
+  if (Math.abs(r) >= 1_00_00_000) return `₹${one(r / 1_00_00_000)} crore`;
+  if (Math.abs(r) >= 1_00_000) return `₹${one(r / 1_00_000)} lakh`;
+  return `₹${r.toLocaleString("en-IN")}`;
+}
+
 export function formatMoney(paise: number): string {
   const r = paise / 100;
   return `₹${r.toLocaleString("en-IN", { minimumFractionDigits: r % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
