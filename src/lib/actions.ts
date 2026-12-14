@@ -420,6 +420,7 @@ export async function saveClub(slug: string, _: FormState, form: FormData): Prom
     maxUpcoming: num("maxUpcoming"),
     cancelCutoffHours: num("cancelCutoffHours"),
     confirmDays: form.has("confirmDays") ? num("confirmDays") : club.rules.confirmDays,
+    handicapSource: form.has("handicapSource") ? (str("handicapSource") === "club" ? "club" : "ghin") : club.rules.handicapSource,
     startTees: str("startTees").split(",").map((s) => s.trim()).filter(Boolean),
     weekday: { first: str("weekdayFirst"), last: str("weekdayLast") },
     weekend: { first: str("weekendFirst"), last: str("weekendLast") },

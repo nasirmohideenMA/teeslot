@@ -56,7 +56,7 @@ export default async function CompetitionPage({ params }: { params: Promise<{ cl
       </dl>
       <div className="space-y-1 px-1 text-sm text-muted">
         {comp.format !== "matchplay" && (
-          <p>Handicap allowance {comp.format === "scramble" ? comp.team_allowances.join("/") + "%" : comp.allowance + "%"}</p>
+          <p>Handicap allowance {comp.format === "scramble" ? comp.team_allowances.join("/") + "%" : comp.allowance + "%"} of the {club.rules.handicapSource === "ghin" ? "GHIN index (club handicap if none)" : "club handicap"}</p>
         )}
         {comp.entry_fee > 0 && <p>The entry fee goes on your bill.{comp.waiting > 0 && ` ${comp.waiting} waiting.`}</p>}
         {!(comp.entry_fee > 0) && comp.waiting > 0 && <p>{comp.waiting} waiting.</p>}

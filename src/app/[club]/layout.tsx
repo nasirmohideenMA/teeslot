@@ -126,6 +126,7 @@ const MANAGE_PATHS = [
   "/club/settings",
   "/competitions/new",
   "/scores/approve",
+  "/scores/ghin",
   "/leagues/manage",
   "/events/new",
 ];

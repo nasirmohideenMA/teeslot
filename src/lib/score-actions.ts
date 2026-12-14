@@ -8,6 +8,7 @@ import { parseHoles } from "./handicap";
 import { canConfirm, getRound } from "./scores";
 import { can } from "./permissions";
 import type { FormState } from "./actions";
+import { matchGhinRows, parseGhinList, type Matched } from "./ghin-import";
 
 /** Secretary adds or updates a set of tees (matched by name). */
 export async function saveTeeSet(slug: string, _: FormState, form: FormData): Promise<FormState> {
@@ -181,4 +182,55 @@ export async function deleteRound(slug: string, id: string) {
   const { club, member } = await requireMember(slug);
   await db()`delete from rounds where id = ${id} and club_id = ${club.id} and member_id = ${member.id} and status <> 'confirmed'`;
   revalidatePath(`/${slug}/scores`);
+}
+
+export type GhinPreview = (Matched & { oldIndex: number | null; oldOn: string | null })[];
+
+/** Secretary: read a pasted or uploaded GHIN list and match it to members, without saving. */
+export async function previewGhinList(slug: string, text: string): Promise<{ rows?: GhinPreview; error?: string }> {
+  const { club, member } = await requireMember(slug);
+  if (!can(member, "scores")) return { error: "Only the secretary can do this." };
+  const rows = parseGhinList(String(text ?? "").slice(0, 500_000));
+  if (!rows.length) return { error: "Nothing found. Paste the list with a GHIN number or name and the index on each line." };
+  const members = await db()`select id, name, member_no, ghin_number, official_index::float8 as official_index,
+    to_char(official_index_on, 'DD Mon YYYY') as official_on from members where club_id = ${club.id} and active`;
+  const byId = new Map(members.map((m) => [m.id as string, m]));
+  return {
+    rows: matchGhinRows(rows, members as never).map((r) => {
+      const m = r.memberId ? byId.get(r.memberId) : undefined;
+      return { ...r, oldIndex: (m?.official_index as number | null) ?? null, oldOn: (m?.official_on as string | null) ?? null };
+    }),
+  };
+}
+
+/** Secretary: save the matched rows. Each index gets today's date. */
+export async function saveGhinList(slug: string, rows: { memberId: string; ghin: string; index: number | null }[]): Promise<{ saved?: number; error?: string }> {
+  const { club, member } = await requireMember(slug);
+  if (!can(member, "scores")) return { error: "Only the secretary can do this." };
+  let saved = 0;
+  await db().begin(async (tx) => {
+    for (const r of rows.slice(0, 5000)) {
+      const ghin = /^\d{4,12}$/.test(String(r.ghin ?? "")) ? r.ghin : null;
+      const index = r.index != null && Number.isFinite(r.index) && r.index >= -10 && r.index <= 54 ? Math.round(r.index * 10) / 10 : null;
+      if (!ghin && index == null) continue;
+      const res = await tx`update members set
+          ghin_number = coalesce(${ghin}, ghin_number),
+          official_index = ${index == null ? tx`official_index` : index},
+          official_index_on = ${index == null ? tx`official_index_on` : tx`current_date`}
+        where id = ${r.memberId} and club_id = ${club.id} and active`;
+      saved += res.count;
+    }
+  });
+  revalidatePath(`/${slug}`, "layout");
+  return { saved };
+}
+
+/** A member adds or changes their own GHIN number (the secretary keeps the index). */
+export async function saveMyGhin(slug: string, _: FormState, form: FormData): Promise<FormState> {
+  const { club, member } = await requireMember(slug);
+  const ghin = String(form.get("ghin") ?? "").replace(/\s/g, "");
+  if (ghin && !/^\d{4,12}$/.test(ghin)) return { error: "The GHIN number is digits only." };
+  await db()`update members set ghin_number = ${ghin || null} where id = ${member.id} and club_id = ${club.id}`;
+  revalidatePath(`/${slug}/scores`);
+  return { ok: "Saved." };
 }

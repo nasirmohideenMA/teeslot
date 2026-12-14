@@ -12,7 +12,8 @@ import { accountOf, addCharge, creditCharge } from "./ledger";
 import { notify, type Outgoing } from "./notify";
 import { createOrder, razorpayEnabled, verifySignature } from "./razorpay";
 import { paiseFromInput } from "./billing";
-import { clubIndexes, teeMap } from "./scores";
+import { playingIndexes, teeMap } from "./scores";
+import { normalizeRules } from "./rules";
 import { courseHandicap } from "./handicap";
 import { clubNow, formatDate, formatTime } from "./time";
 import type { FormState } from "./actions";
@@ -230,7 +231,8 @@ async function fieldFull(tx: Sql, comp: Competition) {
 }
 
 async function memberIndex(clubId: string, memberId: string) {
-  return (await clubIndexes(clubId)).get(memberId)?.index ?? null;
+  const [c] = await db()`select rules from clubs where id = ${clubId}`;
+  return (await playingIndexes(clubId, normalizeRules(c?.rules).handicapSource)).get(memberId)?.index ?? null;
 }
 
 /** A member taps Enter. */
@@ -435,12 +437,12 @@ export async function makeDraw(slug: string, compId: string): Promise<FormState>
   const { club, comp } = await manageable(slug, compId);
   if (comp.format === "matchplay") return { error: "Match play uses a bracket, not a draw." };
   if (comp.results_published) return { error: "Results are already published." };
-  const [tees, indexes, entries] = await Promise.all([teeMap(club.id), clubIndexes(club.id), compEntries(comp.id)]);
+  const [tees, indexes, entries] = await Promise.all([teeMap(club.id), playingIndexes(club.id, club.rules.handicapSource), compEntries(comp.id)]);
   const tee = comp.tee_set_id ? tees.get(comp.tee_set_id) : undefined;
   if (!tee) return { error: "Choose the tees in the competition settings first." };
   const field = entries.filter((e) => e.status === "entered");
   if (!field.length) return { error: "No one has entered yet." };
-  // Use each member's latest club index.
+  // Use each member's latest index (GHIN where the club plays off it, else club).
   for (const e of field) if (e.member_id) e.declared_index = indexes.get(e.member_id)?.index ?? null;
   const idx = (e: (typeof field)[number]) => e.index_override ?? e.declared_index;
   const hcp = (e: (typeof field)[number]) => {

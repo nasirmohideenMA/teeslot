@@ -118,3 +118,26 @@ export async function roundsForApproval(clubId: string): Promise<Round[]> {
     db()`r.club_id = ${clubId} and r.status = 'pending' and (r.marker_id is null or r.reminded_at is not null or r.disputed_at is not null)`,
   )) as unknown as Round[];
 }
+
+export type PlayingIndex = { index: number; from: "ghin" | "club" };
+
+/**
+ * The index each member plays off for net scores, points and competitions: their official GHIN index
+ * when the club uses it and the secretary has entered one, otherwise their club handicap.
+ */
+export async function playingIndexes(clubId: string, source: "ghin" | "club"): Promise<Map<string, PlayingIndex>> {
+  const out = new Map<string, PlayingIndex>();
+  for (const [id, h] of await clubIndexes(clubId)) if (h.index != null) out.set(id, { index: h.index, from: "club" });
+  if (source === "ghin") {
+    const rows = await db()`select id, official_index::float8 as v from members where club_id = ${clubId} and official_index is not null`;
+    for (const r of rows) out.set(r.id as string, { index: r.v as number, from: "ghin" });
+  }
+  return out;
+}
+
+/** One member's official GHIN index, if the club plays off it and one is entered. */
+export async function officialIndex(clubId: string, memberId: string, source: "ghin" | "club"): Promise<number | null> {
+  if (source !== "ghin") return null;
+  const [r] = await db()`select official_index::float8 as v from members where id = ${memberId} and club_id = ${clubId}`;
+  return (r?.v as number | null) ?? null;
+}

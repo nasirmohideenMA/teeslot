@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { requireMember } from "@/lib/data";
 import { db } from "@/lib/db";
+import MyGhinForm from "@/components/scores/MyGhinForm";
 import { bookingsToScore, handicapOf, roundsOf, roundsToConfirm, teeMap } from "@/lib/scores";
 import { confirmRound, deleteRound } from "@/lib/score-actions";
 import { formatIndex, stats } from "@/lib/handicap";
@@ -24,8 +25,9 @@ export default async function ScoresPage({
     roundsToConfirm(club.id, member.id),
     bookingsToScore(club.id, member.id, now.date),
   ]);
-  const [official] = await db()`select official_index::float8 as v, to_char(official_index_on, 'DD Mon') as on
-    from members where id = ${member.id} and official_index is not null`;
+  const [me] = await db()`select official_index::float8 as v, to_char(official_index_on, 'DD Mon') as on, ghin_number
+    from members where id = ${member.id}`;
+  const official = me?.v != null ? me : null;
   const waiting = mine.filter((r) => r.status !== "confirmed");
   const st = stats(history.rounds, tees);
   const counted = history.rounds.reduce((n, r) => n + r.holes, 0);
@@ -173,7 +175,12 @@ export default async function ScoresPage({
         </section>
       )}
 
-      <p className="text-xs text-neutral-500">Club handicap (World Handicap System method), not an official IGU handicap.</p>
+      <MyGhinForm slug={slug} ghin={(me?.ghin_number as string | null) ?? null} />
+      <p className="text-xs text-neutral-500">
+        Club handicap: worked out here by the World Handicap System rules. {club.rules.handicapSource === "ghin"
+          ? "Net scores and competitions use your official GHIN index when the club has it, otherwise this."
+          : "Net scores and competitions use this."}
+      </p>
     </div>
   );
 }

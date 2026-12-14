@@ -6,7 +6,7 @@ import { holeReady } from "@/lib/course";
 import { activeGroupId, liveCard } from "@/lib/play-data";
 import HoleGps, { HoleArrow } from "@/components/course/HoleGps";
 import ScoreBar from "@/components/play/ScoreBar";
-import { courseHandicaps } from "@/lib/card-handicaps";
+import { courseHandicaps, handicapNote } from "@/lib/card-handicaps";
 
 export default async function HolePage({ params }: { params: Promise<{ club: string; hole: string }> }) {
   const { club: slug, hole: h } = await params;
@@ -24,9 +24,12 @@ export default async function HolePage({ params }: { params: Promise<{ club: str
   // Par and stroke index from the tees the group is playing (the first tees otherwise).
   const tee = tees.find((t) => t.id === card?.teeId) ?? tees[0];
   // Each member's strokes on these tees, for net scores and Stableford points on the card.
-  const hcps = card
-    ? await courseHandicaps(club.id, card.players.flatMap((p) => (p.memberId ? [p.memberId] : [])), tee, new Map(tees.map((t) => [t.id, t])))
-    : {};
+  const { hcps, from } = card
+    ? await courseHandicaps(club.id, card.players.flatMap((p) => (p.memberId ? [p.memberId] : [])), tee, club.rules.handicapSource)
+    : { hcps: {}, from: {} };
+  const hcpNote = card
+    ? handicapNote(card.players.flatMap((p) => (p.memberId ? [{ id: p.memberId, name: p.memberId === member.id ? "you" : p.name.split(" ")[0] }] : [])), from)
+    : null;
   const ready = holes.filter(holeReady);
   const hole = ready.find((x) => x.hole === n);
 
@@ -46,7 +49,7 @@ export default async function HolePage({ params }: { params: Promise<{ club: str
           <HoleArrow href={`/${slug}/course/${next}`} label="Next hole" show dir="next" />
         </div>
         <p className="card mt-5 p-6 text-center text-muted">This hole has no map yet.</p>
-        {tee && <ScoreBar slug={slug} memberId={member.id} hole={n} par={tee.par} si={tee.stroke_index} initial={card} hcps={hcps} />}
+        {tee && <ScoreBar slug={slug} memberId={member.id} hole={n} par={tee.par} si={tee.stroke_index} initial={card} hcps={hcps} hcpNote={hcpNote} />}
       </div>
     );
   }
@@ -67,6 +70,7 @@ export default async function HolePage({ params }: { params: Promise<{ club: str
       bag={bag}
       heights={heights}
       hcps={hcps}
+      hcpNote={hcpNote}
     />
   );
 }

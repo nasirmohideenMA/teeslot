@@ -91,6 +91,13 @@ export default function ClubSettingsForm({
             type="number"
             defaultValue={rules.confirmDays}
           />
+          <div>
+            <label className="label" htmlFor="handicapSource">Handicap for net scores and competitions</label>
+            <select id="handicapSource" name="handicapSource" className="input" defaultValue={rules.handicapSource}>
+              <option value="ghin">GHIN index where entered, else club handicap</option>
+              <option value="club">Club handicap for everyone</option>
+            </select>
+          </div>
           <div className="sm:col-span-2">
             <label className="label" htmlFor="cat">
               Booking window by category (optional)
@@ -116,6 +123,7 @@ export default function ClubSettingsForm({
           maxUpcoming: rules.maxUpcoming,
           cancelCutoffHours: rules.cancelCutoffHours,
           confirmDays: rules.confirmDays,
+          handicapSource: rules.handicapSource,
           categoryWindowDays: categories,
         })
       )}

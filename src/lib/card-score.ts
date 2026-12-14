@@ -30,9 +30,10 @@ export function roundTotals(
   r: { id: string; holes: number; start_hole: number; scores: number[] },
   tee: TeeSet,
   history: { rounds: { id: string; indexAfter: number | null }[]; index: number | null },
+  official: number | null = null, // the club plays off the GHIN index and one is entered: it wins
 ): CardTotals & { hcp: number | null } {
   const at = history.rounds.findIndex((x) => x.id === r.id);
-  const index = at > 0 ? history.rounds[at - 1].indexAfter : at === 0 ? null : history.index;
+  const index = official ?? (at > 0 ? history.rounds[at - 1].indexAfter : at === 0 ? null : history.index);
   const hcp = index != null ? courseHandicap(index, tee) : null;
   const strokes = Object.fromEntries(holeIndexes(r).map((h, i) => [h + 1, r.scores[i]]));
   return { ...cardTotals(strokes, tee.par, tee.stroke_index, hcp), hcp };

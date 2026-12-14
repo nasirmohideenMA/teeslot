@@ -64,7 +64,7 @@ export default async function LeaderboardPage({
         <Leaderboard field={field} view={view} division={div} highlight={mine} />
       </div>
       <p className="px-1 text-xs text-muted">
-        Thru = holes played (F = finished). Ties: countback.
+        Thru = holes played (F = finished). Ties: countback. Handicaps: {club.rules.handicapSource === "ghin" ? "GHIN index where entered, else club handicap" : "club handicap"}.
       </p>
     </div>
   );
