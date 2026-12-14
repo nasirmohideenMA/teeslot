@@ -13,24 +13,26 @@ export default function LoginForm({ slug, testMode }: { slug: string; testMode: 
 
   if (!codeStep) {
     return (
-      <form action={send} className="mt-6 space-y-3">
+      <form action={send} className="space-y-4">
         <label className="label" htmlFor="phone">Mobile number</label>
-        <input id="phone" name="phone" inputMode="tel" autoComplete="tel" placeholder="98450 12345" className="input" required />
+        <input id="phone" name="phone" inputMode="tel" autoComplete="tel" placeholder="98450 12345" className="input num text-lg tracking-wide" required />
         <Message state={sent} />
         <button className="btn w-full" disabled={sending}>{sending ? "Sending…" : "Send code"}</button>
       </form>
     );
   }
   return (
-    <form action={verify} className="mt-6 space-y-3">
+    <form action={verify} className="space-y-4">
       <input type="hidden" name="phone" value={phone} />
-      {name && <p className="text-lg font-semibold">Hello, {name}</p>}
-      <p className="text-sm text-neutral-600">We sent a 6 digit code to {phone}.</p>
+      <div>
+        {name && <p className="text-lg font-semibold">Hello, {name}</p>}
+        <p className="mt-0.5 text-sm text-muted">We sent a 6 digit code to <span className="num">{phone}</span>.</p>
+      </div>
       {testMode && (
-        <p className="rounded-lg bg-amber-50 p-2 text-sm text-amber-800">Test mode: the code is 123456.</p>
+        <p className="note-warn">Test mode: the code is 123456.</p>
       )}
       <label className="label" htmlFor="code">Code</label>
-      <input id="code" name="code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} className="input tracking-widest" autoFocus required />
+      <input id="code" name="code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} className="input num text-center text-xl font-semibold tracking-[0.5em]" autoFocus required />
       <Message state={checked} />
       <button className="btn w-full" disabled={verifying}>{verifying ? "Checking…" : "Sign in"}</button>
       <a href={`/${slug}/login`} className="btn-quiet w-full">{name ? "Not you? Use another number" : "Use another number"}</a>

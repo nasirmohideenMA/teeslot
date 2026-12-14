@@ -1,3 +1,4 @@
+import Icon from "@/components/ui/Icon";
 import Link from "next/link";
 import { myBookings, requireMember } from "@/lib/data";
 import { minutesUntil } from "@/lib/rules";
@@ -53,22 +54,22 @@ export default async function MyGolf({
   const balance = account.status.balance;
 
   return (
-    <div className="mx-auto max-w-lg space-y-4">
+    <div className="rise mx-auto max-w-lg space-y-4">
       {saved && (
-        <p className="rounded-xl bg-green-50 p-3 text-sm text-green-800">Round sent. It counts once a playing partner confirms it.</p>
+        <p className="rounded-xl bg-brand-soft p-3 text-sm text-brand-dark">Round sent. It counts once a playing partner confirms it.</p>
       )}
       <PlayHero slug={slug} active={playing} />
 
       {toConfirm.length > 0 && (
-        <Link href={`/${slug}/scores`} className="flex items-center justify-between rounded-xl bg-amber-50 p-3 text-sm text-amber-900" data-testid="to-confirm">
+        <Link href={`/${slug}/scores`} className="note-warn flex min-h-12 items-center justify-between gap-3 font-medium" data-testid="to-confirm">
           <span>
             Confirm {toConfirm.length === 1 ? `${toConfirm[0].member_name}'s score` : `${toConfirm.length} partners' scores`}
           </span>
-          <span aria-hidden>›</span>
+          <Icon name="chevron" className="size-4 shrink-0" />
         </Link>
       )}
 
-      <Link href={`/${slug}/scores`} className="card grid grid-cols-4 divide-x divide-line text-center" data-testid="golf-numbers">
+      <Link href={`/${slug}/scores`} className="card grid grid-cols-4 divide-x divide-line/70 text-center" data-testid="golf-numbers">
         <Number label="Handicap" value={formatIndex(history.index)} extra={way === "down" ? "↓" : way === "up" ? "↑" : undefined} good={way === "down"} />
         <Number label="Rounds" value={String(st.rounds)} />
         <Number label="Average" value={st.average18 != null ? String(Math.round(st.average18)) : "–"} />
@@ -81,22 +82,22 @@ export default async function MyGolf({
           <Link href={`/${slug}/bookings/${next.id}`} className="card flex items-center justify-between gap-3 p-4" data-testid="next-tee">
             <span className="min-w-0">
               <span className="block text-sm text-muted">{next.play_date === now.date ? "Today" : formatDate(next.play_date, "long")}</span>
-              <span className="block text-lg font-semibold">{formatTime(next.tee_time)} · Hole {next.start_tee}</span>
-              <span className="block truncate text-sm text-neutral-600">
+              <span className="num block text-lg font-semibold">{formatTime(next.tee_time)} · Hole {next.start_tee}</span>
+              <span className="block truncate text-sm text-muted">
                 {next.players.filter((p) => p.member_id !== member.id).map((p) => p.name).join(", ") || "Just you"}
               </span>
             </span>
-            <span className="text-neutral-300" aria-hidden>›</span>
+            <Icon name="chevron" className="chev size-4" />
           </Link>
         ) : (
           <div className="card flex items-center justify-between gap-3 p-4">
-            <span className="text-neutral-600">No tee time booked</span>
+            <span className="text-muted">No tee time booked</span>
             <Link href={`/${slug}`} className="btn-quiet">Book</Link>
           </div>
         )}
         {upcoming.length > 1 && (
-          <Link href={`/${slug}/bookings`} className="mt-1 block px-1 text-sm text-brand">
-            {upcoming.length - 1} more booked ›
+          <Link href={`/${slug}/bookings`} className="btn-ghost mt-1 -ml-2">
+            {upcoming.length - 1} more booked
           </Link>
         )}
       </section>
@@ -109,9 +110,9 @@ export default async function MyGolf({
               <span className="block text-sm text-muted">
                 {formatDate(last.played_on, "long")} · {last.holes === 18 ? "18 holes" : last.start_hole === 10 ? "Back 9" : "Front 9"}
               </span>
-              <span className="block text-lg font-semibold">
+              <span className="num block text-lg font-semibold">
                 {lastGross}
-                {lastPar != null && <span className="ml-1 text-base font-normal text-neutral-500">({toParText(lastGross - lastPar)})</span>}
+                {lastPar != null && <span className="ml-1 text-base font-normal text-muted">({toParText(lastGross - lastPar)})</span>}
               </span>
               {lastNet?.net != null && (
                 <span className="block text-sm text-muted" data-testid="last-net">
@@ -122,10 +123,10 @@ export default async function MyGolf({
                 <span className="text-sm text-amber-700">{last.status === "pending" ? (last.marker_name ? `Waiting for a partner to confirm` : "Waiting for the secretary to approve") : "Not confirmed"}</span>
               )}
             </span>
-            <span className="text-sm text-brand">Card ›</span>
+            <span className="flex shrink-0 items-center gap-0.5 text-sm font-semibold text-brand">Card <Icon name="chevron" className="size-4" /></span>
           </Link>
         ) : (
-          <p className="card p-4 text-neutral-600">No rounds yet. Tap Play when you&apos;re on the first tee.</p>
+          <p className="empty py-6">No rounds yet. Tap Play when you&apos;re on the first tee.</p>
         )}
       </section>
 
@@ -142,21 +143,22 @@ export default async function MyGolf({
             ) : compStatus === "waitlist" ? (
               <span className="pill">Waiting list</span>
             ) : comp.entries_open && !comp.draw_published ? (
-              <span className="btn shrink-0 py-2">Enter</span>
+              <span className="btn btn-sm shrink-0">Enter</span>
             ) : (
-              <span className="text-neutral-300" aria-hidden>›</span>
+              <Icon name="chevron" className="chev size-4" />
             )}
           </Link>
         ) : (
-          <p className="card p-4 text-neutral-600">None coming up.</p>
+          <p className="empty py-6">None coming up.</p>
         )}
       </section>
 
       <Link href={`/${slug}/account`} className="card flex items-center justify-between gap-3 p-4" data-testid="bill">
         <span className="font-medium">My bill</span>
-        <span className={balance > 0 ? (account.status.overdueDues > 0 ? "font-semibold text-red-700" : "font-semibold") : "text-muted"}>
-          {balance > 0 ? `${formatMoney(balance)} due` : balance < 0 ? `${formatMoney(-balance)} credit` : "Paid up"} ›
+        <span className={"num ml-auto " + (balance > 0 ? (account.status.overdueDues > 0 ? "font-semibold text-red-700" : "font-semibold") : "text-muted")}>
+          {balance > 0 ? `${formatMoney(balance)} due` : balance < 0 ? `${formatMoney(-balance)} credit` : "Paid up"}
         </span>
+        <Icon name="chevron" className="chev -ml-1 size-4" />
       </Link>
 
       <Link href={`/${slug}/bag`} className="card flex items-center justify-between gap-3 p-4" data-testid="my-bag">
@@ -169,12 +171,12 @@ export default async function MyGolf({
 
 function Number({ label, value, extra, good }: { label: string; value: string; extra?: string; good?: boolean }) {
   return (
-    <div className="px-1 py-3">
-      <div className="text-2xl font-semibold">
+    <div className="px-1 py-4">
+      <div className="num text-[1.625rem] leading-none font-semibold tracking-tight">
         {value}
-        {extra && <span className={`ml-0.5 text-base ${good ? "text-green-700" : "text-red-600"}`}>{extra}</span>}
+        {extra && <span className={`ml-0.5 text-base ${good ? "text-brand" : "text-red-600"}`}>{extra}</span>}
       </div>
-      <div className="text-xs text-muted">{label}</div>
+      <div className="mt-1.5 text-xs text-muted">{label}</div>
     </div>
   );
 }

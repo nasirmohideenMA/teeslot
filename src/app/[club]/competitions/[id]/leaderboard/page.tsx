@@ -28,7 +28,6 @@ export default async function LeaderboardPage({
   const mine = entries.filter((e) => e.member_id === member.id).map((e) => e.id);
   const base = `/${slug}/competitions/${comp.id}`;
   const q = (v: View, d: string | null) => `${base}/leaderboard?view=${v}${d ? `&div=${encodeURIComponent(d)}` : ""}`;
-  const chip = (on: boolean) => `whitespace-nowrap rounded-md px-3 py-1.5 ${on ? "bg-brand text-white" : "text-neutral-700"}`;
 
   return (
     <div className="mx-auto max-w-2xl space-y-4">
@@ -36,31 +35,35 @@ export default async function LeaderboardPage({
       <Link href={base} className="inline-flex min-h-11 items-center text-sm text-muted">← {comp.name}</Link>
       <div>
         <h1>{comp.results_published ? "Results" : "Live leaderboard"}</h1>
-        <p className="text-sm text-neutral-600">
+        <p className="text-sm text-muted">
           {comp.name} · {formatDate(comp.play_date)} · {formatName(comp.format, comp.scoring, comp.team_size)}
           {!comp.results_published && " · updates by itself"}
         </p>
       </div>
       {(comp.sponsor_name || comp.has_logo) && <Sponsor base={base} name={comp.sponsor_name} logo={comp.has_logo} />}
-      <div className="flex flex-wrap gap-2">
-        <div className="inline-flex rounded-lg border border-neutral-200 bg-white p-1 text-sm">
-          {views.map((v) => (
-            <Link key={v} href={q(v, div)} className={chip(v === view)}>{VIEW_LABEL[v]}</Link>
+      <nav className="seg">
+        {views.map((v) => (
+          <Link key={v} href={q(v, div)} aria-current={v === view ? "page" : undefined}>
+            {VIEW_LABEL[v]}
+          </Link>
+        ))}
+      </nav>
+      {divs.length > 0 && (
+        <nav className="seg">
+          <Link href={q(view, null)} aria-current={!div ? "page" : undefined}>
+            All
+          </Link>
+          {divs.map((d) => (
+            <Link key={d} href={q(view, d)} aria-current={d === div ? "page" : undefined}>
+              Div {d}
+            </Link>
           ))}
-        </div>
-        {divs.length > 0 && (
-          <div className="inline-flex overflow-x-auto rounded-lg border border-neutral-200 bg-white p-1 text-sm">
-            <Link href={q(view, null)} className={chip(!div)}>All</Link>
-            {divs.map((d) => (
-              <Link key={d} href={q(view, d)} className={chip(d === div)}>Div {d}</Link>
-            ))}
-          </div>
-        )}
-      </div>
+        </nav>
+      )}
       <div className="card overflow-hidden">
         <Leaderboard field={field} view={view} division={div} highlight={mine} />
       </div>
-      <p className="text-xs text-neutral-500">
+      <p className="px-1 text-xs text-muted">
         Thru = holes played (F = finished). Ties: countback.
       </p>
     </div>

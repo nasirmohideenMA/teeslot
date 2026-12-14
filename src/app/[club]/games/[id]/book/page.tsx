@@ -1,3 +1,4 @@
+import Icon from "@/components/ui/Icon";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { dayBlocks, dayBookings, requireMember } from "@/lib/data";
@@ -27,13 +28,13 @@ export default async function BookGame({ params }: { params: Promise<{ club: str
 
   return (
     <div className="mx-auto max-w-lg">
-      <Link href={`/${slug}/games`} className="inline-flex min-h-11 items-center text-sm text-muted">← Find a game</Link>
+      <Link href={`/${slug}/games`} className="-ml-1 inline-flex min-h-11 items-center gap-1 text-sm text-muted hover:text-ink"><Icon name="back" className="size-4" />Find a game</Link>
       <h1 className="mt-2">Book your game</h1>
-      <p className="text-sm text-neutral-600">
+      <p className="text-sm text-muted">
         {formatDate(g.play_date, "long")}, {formatTime(g.from_time)} to {formatTime(g.to_time)} · {g.players.map((p) => p.name).join(", ")}
       </p>
       {!open ? (
-        <p className="card mt-4 p-4 text-neutral-600">
+        <p className="card mt-4 p-4 text-muted">
           Booking for this day is not open yet (you can book {club.rules.windowDays} days ahead). Come back closer to the day.
         </p>
       ) : (
@@ -46,16 +47,16 @@ export default async function BookGame({ params }: { params: Promise<{ club: str
                   <li key={t}>
                     <Link
                       href={`/${slug}/book?date=${g.play_date}&time=${t}&tee=${s.tee}&with=${others}`}
-                      className="block rounded-lg border border-neutral-200 bg-white p-2 text-center hover:border-brand"
+                      className="block rounded-lg border border-line bg-white p-2 text-center hover:border-brand"
                     >
                       <div className="font-medium">{formatTime(t)}</div>
-                      <div className="text-xs text-neutral-500">Free</div>
+                      <div className="text-xs text-muted">Free</div>
                     </Link>
                   </li>
                 ))}
               </ul>
             ) : (
-              <p className="mt-2 text-sm text-neutral-600">No free tee times in your window.</p>
+              <p className="mt-2 text-sm text-muted">No free tee times in your window.</p>
             )}
           </section>
         ))

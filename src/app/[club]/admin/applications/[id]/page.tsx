@@ -1,3 +1,4 @@
+import BackLink from "@/components/ui/BackLink";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireMember } from "@/lib/data";
@@ -22,7 +23,7 @@ export default async function ApplicationPage({ params }: { params: Promise<{ cl
   const sponsor = (s: string) => (s === "approved" ? "signed" : s === "declined" ? "declined" : "waiting");
   return (
     <div className="mx-auto max-w-2xl space-y-4">
-      <Link href={`/${slug}/admin/applications`} className="inline-flex min-h-11 items-center text-sm text-muted">← Applications</Link>
+      <BackLink href={`/${slug}/admin/applications`} label="Applications" />
       <div>
         <h1>{a.name}</h1>
         <p className="text-sm text-neutral-600">{statusText(a)}</p>

@@ -1,3 +1,4 @@
+import Icon from "@/components/ui/Icon";
 import Link from "next/link";
 import { myBookings, requireMember } from "@/lib/data";
 import { minutesUntil } from "@/lib/rules";
@@ -24,29 +25,32 @@ export default async function MyBookings({
     order by play_date, tee_time`;
   return (
     <div className="mx-auto max-w-lg">
-      <Link href={`/${slug}/golf`} className="inline-flex min-h-11 items-center text-sm text-muted">← My golf</Link>
+      <Link href={`/${slug}/golf`} className="-ml-1 mb-1 inline-flex min-h-11 items-center gap-1 text-sm text-muted hover:text-ink">
+        <Icon name="back" className="size-4" />
+        My golf
+      </Link>
       <h1>My bookings</h1>
       {dropped && (
-        <p className="mt-3 rounded-lg bg-green-50 p-3 text-green-800">You&apos;ve dropped out. The member who booked has been told.</p>
+        <p className="mt-3 rounded-lg bg-brand-soft p-3 text-brand-dark">You&apos;ve dropped out. The member who booked has been told.</p>
       )}
       {list.length === 0 ? (
-        <p className="mt-4 text-neutral-600">
+        <p className="mt-4 text-muted">
           No upcoming bookings. <Link href={`/${slug}`} className="text-brand underline">Book a tee time</Link>
         </p>
       ) : (
-        <ul className="mt-4 space-y-2">
+        <ul className="mt-4 space-y-3">
           {list.map((b) => (
             <li key={b.id}>
-              <Link href={`/${slug}/bookings/${b.id}`} className="card flex items-center justify-between p-4">
-                <div>
-                  <div className="text-sm text-neutral-500">{formatDate(b.play_date, "long")}</div>
-                  <div className="text-lg font-semibold">{formatTime(b.tee_time)} · Hole {b.start_tee}</div>
-                  <div className="text-xs text-neutral-500">
+              <Link href={`/${slug}/bookings/${b.id}`} className="card flex items-center gap-3 p-4">
+                <div className="min-w-0 flex-1">
+                  <div className="text-sm text-muted">{formatDate(b.play_date, "long")}</div>
+                  <div className="num text-lg font-semibold">{formatTime(b.tee_time)} · Hole {b.start_tee}</div>
+                  <div className="text-xs text-muted">
                     {b.holes} holes{b.booked_by !== member.id ? ` · booked by ${b.booked_by_name}` : ""}
                   </div>
-                  <div className="truncate text-sm text-neutral-600">{b.players.map((p) => p.name).join(", ")}</div>
+                  <div className="truncate text-sm text-muted">{b.players.map((p) => p.name).join(", ")}</div>
                 </div>
-                <span className="text-neutral-400">›</span>
+                <Icon name="chevron" className="chev size-4" />
               </Link>
             </li>
           ))}
@@ -54,19 +58,19 @@ export default async function MyBookings({
       )}
       {waits.length > 0 && (
         <>
-          <h2 className="mt-6 font-semibold">Waitlists</h2>
-          <ul className="mt-2 space-y-2">
+          <h2 className="section-title">Waitlists</h2>
+          <ul className="space-y-2">
             {waits.map((w) => (
               <li key={w.id}>
-                <Link href={`/${slug}/slot?date=${w.date}&time=${w.time}&tee=${w.tee}`} className="card flex items-center justify-between p-4">
-                  <div>
-                    <div className="text-sm text-neutral-500">{formatDate(w.date, "long")}</div>
+                <Link href={`/${slug}/slot?date=${w.date}&time=${w.time}&tee=${w.tee}`} className="card flex items-center gap-3 p-4">
+                  <div className="min-w-0 flex-1">
+                    <div className="text-sm text-muted">{formatDate(w.date, "long")}</div>
                     <div className="font-semibold">{formatTime(w.time)} · Hole {w.tee}</div>
-                    <div className={`text-sm ${w.status === "offered" ? "text-green-700" : "text-neutral-600"}`}>
+                    <div className={`text-sm ${w.status === "offered" ? "text-brand" : "text-muted"}`}>
                       {w.status === "offered" ? "A spot is held for you. Tap to take it." : "On the waitlist"}
                     </div>
                   </div>
-                  <span className="text-neutral-400">›</span>
+                  <Icon name="chevron" className="chev size-4" />
                 </Link>
               </li>
             ))}

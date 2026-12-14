@@ -1,3 +1,5 @@
+import Link from "next/link";
+import Icon from "@/components/ui/Icon";
 import { requireMember } from "@/lib/data";
 import { accountOf, getAccount } from "@/lib/ledger";
 import { formatMoney } from "@/lib/billing";
@@ -25,22 +27,25 @@ export default async function MePage({ params }: { params: Promise<{ club: strin
   const c = `/${slug}`;
 
   return (
-    <div className="mx-auto max-w-lg">
-      <div className="flex items-center gap-4">
-        <Avatar name={member.name} photo={member.photo} size={56} />
-        <div className="min-w-0">
-          <h1 className="truncate">{member.name}</h1>
-          <p className="muted">{member.category}</p>
+    <div className="rise mx-auto max-w-lg">
+      <Link href={`${c}/profile`} className="card flex items-center gap-4 p-5">
+        <Avatar name={member.name} photo={member.photo} size={64} />
+        <div className="min-w-0 flex-1">
+          <h1 className="truncate text-[1.375rem]">{member.name}</h1>
+          <p className="mt-1">
+            <span className="pill">{member.category}</span>
+          </p>
         </div>
-      </div>
+        <Icon name="chevron" className="chev size-4" />
+      </Link>
 
       {status.blocked && (
-        <a href={`${c}/account`} className="mt-4 block rounded-xl bg-red-50 p-3 text-sm text-red-700">
+        <a href={`${c}/account`} className="note-error mt-4 block">
           Booking is paused until your bill is paid.
         </a>
       )}
 
-      <div className="mt-6 space-y-6">
+      <div className="mt-5 space-y-5">
         <RowGroup>
           <LinkRow href={`${c}/account`} icon="pay" title="My bill" fact={bill} />
           <LinkRow href={`${c}/profile`} icon="user" title="Profile and photo" />
@@ -59,7 +64,7 @@ export default async function MePage({ params }: { params: Promise<{ club: strin
         </details>
 
         <form action={signOut.bind(null, slug)}>
-          <button className="btn-quiet w-full">Sign out</button>
+          <button className="btn-quiet w-full text-muted">Sign out</button>
         </form>
       </div>
     </div>

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import BackLink from "@/components/ui/BackLink";
 import { requireMember } from "@/lib/data";
 import { courseHoles, paceMinutes } from "@/lib/course-data";
 import { teeSets } from "@/lib/scores";
@@ -14,8 +14,8 @@ export default async function CourseMapAdmin({ params }: { params: Promise<{ clu
   return (
     <div className="space-y-4">
       <div>
-        <Link href={`/${slug}/admin`} className="text-sm text-neutral-600">← Club settings</Link>
-        <h1 className="mt-2 text-xl font-semibold">Course map</h1>
+        <BackLink href={`/${slug}/admin`} label="Club settings" />
+        <h1>Course map</h1>
         <p className="mt-1 text-sm text-neutral-600">
           Walk the course with your phone and record each tee and green where you stand, or mark them on the satellite
           picture at a desk. Members see these on the Course screen.

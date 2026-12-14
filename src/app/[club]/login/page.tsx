@@ -11,17 +11,27 @@ export default async function LoginPage({ params }: { params: Promise<{ club: st
   if (member) redirect(`/${slug}`);
   if (await currentVisitor(slug)) redirect(`/${slug}/club`);
   return (
-    <div className="mx-auto max-w-sm pt-6">
+    <div className="rise mx-auto max-w-sm pt-4">
       {club.logo && (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={`${club.logo}/logo-512.png`} alt={`${club.name} logo`} width={112} height={112} className="mx-auto mb-5 size-28 rounded-3xl shadow-sm" />
+        <img
+          src={`${club.logo}/logo-512.png`}
+          alt={`${club.name} logo`}
+          width={104}
+          height={104}
+          className="mx-auto mb-6 size-26 rounded-[1.75rem] shadow-[var(--shadow-raised)] ring-1 ring-black/5"
+        />
       )}
-      <h1 className={`text-2xl font-semibold ${club.logo ? "text-center" : ""}`}>Sign in</h1>
-      <p className={`mt-1 text-neutral-600 ${club.logo ? "text-center" : ""}`}>Use the mobile number registered with {club.name}.</p>
-      <LoginForm slug={slug} testMode={otpMode() === "test"} />
-      <p className="mt-6 text-sm text-neutral-600">
+      <h1 className={club.logo ? "text-center" : ""}>Sign in</h1>
+      <p className={`mt-1.5 text-[0.9375rem] text-muted ${club.logo ? "text-center" : ""}`}>
+        Use the mobile number registered with {club.name}.
+      </p>
+      <div className="card mt-7 p-5">
+        <LoginForm slug={slug} testMode={otpMode() === "test"} />
+      </div>
+      <p className="mt-6 text-center text-sm text-muted">
         Not a member? To book a golf lesson or join the junior academy,{" "}
-        <Link href={`/${slug}/club/join`} className="text-brand underline">sign up here</Link>.
+        <Link href={`/${slug}/club/join`} className="font-medium text-brand underline underline-offset-2">sign up here</Link>.
       </p>
     </div>
   );

@@ -56,9 +56,9 @@ export default function ManageBooking({
           <h2 className="font-medium">Change players</h2>
           {players.map((p) => (
             <label key={p.id} className="card flex items-center justify-between p-3">
-              <span className={remove.includes(p.id) ? "text-neutral-400 line-through" : ""}>{p.name}</span>
+              <span className={remove.includes(p.id) ? "text-faint line-through" : ""}>{p.name}</span>
               {p.locked ? (
-                <span className="text-xs text-neutral-500">Host</span>
+                <span className="text-xs text-muted">Host</span>
               ) : (
                 <span className="flex items-center gap-2 text-sm text-red-600">
                   <input
@@ -76,7 +76,7 @@ export default function ManageBooking({
             </label>
           ))}
           {guestFeeKept && players.some((p) => p.guest) && (
-            <p className="text-xs text-neutral-500">A guest removed now still pays the guest fee.</p>
+            <p className="text-xs text-muted">A guest removed now still pays the guest fee.</p>
           )}
           <PlayerPicker
             key={players.map((p) => p.id).join()}
@@ -106,7 +106,7 @@ export default function ManageBooking({
           {cancelling ? "Cancelling…" : "Cancel booking"}
         </button>
       ) : (
-        <p className="text-center text-sm text-neutral-500">
+        <p className="text-center text-sm text-muted">
           It is less than {cutoffHours} hours to tee off. To cancel, please call the desk
           {deskPhone ? (
             <>

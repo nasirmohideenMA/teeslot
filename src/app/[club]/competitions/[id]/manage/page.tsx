@@ -63,35 +63,38 @@ export default async function ManageCompetition({
   const origin = `${h.get("x-forwarded-proto") ?? "http"}://${h.get("host")}`;
 
   return (
-    <div className="space-y-5">
+    <div className="mx-auto max-w-5xl space-y-5">
       <Link href={base} className="inline-flex min-h-11 items-center text-sm text-muted">← {comp.name}</Link>
       <div>
-        <h1>Manage: {comp.name}</h1>
-        <p className="text-sm text-neutral-600">
+        <div className="flex items-center gap-2">
+          <p className="eyebrow text-muted">Manage</p>
+          <span className="pill">
+            {comp.results_published ? "Results published" : comp.draw_published ? "Draw published" : comp.entries_open ? "Entries open" : "Entries closed"}
+          </span>
+        </div>
+        <h1 className="mt-1">{comp.name}</h1>
+        <p className="text-sm text-muted">
           {formatDate(comp.play_date, "long")} · {formatName(comp.format, comp.scoring, comp.team_size)} · {comp.entered} entered
           {comp.waiting > 0 && `, ${comp.waiting} waiting`}
-          {comp.results_published ? " · Results published" : comp.draw_published ? " · Draw published" : comp.entries_open ? " · Entries open" : " · Entries closed"}
         </p>
       </div>
-      <nav className="flex gap-1 overflow-x-auto border-b border-neutral-200 text-sm">
+      <nav className="seg">
         {TABS.filter(([k]) => !(k === "draw" && comp.format === "matchplay")).map(([k, label]) => (
-          <Link key={k} href={`${base}/manage?tab=${k}`} className={`whitespace-nowrap border-b-2 px-3 py-2 ${tab === k ? "border-brand font-medium text-brand" : "border-transparent text-neutral-600"}`}>
+          <Link key={k} href={`${base}/manage?tab=${k}`} aria-current={tab === k ? "page" : undefined}>
             {label}
           </Link>
         ))}
-        {comp.format === "matchplay" && (
-          <Link href={`${base}/bracket`} className="whitespace-nowrap border-b-2 border-transparent px-3 py-2 text-neutral-600">Bracket</Link>
-        )}
+        {comp.format === "matchplay" && <Link href={`${base}/bracket`}>Bracket</Link>}
       </nav>
 
       {tab === "entries" && (
         <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
           <section className="space-y-3">
-            {!tee && comp.format !== "matchplay" && <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">Choose the tees in Settings so handicaps can be worked out.</p>}
+            {!tee && comp.format !== "matchplay" && <p className="rounded-[var(--radius-control)] bg-amber-50 p-3 text-sm text-amber-800">Choose the tees in Settings so handicaps can be worked out.</p>}
             <EntryTable slug={slug} entries={entered} hcpOf={hcpOf} divOf={divOf} fee={comp.visitor_fee} />
             {waitlist.length > 0 && (
               <>
-                <h2 className="font-semibold">Waiting list</h2>
+                <h2 className="section-title">Waiting list</h2>
                 <EntryTable slug={slug} entries={waitlist} hcpOf={hcpOf} divOf={divOf} fee={comp.visitor_fee} />
               </>
             )}
@@ -106,7 +109,7 @@ export default async function ManageCompetition({
                   members={members.filter((m) => !entries.some((e) => e.member_id === m.id)).map((m) => ({ id: m.id, name: m.name }))}
                 />
               </ActionForm>
-              <p className="text-xs text-neutral-500">Late entries skip the field limit. The entry fee goes on the member&apos;s bill.</p>
+              <p className="text-xs text-muted">Late entries skip the field limit. The entry fee goes on the member&apos;s bill.</p>
               <h3 className="pt-2 text-sm font-semibold">Non-member</h3>
               <ActionForm action={addLateEntry.bind(null, slug, comp.id)} submit="Add non-member" quiet className="grid gap-2">
                 <input name="name" className="input" placeholder="Name" aria-label="Name" required />
@@ -159,7 +162,7 @@ export default async function ManageCompetition({
                       <ActionForm action={setGroupTime.bind(null, slug, comp.id)} submit="Set" quiet className="flex items-center gap-1 text-sm">
                         <input type="hidden" name="group" value={g.id} />
                         <input type="time" name="time" defaultValue={g.tee_time} className="input max-w-28 py-1" aria-label={`Group ${g.group_no} time`} />
-                        <span className="text-neutral-500">hole</span>
+                        <span className="text-muted">hole</span>
                         <input name="hole" defaultValue={g.start_hole} className="input max-w-14 py-1" aria-label={`Group ${g.group_no} hole`} inputMode="numeric" />
                       </ActionForm>
                     </div>
@@ -219,16 +222,16 @@ function EntryTable({
   divOf: Map<string, string | null>;
   fee: number;
 }) {
-  if (!entries.length) return <p className="text-sm text-neutral-500">No entries yet.</p>;
+  if (!entries.length) return <p className="text-sm text-muted">No entries yet.</p>;
   return (
     <div className="card overflow-x-auto">
       <table className="w-full min-w-[640px] text-sm">
         <thead>
-          <tr className="text-left text-neutral-500">
-            <th className="px-3 py-2 font-medium">Player</th>
-            <th className="px-3 py-2 font-medium">Index for this event</th>
-            <th className="px-3 py-2 text-right font-medium">Gets</th>
-            <th className="px-3 py-2 font-medium">Fee</th>
+          <tr className="text-left text-[11px] font-semibold tracking-wide text-muted uppercase">
+            <th className="px-4 py-2.5 font-semibold">Player</th>
+            <th className="px-3 py-2.5 font-semibold">Index for this event</th>
+            <th className="px-3 py-2.5 text-right font-semibold">Gets</th>
+            <th className="px-3 py-2.5 font-semibold">Fee</th>
             <th className="px-3 py-2" />
           </tr>
         </thead>
@@ -236,11 +239,11 @@ function EntryTable({
           {entries.map((e) => {
             const idx = indexOf(e);
             return (
-              <tr key={e.id} className="border-t border-neutral-100 align-top">
-                <td className="px-3 py-2">
+              <tr key={e.id} className="border-t border-line align-top">
+                <td className="px-4 py-3">
                   <div className="font-medium">{e.name}</div>
                   {e.visitor && (
-                    <div className="text-xs text-neutral-500">
+                    <div className="text-xs text-muted">
                       Non-member{e.home_club ? `, ${e.home_club}` : ""} · {e.phone}
                     </div>
                   )}
@@ -256,7 +259,7 @@ function EntryTable({
                       inputMode="decimal"
                     />
                   </ActionForm>
-                  <div className="mt-1 text-xs text-neutral-500">
+                  <div className="mt-1 text-xs text-muted">
                     {e.visitor ? "Their index" : "Club index"}: {formatIndex(e.declared_index)}
                     {e.index_override != null && " · changed for this event"}
                     {idx == null && <span className="text-amber-700"> · no handicap: plays off 0 until you set one</span>}
@@ -265,26 +268,26 @@ function EntryTable({
                 </td>
                 <td className="px-3 py-2 text-right">
                   {hcpOf.has(e.id) ? hcpText(hcpOf.get(e.id)!) : "–"}
-                  {divOf.get(e.id) && <div className="text-xs text-neutral-500">Div {divOf.get(e.id)}</div>}
+                  {divOf.get(e.id) && <div className="text-xs text-muted">Div {divOf.get(e.id)}</div>}
                 </td>
                 <td className="px-3 py-2">
                   {e.visitor ? (
                     e.paid ? (
                       <form action={markPaid.bind(null, slug, e.id, false)}>
-                        <span className="text-green-700">Paid{e.paid_method === "online" ? " online" : ""}</span>{" "}
-                        <button className="text-xs text-neutral-500 underline">undo</button>
+                        <span className="font-medium text-brand">Paid{e.paid_method === "online" ? " online" : ""}</span>{" "}
+                        <button className="text-xs text-muted underline">undo</button>
                       </form>
                     ) : fee > 0 ? (
                       <form action={markPaid.bind(null, slug, e.id, true)}>
                         <button className="btn-quiet py-1">Mark {rupees(fee)} paid</button>
                       </form>
                     ) : (
-                      <span className="text-neutral-500">Free</span>
+                      <span className="text-muted">Free</span>
                     )
                   ) : e.charge_id ? (
                     <span className="text-neutral-600">On bill</span>
                   ) : (
-                    <span className="text-neutral-500">–</span>
+                    <span className="text-muted">–</span>
                   )}
                 </td>
                 <td className="px-3 py-2 text-right">
@@ -320,7 +323,7 @@ function MoveRow({
     <li className="flex flex-wrap items-center justify-between gap-2 text-sm">
       <span>
         {team && e.team_no != null && <span className="mr-1 rounded bg-neutral-100 px-1.5 text-xs">Team {e.team_no}</span>}
-        {e.name} <span className="text-neutral-500">({hcp == null ? "–" : hcpText(hcp)})</span>
+        {e.name} <span className="text-muted">({hcp == null ? "–" : hcpText(hcp)})</span>
       </span>
       <ActionForm action={moveEntry.bind(null, slug, compId)} submit="Move" quiet className="flex items-center gap-1">
         <input type="hidden" name="entry" value={e.id} />
@@ -366,9 +369,9 @@ async function ResultsTab({
       <section className="space-y-3">
         {comp.format !== "matchplay" && (
           <>
-            <h2 className="font-semibold">Prizes</h2>
-            <ul className="card divide-y divide-neutral-100">
-              {prizes.length === 0 && <li className="p-3 text-sm text-neutral-500">No prizes yet.</li>}
+            <h2 className="section-title !mt-0">Prizes</h2>
+            <ul className="list">
+              {prizes.length === 0 && <li className="p-4 text-sm text-muted">No prizes yet.</li>}
               {prizes.map((p) => (
                 <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm">
                   <span className="font-medium">
@@ -395,13 +398,13 @@ async function ResultsTab({
                       </form>
                     )}
                     <form action={removePrize.bind(null, slug, comp.id, p.id)}>
-                      <button className="text-xs text-neutral-500 underline">remove</button>
+                      <button className="text-xs text-muted underline">remove</button>
                     </form>
                   </span>
                 </li>
               ))}
             </ul>
-            <p className="text-xs text-neutral-500">
+            <p className="text-xs text-muted">
               Gross and net winners are picked from the leaderboard (ties split by countback). A player wins only one of them: the {comp.main_prize_first} prize comes first.
             </p>
           </>
