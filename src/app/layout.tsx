@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 import "./globals.css";
 import ErrorReporter from "@/components/ErrorReporter";
+import UpdateCheck from "@/components/ui/UpdateCheck";
 
 const inter = Inter({ variable: "--font-inter", subsets: ["latin"] });
 
@@ -19,6 +20,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
     <html lang="en">
       <body className={`${inter.variable} font-sans antialiased`}>
         <ErrorReporter />
+        <UpdateCheck />
         {children}
       </body>
     </html>
