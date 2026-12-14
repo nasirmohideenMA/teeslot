@@ -37,6 +37,7 @@ export type Rules = {
   noShowAfterMin: number; // not checked in this long after tee time = "not arrived"
   reminderTime: string; // reminder goes out the evening before at this time
   confirmDays: number; // a partner has this many days to confirm a score, then it goes to the secretary
+  handicapSource: "ghin" | "club"; // net, points and competitions: official GHIN index where entered, or club handicap for all
 };
 
 export const DEFAULT_RULES: Rules = {
@@ -68,6 +69,7 @@ export const DEFAULT_RULES: Rules = {
   noShowAfterMin: 15,
   reminderTime: "19:00",
   confirmDays: 2,
+  handicapSource: "ghin",
 };
 
 export function normalizeRules(raw: unknown): Rules {
@@ -83,6 +85,7 @@ export function normalizeRules(raw: unknown): Rules {
     juniorWords: Array.isArray(r.juniorWords) ? r.juniorWords : DEFAULT_RULES.juniorWords,
     greenFees: { ...(r.greenFees ?? {}) },
     startTees: r.startTees?.length ? r.startTees : DEFAULT_RULES.startTees,
+    handicapSource: r.handicapSource === "club" ? "club" : "ghin",
   };
 }
 

@@ -44,6 +44,7 @@ export default function HoleGps({
   bag,
   heights,
   hcps,
+  hcpNote,
 }: {
   slug: string;
   memberId: string;
@@ -61,6 +62,7 @@ export default function HoleGps({
   heights: HeightGrid | null;
   /** Course handicap by member id, for net scores and points on the card. */
   hcps: Record<string, number>;
+  hcpNote?: string | null;
 }) {
   const [unit, setUnit] = useState<Unit>(prefs.unit);
   const [share, setShare] = useState(prefs.share);
@@ -321,7 +323,7 @@ export default function HoleGps({
           </Link>
         </p>
       </div>
-      {scorePar && scoreSi && <ScoreBar slug={slug} memberId={memberId} hole={n} par={scorePar} si={scoreSi} initial={card} hcps={hcps} />}
+      {scorePar && scoreSi && <ScoreBar slug={slug} memberId={memberId} hole={n} par={scorePar} si={scoreSi} initial={card} hcps={hcps} hcpNote={hcpNote} />}
     </div>
   );
 }

@@ -66,6 +66,7 @@ export default function ScoreBar({
   si,
   initial,
   hcps = {},
+  hcpNote = null,
 }: {
   slug: string;
   memberId: string;
@@ -75,6 +76,7 @@ export default function ScoreBar({
   initial: LiveCard | null;
   /** Course handicap by member id; members without one get gross only. */
   hcps?: Record<string, number>;
+  hcpNote?: string | null;
 }) {
   const hcpOf = (p: LivePlayer) => (p.memberId && p.memberId in hcps ? hcps[p.memberId] : null);
   const router = useRouter();
@@ -149,7 +151,7 @@ export default function ScoreBar({
   }
 
   const cardView = (onLeave?: () => void) => (
-    <CardView slug={slug} card={card} par={par} si={si} hcpOf={hcpOf} hole={hole} memberId={memberId} onLeave={onLeave} />
+    <CardView slug={slug} card={card} par={par} si={si} hcpOf={hcpOf} hcpNote={hcpNote} hole={hole} memberId={memberId} onLeave={onLeave} />
   );
 
   if (card.status === "finished")
@@ -565,6 +567,7 @@ function CardView({
   par,
   si,
   hcpOf,
+  hcpNote,
   hole,
   memberId,
   onLeave,
@@ -574,6 +577,7 @@ function CardView({
   par: number[];
   si: number[];
   hcpOf: (p: LivePlayer) => number | null;
+  hcpNote?: string | null;
   hole: number;
   memberId: string;
   onLeave?: () => void;
@@ -632,6 +636,7 @@ function CardView({
       <CardTotalsTable
         rows={card.players.map((p) => ({ id: p.id, name: p.memberId === memberId ? "You" : shortName(p), hcp: hcpOf(p), t: cardTotals(agreed(p), par, si, hcpOf(p)) }))}
       />
+      {hcpNote && <p className="text-xs text-muted" data-testid="hcp-note">{hcpNote}</p>}
       <p className="text-xs text-muted">
         <span className="mr-1 inline-flex size-4 items-center justify-center rounded bg-amber-400 text-[10px] font-bold text-amber-950">!</span>
         means two different scores; open that hole to agree.

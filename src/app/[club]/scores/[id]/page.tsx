@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireMember } from "@/lib/data";
-import { canConfirm, getRound, handicapOf, teeMap } from "@/lib/scores";
+import { canConfirm, getRound, handicapOf, officialIndex, teeMap } from "@/lib/scores";
 import { can } from "@/lib/permissions";
 import { acceptRound, approveRound, confirmRound } from "@/lib/score-actions";
 import CorrectRound from "@/components/scores/CorrectRound";
@@ -49,7 +49,8 @@ export default async function RoundCard({ params }: { params: Promise<{ club: st
   const tone = r.status === "confirmed" ? "bg-brand-soft text-brand" : r.status === "pending" ? "bg-amber-50 text-amber-800" : "bg-red-50 text-red-700";
   const toPar = gross - parTotal;
   // Net and Stableford points from the handicap the player had going into this round (their current one if it isn't counted yet).
-  const net = tee ? roundTotals(r, tee, await handicapOf(club.id, r.member_id, tees)) : null;
+  const official = await officialIndex(club.id, r.member_id, club.rules.handicapSource);
+  const net = tee ? roundTotals(r, tee, await handicapOf(club.id, r.member_id, tees), official) : null;
   const hcp = net?.hcp ?? null;
 
   return (
@@ -69,7 +70,7 @@ export default async function RoundCard({ params }: { params: Promise<{ club: st
         <div className="mt-4 grid grid-cols-3 divide-x divide-line border-t border-line pt-3" data-testid="round-net">
           <div className="stat py-1">
             <b>{net?.net ?? "–"}</b>
-            <span>Net{hcp != null ? ` (HC ${hcp})` : ""}</span>
+            <span>Net{hcp != null ? ` (${official != null ? "GHIN" : "club"} HC ${hcp})` : ""}</span>
           </div>
           <div className="stat py-1">
             <b className="text-brand">{net?.points ?? "–"}</b>
