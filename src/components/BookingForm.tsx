@@ -56,13 +56,13 @@ export default function BookingForm({
 
   return (
     <div className="mt-4 space-y-3">
-      <div className="inline-flex w-full rounded-lg border border-neutral-200 bg-white p-1 text-sm" role="group" aria-label="Holes">
+      <div className="inline-flex w-full rounded-lg border border-line bg-white p-1 text-sm" role="group" aria-label="Holes">
         {([18, 9] as const).map((h) => (
           <button
             key={h}
             type="button"
             onClick={() => setHoles(h)}
-            className={`flex-1 rounded-md px-4 py-1.5 ${holes === h ? "bg-brand text-white" : "text-neutral-700"}`}
+            className={`flex-1 rounded-md px-4 py-1.5 ${holes === h ? "bg-brand text-white" : "text-ink-soft"}`}
           >
             {h} holes
           </button>
@@ -80,11 +80,11 @@ export default function BookingForm({
               ))}
               <button className="card w-full p-3 text-left hover:border-brand" disabled={pending}>
                 <div className="font-medium text-brand">Book now with {g.name}</div>
-                <div className="text-xs text-neutral-500">{g.members.map((m) => (m.id === me.id ? "You" : m.name)).join(", ")}</div>
+                <div className="text-xs text-muted">{g.members.map((m) => (m.id === me.id ? "You" : m.name)).join(", ")}</div>
               </button>
             </form>
           ))}
-          <p className="text-center text-xs text-neutral-500">or pick players yourself</p>
+          <p className="text-center text-xs text-muted">or pick players yourself</p>
         </div>
       )}
 
@@ -102,12 +102,12 @@ export default function BookingForm({
                 <option key={m.id} value={m.id}>{m.name}</option>
               ))}
             </select>
-            <p className="mt-2 text-xs text-neutral-500">Staff bookings skip the booking window and limits.</p>
+            <p className="mt-2 text-xs text-muted">Staff bookings skip the booking window and limits.</p>
           </div>
         ) : (
           <div className="card p-3">
             <div className="font-medium">{me.name} (you)</div>
-            <div className="text-xs text-neutral-500">
+            <div className="text-xs text-muted">
               Member{myGreenFee > 0 ? ` · green fee ₹${myGreenFee.toLocaleString("en-IN")} + GST on your bill` : ""}
             </div>
           </div>
@@ -125,7 +125,7 @@ export default function BookingForm({
                     <option key={n} value={n}>{n === 0 ? "None" : `${n} ${n === 1 ? "buggy" : "buggies"}`}</option>
                   ))}
                 </select>
-                <p className="mt-1 text-xs text-neutral-500">
+                <p className="mt-1 text-xs text-muted">
                   {free ? `${free} free at this time` : "None free at this time"}
                   {buggies.rate ? ` · ₹${buggies.rate.toLocaleString("en-IN")} each` : ""}
                 </p>
@@ -139,7 +139,7 @@ export default function BookingForm({
                     <option key={n} value={n}>{n === 0 ? "None" : `${n} ${n === 1 ? "caddie" : "caddies"}`}</option>
                   ))}
                 </select>
-                <p className="mt-1 text-xs text-neutral-500">₹{caddieRate.toLocaleString("en-IN")} each</p>
+                <p className="mt-1 text-xs text-muted">₹{caddieRate.toLocaleString("en-IN")} each</p>
               </div>
             )}
           </div>
@@ -157,7 +157,7 @@ export default function BookingForm({
           {pending ? "Booking…" : "Confirm booking"}
         </button>
         {(guestFee > 0 || buggies?.rate || caddieRate > 0) && !staffMode && (
-          <p className="text-center text-xs text-neutral-500">Guest fees, buggies and caddies go on your club account.</p>
+          <p className="text-center text-xs text-muted">Guest fees, buggies and caddies go on your club account.</p>
         )}
       </form>
     </div>

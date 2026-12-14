@@ -1,3 +1,4 @@
+import Icon from "@/components/ui/Icon";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { clubMembers, getBooking, isStaff, requireMember } from "@/lib/data";
@@ -34,32 +35,32 @@ export default async function BookingPage({
 
   return (
     <div className="mx-auto max-w-lg">
-      <Link href={`/${slug}/golf`} className="inline-flex min-h-11 items-center text-sm text-muted">← My golf</Link>
+      <Link href={`/${slug}/golf`} className="-ml-1 inline-flex min-h-11 items-center gap-1 text-sm text-muted hover:text-ink"><Icon name="back" className="size-4" />My golf</Link>
       {isNew && (
-        <p className="mt-3 rounded-lg bg-green-50 p-3 text-green-800">You&apos;re booked. See you on the tee!</p>
+        <p className="mt-3 rounded-lg bg-brand-soft p-3 text-brand-dark">You&apos;re booked. See you on the tee!</p>
       )}
       {b.status === "cancelled" && (
-        <p className="mt-3 rounded-lg bg-neutral-100 p-3">This booking was cancelled{b.cancel_reason ? `: ${b.cancel_reason}` : ""}.</p>
+        <p className="mt-3 rounded-lg bg-sunken/60 p-3">This booking was cancelled{b.cancel_reason ? `: ${b.cancel_reason}` : ""}.</p>
       )}
 
       <div className="card mt-3 p-4">
-        <div className="text-sm text-neutral-500">{formatDate(b.play_date, "long")}</div>
+        <div className="text-sm text-muted">{formatDate(b.play_date, "long")}</div>
         <div className="text-2xl font-semibold">{formatTime(b.tee_time)}</div>
-        <div className="text-sm text-neutral-600">
+        <div className="text-sm text-muted">
           Starting at hole {b.start_tee} · {b.holes} holes
           {b.buggies ? ` · ${b.buggies} ${b.buggies === 1 ? "buggy" : "buggies"}` : ""}
           {b.caddies ? ` · ${b.caddies} ${b.caddies === 1 ? "caddie" : "caddies"}` : ""}
         </div>
-        <ul className="mt-3 space-y-1 border-t border-neutral-100 pt-3">
+        <ul className="mt-3 space-y-1 border-t border-line/70 pt-3">
           {b.players.map((p) => (
             <li key={p.id} className="flex justify-between">
               <span>{p.name}</span>
-              <span className="text-sm text-neutral-500">{p.is_guest ? "Guest" : "Member"}</span>
+              <span className="text-sm text-muted">{p.is_guest ? "Guest" : "Member"}</span>
             </li>
           ))}
         </ul>
         {guests.length > 0 && fee > 0 && owner && (
-          <p className="mt-3 text-sm text-neutral-600">
+          <p className="mt-3 text-sm text-muted">
             Guest fees: ₹{(guests.length * fee).toLocaleString("en-IN")} + GST, added to{" "}
             {b.booked_by === member.id ? "your club account" : `${b.booked_by_name}'s club account`}.
           </p>

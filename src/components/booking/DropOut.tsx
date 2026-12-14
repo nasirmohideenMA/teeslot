@@ -11,7 +11,7 @@ export default function DropOut({ slug, bookingId, booker }: { slug: string; boo
   if (state?.ok) return <div className="mt-6"><Message state={state} /></div>;
   return (
     <div className="mt-6 space-y-2">
-      <p className="text-sm text-neutral-600">Booked by {booker}. Can&apos;t make it?</p>
+      <p className="text-sm text-muted">Booked by {booker}. Can&apos;t make it?</p>
       <button
         className="w-full rounded-lg border border-red-200 bg-white px-4 py-2.5 font-medium text-red-700"
         disabled={busy}

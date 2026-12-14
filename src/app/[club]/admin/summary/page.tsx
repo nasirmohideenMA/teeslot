@@ -1,3 +1,4 @@
+import BackLink from "@/components/ui/BackLink";
 import Link from "next/link";
 import { requirePermission } from "@/lib/data";
 import { guestMonths, monthRows } from "@/lib/booking-data";
@@ -23,8 +24,7 @@ export default async function Summary({
   searchParams: Promise<{ month?: string }>;
 }) {
   const slug = (await params).club;
-  const { club, member, now } = await requirePermission(slug, "reports"); // committee: view only
-  const admin = member.role === "admin";
+  const { club, now } = await requirePermission(slug, "reports"); // committee: view only
   const sp = await searchParams;
   const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(sp.month ?? "") ? sp.month! : now.date.slice(0, 7);
   const [rows, guests] = await Promise.all([monthRows(club.id, month), guestMonths(club.id, month)]);
@@ -34,9 +34,7 @@ export default async function Summary({
 
   return (
     <div className="mx-auto max-w-2xl">
-      <Link href={`/${slug}${admin ? "/admin" : "/manage"}`} className="inline-flex min-h-11 items-center text-sm text-muted">
-        ← {admin ? "Club settings" : "Club at a glance"}
-      </Link>
+      <BackLink href={`/${slug}/manage`} label="Manage" />
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <h1 className="mr-auto">Monthly summary · {monthName(month)}</h1>
         <Link className="btn-quiet" href={`/${slug}/admin/summary?month=${shift(month, -1)}`}>‹ Prev</Link>

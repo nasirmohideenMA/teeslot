@@ -1,4 +1,4 @@
-import Link from "next/link";
+import BackLink from "@/components/ui/BackLink";
 import { requirePermission } from "@/lib/data";
 import EventForm from "@/components/events/EventForm";
 
@@ -7,8 +7,8 @@ export default async function NewEvent({ params }: { params: Promise<{ club: str
   await requirePermission(slug, "events");
   return (
     <div className="mx-auto max-w-lg">
-      <Link href={`/${slug}/events`} className="inline-flex min-h-11 items-center text-sm text-muted">← Events</Link>
-      <h1 className="mt-2">New event</h1>
+      <BackLink href={`/${slug}/events`} label="Events" />
+      <h1>New event</h1>
       <EventForm
         slug={slug}
         id={null}

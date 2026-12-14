@@ -1,3 +1,4 @@
+import Icon from "@/components/ui/Icon";
 import Link from "next/link";
 import { db } from "@/lib/db";
 import { requireMember } from "@/lib/data";
@@ -23,13 +24,13 @@ export default async function Notices({ params }: { params: Promise<{ club: stri
     <div className={editor ? "grid gap-8 lg:grid-cols-[1fr_24rem]" : "mx-auto max-w-lg"}>
       <section>
         <h1>Notices</h1>
-        {live.length === 0 && <p className="mt-3 text-sm text-neutral-600">No notices right now.</p>}
+        {live.length === 0 && <p className="mt-3 text-sm text-muted">No notices right now.</p>}
         <div className="mt-3 space-y-3">
           {(editor ? all : live).map((n) => (
             <div key={n.id} className={noticeLive(n, now.date) ? "" : "opacity-50"}>
               <NoticeCard slug={slug} n={n} />
               {editor && (
-                <div className="mt-1 flex flex-wrap items-center gap-3 px-1 text-xs text-neutral-500">
+                <div className="mt-1 flex flex-wrap items-center gap-3 px-1 text-xs text-muted">
                   <span>
                     {n.created_by_name ? `By ${n.created_by_name}` : ""}
                     {n.expires_on ? ` · ${noticeLive(n, now.date) ? "shows until" : "ended"} ${formatDate(n.expires_on)}` : ""}
@@ -45,7 +46,7 @@ export default async function Notices({ params }: { params: Promise<{ club: stri
       </section>
       {editor && (
         <section>
-          <Link href={`/${slug}/club`} className="inline-flex min-h-11 items-center text-sm text-muted">← Club</Link>
+          <Link href={`/${slug}/club`} className="-ml-1 inline-flex min-h-11 items-center gap-1 text-sm text-muted hover:text-ink"><Icon name="back" className="size-4" />Club</Link>
           <h2 className="mt-2 text-lg font-semibold">Post a notice</h2>
           <ActionForm action={postNotice.bind(null, slug)} submit="Post notice" reset className="card mt-2 space-y-3 p-4">
             <div>

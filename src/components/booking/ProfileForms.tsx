@@ -108,7 +108,7 @@ export function ChangeRequestForm({ slug }: { slug: string }) {
 export function DeleteRequest({ slug, pending: already }: { slug: string; pending: boolean }) {
   const [state, setState] = useState<FormState>();
   const [busy, start] = useTransition();
-  if (already && !state) return <p className="text-sm text-neutral-600">Your deletion request is with the club secretary.</p>;
+  if (already && !state) return <p className="text-sm text-muted">Your deletion request is with the club secretary.</p>;
   return (
     <div className="space-y-2">
       {!state?.ok && (

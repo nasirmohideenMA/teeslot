@@ -1,4 +1,4 @@
-import Link from "next/link";
+import BackLink from "@/components/ui/BackLink";
 import { requireMember } from "@/lib/data";
 import { db } from "@/lib/db";
 import { handleRequest } from "@/lib/booking-actions";
@@ -14,8 +14,8 @@ export default async function Requests({ params }: { params: Promise<{ club: str
   const date = (s: string) => new Date(s).toLocaleDateString("en-IN", { timeZone: club.timezone, dateStyle: "medium" });
   return (
     <div className="mx-auto max-w-2xl">
-      <Link href={`/${slug}/admin`} className="inline-flex min-h-11 items-center text-sm text-muted">← Club settings</Link>
-      <h1 className="mt-2">Member requests</h1>
+      <BackLink href={`/${slug}/admin`} label="Club settings" />
+      <h1>Member requests</h1>
       <p className="muted mt-1">Deleting data keeps bills and payments, as the law requires.</p>
       <ul className="card mt-4 divide-y divide-neutral-100">
         {rows.map((r) => (

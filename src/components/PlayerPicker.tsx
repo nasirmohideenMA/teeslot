@@ -76,18 +76,18 @@ export default function PlayerPicker({
               autoComplete="off"
             />
             {matches.length > 0 && (
-              <ul className="mt-1 divide-y rounded-lg border border-neutral-200">
+              <ul className="mt-1 divide-y rounded-lg border border-line">
                 {matches.map((m) => (
                   <li key={m.id}>
                     <button
                       type="button"
-                      className="w-full px-3 py-2 text-left hover:bg-neutral-50"
+                      className="w-full px-3 py-2 text-left hover:bg-canvas"
                       onClick={() => {
                         setPicked([...picked, m]);
                         setQuery("");
                       }}
                     >
-                      {m.name} <span className="text-xs text-neutral-500">{m.category}</span>
+                      {m.name} <span className="text-xs text-muted">{m.category}</span>
                     </button>
                   </li>
                 ))}
@@ -128,7 +128,7 @@ export default function PlayerPicker({
             />
           </div>
           )}
-          {slotsLeft <= 8 && <p className="text-xs text-neutral-500">{left} more {left === 1 ? "player" : "players"} can join.</p>}
+          {slotsLeft <= 8 && <p className="text-xs text-muted">{left} more {left === 1 ? "player" : "players"} can join.</p>}
         </div>
       )}
     </div>
@@ -150,7 +150,7 @@ function Row({
     <div className="card flex items-center justify-between p-3">
       <div>
         <div className="font-medium">{label}</div>
-        <div className="text-xs text-neutral-500">{sub}</div>
+        <div className="text-xs text-muted">{sub}</div>
       </div>
       <button type="button" onClick={onRemove} className="text-sm text-red-600">Remove</button>
       {children}
