@@ -86,6 +86,8 @@ export default function HoleGps({
   const [gpsError, setGpsError] = useState<string | null>(null);
   const [tapped, setTapped] = useState<LatLng | null>(null);
   const [onHole, setOnHole] = useState<number | null>(null);
+  // The group ahead (an unnamed position), sent back while this player shares their own location.
+  const [ahead, setAhead] = useState<(LatLng & { hole: number; metres: number }) | null>(null);
   // The player's own tee first, so "from the tee" and the hole length are from their tee.
   const hole = useMemo(() => {
     const i = teeName ? mapHole.tees.findIndex((t) => t.name.toLowerCase() === teeName.toLowerCase()) : -1;
@@ -125,7 +127,11 @@ export default function HoleGps({
       const f = fixRef.current;
       if (!f || stop) return;
       postPosition(slug, f)
-        .then((r) => !stop && "hole" in r && setOnHole(r.hole))
+        .then((r) => {
+          if (stop || !("hole" in r)) return;
+          setOnHole(r.hole);
+          setAhead(r.ahead ?? null);
+        })
         .catch(() => {});
     };
     send();
@@ -272,6 +278,7 @@ export default function HoleGps({
         greenClub={club}
         toPoint={measure ? { metres: measure.toPoint, club: clubToPoint } : null}
         rings={layers.rings}
+        ahead={share && ahead && (ahead.hole === n || ahead.hole === next) ? ahead : null}
         reach={reachList}
       />
 
@@ -456,7 +463,10 @@ export default function HoleGps({
             <label className="flex items-start justify-between gap-3">
               <span>
                 Share my location with the club
-                <span className="block text-xs text-muted">Helps the desk keep play moving. Only sent while this screen is open; kept for one day.</span>
+                <span className="block text-xs text-muted">
+                  Helps the desk keep play moving, and shows you the group ahead. Players behind see you only as an unnamed dot. Only
+                  sent while this screen is open; kept for one day.
+                </span>
               </span>
               <input
                 type="checkbox"
@@ -466,7 +476,10 @@ export default function HoleGps({
                 onChange={(e) => {
                   const on = e.target.checked;
                   setShare(on);
-                  if (!on) setOnHole(null);
+                  if (!on) {
+                    setOnHole(null);
+                    setAhead(null);
+                  }
                   setShareLocation(slug, on).catch(() => {});
                 }}
               />
@@ -558,6 +571,7 @@ function HoleMapView({
   toPoint,
   rings = false,
   reach = null,
+  ahead = null,
 }: {
   hole: HoleMap;
   origin: LatLng | null;
@@ -576,6 +590,8 @@ function HoleMapView({
   rings?: boolean;
   /** Clubs to draw as arcs from where the player stands. */
   reach?: { name: string; metres: number }[] | null;
+  /** The group ahead: an unnamed dot with how far away it is. */
+  ahead?: (LatLng & { hole: number; metres: number }) | null;
 }) {
   const moveRef = useRef(onMovePoint);
   moveRef.current = onMovePoint;
@@ -726,6 +742,23 @@ function HoleMapView({
     };
   }, [ready, hole, origin, rings, reach, unit]);
 
+  // The group ahead, as an unnamed purple dot with its distance (and hole, when it is on the next one).
+  useEffect(() => {
+    if (!ready || !ahead) return;
+    const { L, map } = ready;
+    const g = L.layerGroup().addTo(map);
+    try {
+      L.marker(ll(ahead), { icon: dot(L, "#7c3aed", "", 16), keyboard: false, interactive: false, zIndexOffset: 550 }).addTo(g);
+      const label = `Group ahead ${num(ahead.metres, unit)}${ahead.hole !== hole.hole ? ` · hole ${ahead.hole}` : ""}`;
+      L.marker(ll(ahead), { icon: tag(L, label, "#ede9fe", "below"), keyboard: false, interactive: false }).addTo(g);
+    } catch {
+      g.clearLayers();
+    }
+    return () => {
+      g.remove();
+    };
+  }, [ready, ahead, unit, hole]);
+
   // Close to the green (50 yards), zoom in on it once, so the player sees its shape and where they stand.
   const closeUp = useRef<number | null>(null);
   useEffect(() => {
@@ -872,8 +905,9 @@ function LayerSwitch({ on, onChange, label }: { on: boolean; onChange: () => voi
 }
 
 /** A small text label on the map (ring yardage, club name), readable over grass and trees. */
-function tag(L: L, text: string, colour: string, align: "centre" | "right" = "centre") {
+function tag(L: L, text: string, colour: string, align: "centre" | "right" | "below" = "centre") {
   const x = align === "right" ? "-100%" : "-50%";
-  const html = `<div style="position:absolute;left:0;top:0;transform:translate(${x},-50%);white-space:nowrap;color:${colour};font:700 12px/1 system-ui;text-shadow:0 1px 2px rgba(0,0,0,.9),0 0 4px rgba(0,0,0,.6)">${esc(text)}</div>`;
+  const y = align === "below" ? "14px" : "-50%";
+  const html = `<div style="position:absolute;left:0;top:0;transform:translate(${x},${y});white-space:nowrap;color:${colour};font:700 12px/1 system-ui;text-shadow:0 1px 2px rgba(0,0,0,.9),0 0 4px rgba(0,0,0,.6)">${esc(text)}</div>`;
   return L.divIcon({ className: "", iconSize: [0, 0], iconAnchor: [0, 0], html });
 }
