@@ -291,6 +291,7 @@ export async function addLateEntry(slug: string, compId: string, _: FormState, f
   const { club, member, now, comp } = await manageable(slug, compId);
   if (comp.results_published) return { error: "Results are already published." };
   const memberId = str(form, "member_id");
+  if (form.has("member_id") && !memberId) return { error: "Choose a member." };
   try {
     await db().begin(async (tx) => {
       if (memberId) {
@@ -484,7 +485,7 @@ export async function makeDraw(slug: string, compId: string): Promise<FormState>
   refresh(slug);
   return {
     ok:
-      `Draw made: ${groups.length} groups. The tee sheet is blocked ${span ? `${formatTime(span.start)} to ${formatTime(span.end)}` : ""}.` +
+      `Draw made: ${groups.length} ${groups.length === 1 ? "group" : "groups"}. The tee sheet is blocked ${span ? `${formatTime(span.start)} to ${formatTime(span.end)}` : ""}.` +
       (clash[0].n ? ` Note: ${clash[0].n} existing booking${clash[0].n === 1 ? " is" : "s are"} in that time. Please move them on the tee sheet.` : ""),
   };
 }
@@ -591,6 +592,7 @@ export async function saveHole(
   if (!comp) return { error: "Competition not found." };
   if (comp.results_published) return { error: "Results are published, so scores are closed." };
   if (!(Number.isInteger(hole) && hole >= 1 && hole <= 18)) return { error: "Bad hole." };
+  if (comp.play_date > clubNow(club.timezone).date) return { error: "Scores can be entered on the day of the competition." };
   const staff = can(member, "tournaments");
   const group = await sql`select id, member_id, team_no from comp_entries where competition_id = ${comp.id} and group_no = ${groupNo} and status = 'entered'`;
   const inGroup = group.some((e) => e.member_id === member.id);
@@ -681,6 +683,7 @@ export async function setPrizeWinner(slug: string, compId: string, prizeId: stri
  */
 export async function publishResults(slug: string, compId: string): Promise<FormState> {
   const { club, comp } = await manageable(slug, compId);
+  if (comp.format !== "matchplay" && comp.play_date > clubNow(club.timezone).date) return { error: "Results can be published once the competition has been played." };
   const first = !comp.results_published;
   let summary: string[] = [];
   let rounds = 0;

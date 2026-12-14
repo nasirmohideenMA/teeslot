@@ -25,6 +25,7 @@ import { formatDate, formatTime } from "@/lib/time";
 import ActionButton from "@/components/competitions/ActionButton";
 import ActionForm from "@/components/competitions/ActionForm";
 import CompetitionForm from "@/components/competitions/CompetitionForm";
+import MemberSearch from "@/components/MemberSearch";
 
 const TABS = [
   ["entries", "Entries"],
@@ -98,15 +99,12 @@ export default async function ManageCompetition({
           <aside className="space-y-4">
             <div className="card space-y-3 p-4">
               <h2 className="font-semibold">Add a late entry</h2>
-              <ActionForm action={addLateEntry.bind(null, slug, comp.id)} submit="Add member" className="flex flex-wrap gap-2">
-                <select name="member_id" className="input" aria-label="Member" required defaultValue="">
-                  <option value="" disabled>Choose a member…</option>
-                  {members
-                    .filter((m) => !entries.some((e) => e.member_id === m.id))
-                    .map((m) => (
-                      <option key={m.id} value={m.id}>{m.name}</option>
-                    ))}
-                </select>
+              <ActionForm action={addLateEntry.bind(null, slug, comp.id)} submit="Add member" className="space-y-2">
+                <MemberSearch
+                  name="member_id"
+                  label="Member"
+                  members={members.filter((m) => !entries.some((e) => e.member_id === m.id)).map((m) => ({ id: m.id, name: m.name }))}
+                />
               </ActionForm>
               <p className="text-xs text-neutral-500">Late entries skip the field limit. The entry fee goes on the member&apos;s bill.</p>
               <h3 className="pt-2 text-sm font-semibold">Non-member</h3>

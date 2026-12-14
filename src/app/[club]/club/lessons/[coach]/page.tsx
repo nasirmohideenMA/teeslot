@@ -20,11 +20,23 @@ export default async function CoachCalendar({
   const coach = await getCoach(club.id, coachId);
   if (!coach || !coach.active) notFound();
   const dates = lessonDates(extras, now.date);
-  const date = sp.date && dates.includes(sp.date) ? sp.date : dates[0];
-  const [hours, busy] = await Promise.all([coachHours(coach.id), coachLessons(coach.id, date, date)]);
-  const slots = lessonSlots(hours, date, coach.lesson_minutes, busy, now);
-  const time = sp.time && slots.includes(sp.time) ? sp.time : null;
+  const hours = await coachHours(coach.id);
   const workDays = new Set(hours.map((h) => h.weekday));
+  const works = (d: string) => workDays.has(new Date(`${d}T00:00:00Z`).getUTCDay());
+  const freeOn = async (d: string) => lessonSlots(hours, d, coach.lesson_minutes, await coachLessons(coach.id, d, d), now);
+  // With no day picked, open on the first day the coach has a free time (not on a day off or a finished today).
+  let date = sp.date && dates.includes(sp.date) ? sp.date : "";
+  if (!date) {
+    for (const d of dates.filter(works).slice(0, 7)) {
+      if ((await freeOn(d)).length) {
+        date = d;
+        break;
+      }
+    }
+  }
+  date ||= dates[0];
+  const slots = await freeOn(date);
+  const time = sp.time && slots.includes(sp.time) ? sp.time : null;
   const total = coach.lesson_fee + gstOn(coach.lesson_fee, club.billing.gstRate);
   const q = (d: string, t?: string) => `/${slug}/club/lessons/${coach.id}?date=${d}${t ? `&time=${t}` : ""}`;
 
@@ -44,7 +56,7 @@ export default async function CoachCalendar({
             {dates.map((d) => {
               const [wd, rest] = formatDate(d).split(", ");
               const on = d === date;
-              const off = !workDays.has(new Date(`${d}T00:00:00Z`).getUTCDay());
+              const off = !works(d);
               return (
                 <Link
                   key={d}

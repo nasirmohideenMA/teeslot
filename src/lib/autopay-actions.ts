@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "./db";
 import { requireMember, requirePermission } from "./data";
 import { accountOf } from "./ledger";
-import { formatMoney, rupeesToPaise } from "./billing";
+import { formatMoney, paiseFromInput, rupeesToPaise } from "./billing";
 import { SCOPE_LABELS, type Scope } from "./autopay";
 import { autopayMode, cancelMandate as providerCancel, createMandate } from "./autopay-provider";
 import { runAccountsJobs } from "./jobs/accounts";
@@ -17,7 +17,7 @@ export async function setupMandate(slug: string, _: FormState, form: FormData): 
   const accountId = accountOf(member);
   if (accountId !== member.id) return { error: "UPI Autopay is set up by the member who pays the family's bill." };
   const scope: Scope = form.get("scope") === "dues_and_balance" ? "dues_and_balance" : "dues";
-  const max = rupeesToPaise(Number(String(form.get("max") ?? "").replace(/[^\d.]/g, "")));
+  const max = paiseFromInput(form.get("max"));
   const upi = String(form.get("upi") ?? "").trim() || null;
   if (!(max >= 100)) return { error: "Enter the most that can be collected at one time." };
   if (max > rupeesToPaise(100000)) return { error: "UPI Autopay can collect at most ₹1,00,000 at a time." };
