@@ -45,6 +45,7 @@ export default function HoleGps({
   holes,
   teeName,
   par,
+  yards = null,
   prefs,
   today,
   card,
@@ -65,6 +66,8 @@ export default function HoleGps({
   teeName?: string | null;
   holes: HoleMap[];
   par: number | null;
+  /** Scorecard yards for this hole on the player's tees (the map's straight line otherwise). */
+  yards?: number | null;
   prefs: { unit: Unit; share: boolean };
   today: string;
   card: LiveCard | null;
@@ -147,7 +150,8 @@ export default function HoleGps({
   const good = fix && fix.accuracy <= WEAK_GPS_METRES ? fix : null;
   const dist = useMemo(() => holeDistances(hole, good, holes), [hole, good, holes]);
   const middle = greenMiddle(hole);
-  const length = hole.tees[0] && middle ? haversine(hole.tees[0], middle) : null;
+  // The scorecard length when the club has it: the straight line on the map is shorter on doglegs.
+  const length = yards ? yards * 0.9144 : hole.tees[0] && middle ? haversine(hole.tees[0], middle) : null;
   const measure =
     tapped && dist.origin ? { toPoint: haversine(dist.origin, tapped), toGreen: middle ? haversine(tapped, middle) : null } : null;
   const hazards = [...dist.hazards].sort((a, b) => a.distance - b.distance);

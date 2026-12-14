@@ -21,7 +21,7 @@ export type Round = RoundIn & {
 
 export async function teeSets(clubId: string, all = false): Promise<TeeSet[]> {
   const rows = await db()`
-    select id, name, rating::float8 as rating, slope, par, stroke_index from tee_sets
+    select id, name, rating::float8 as rating, slope, par, stroke_index, yards, ladies_rating::float8 as ladies_rating, ladies_slope from tee_sets
     where club_id = ${clubId} ${all ? db()`` : db()`and active`} order by rating desc, name`;
   return rows as unknown as TeeSet[];
 }

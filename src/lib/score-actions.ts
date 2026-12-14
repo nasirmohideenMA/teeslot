@@ -18,17 +18,28 @@ export async function saveTeeSet(slug: string, _: FormState, form: FormData): Pr
   const slope = Number(form.get("slope"));
   const par = parseHoles(String(form.get("par") ?? ""));
   const si = parseHoles(String(form.get("strokeIndex") ?? ""));
+  const yardsText = String(form.get("yards") ?? "").trim();
+  const yards = yardsText ? parseHoles(yardsText) : null;
+  const lr = String(form.get("ladiesRating") ?? "").trim();
+  const ls = String(form.get("ladiesSlope") ?? "").trim();
+  const ladiesRating = lr ? Number(lr) : null;
+  const ladiesSlope = ls ? Number(ls) : null;
   if (!name) return { error: "Give the tees a name, e.g. White." };
   if (!(rating >= 50 && rating <= 85)) return { error: "Course rating should be a number like 70.4." };
   if (!(Number.isInteger(slope) && slope >= 55 && slope <= 155)) return { error: "Slope is a whole number from 55 to 155 (113 is average)." };
   if (!par || par.some((p) => p < 3 || p > 6)) return { error: "Par needs 18 numbers, each 3, 4, 5 or 6." };
   if (!si || [...si].sort((a, b) => a - b).some((n, i) => n !== i + 1))
     return { error: "Stroke index needs the numbers 1 to 18, each used once." };
+  if (yardsText && (!yards || yards.some((y) => y < 50 || y > 700))) return { error: "Yards need 18 numbers, one per hole, or leave the box empty." };
+  if (ladiesRating != null && !(ladiesRating >= 50 && ladiesRating <= 85)) return { error: "Ladies' rating should be a number like 72.1." };
+  if (ladiesSlope != null && !(Number.isInteger(ladiesSlope) && ladiesSlope >= 55 && ladiesSlope <= 155))
+    return { error: "Ladies' slope is a whole number from 55 to 155." };
   await db()`
-    insert into tee_sets (club_id, name, rating, slope, par, stroke_index)
-    values (${club.id}, ${name}, ${rating}, ${slope}, ${par}, ${si})
+    insert into tee_sets (club_id, name, rating, slope, par, stroke_index, yards, ladies_rating, ladies_slope)
+    values (${club.id}, ${name}, ${rating}, ${slope}, ${par}, ${si}, ${yards}, ${ladiesRating}, ${ladiesSlope})
     on conflict (club_id, name) do update set rating = excluded.rating, slope = excluded.slope,
-      par = excluded.par, stroke_index = excluded.stroke_index, active = true`;
+      par = excluded.par, stroke_index = excluded.stroke_index, yards = excluded.yards,
+      ladies_rating = excluded.ladies_rating, ladies_slope = excluded.ladies_slope, active = true`;
   revalidatePath(`/${slug}`, "layout");
   return { ok: `${name} tees saved.` };
 }
