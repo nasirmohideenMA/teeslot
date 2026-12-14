@@ -68,3 +68,20 @@ test("weather helpers read MET Norway answers", async () => {
   assert.equal(parseMet({}), null);
   assert.deepEqual(gridCentre({ west: 74.89, north: 12.93, step: 0.0002777778, cols: 33, rows: 33 }), { lat: 12.9254, lng: 74.8946 });
 });
+
+test("weather series keeps hourly and six-hourly steps", async () => {
+  const { parseMetSeries } = await import("../src/lib/weather");
+  const step = (time: string, k: "next_1_hours" | "next_6_hours" | null, rain = 0) => ({
+    time,
+    data: {
+      instant: { details: { air_temperature: 25, relative_humidity: 80, wind_speed: 2, wind_from_direction: 90 } },
+      ...(k ? { [k]: { summary: { symbol_code: "rain" }, details: { precipitation_amount: rain } } } : {}),
+    },
+  });
+  const s = parseMetSeries({ properties: { timeseries: [step("2026-12-14T18:00:00Z", "next_1_hours", 0.44), step("2026-12-17T00:00:00Z", "next_6_hours"), step("2026-12-24T00:00:00Z", null)] } });
+  assert.equal(s.length, 2);
+  assert.equal(s[0].hours, 1);
+  assert.equal(s[0].rainMm, 0.4);
+  assert.equal(s[1].hours, 6);
+  assert.equal(s[1].windFrom, "E");
+});

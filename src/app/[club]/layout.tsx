@@ -51,7 +51,7 @@ export default async function ClubLayout({
   const manage = !!member && member.role !== "member";
   const tabs: Tab[] = member
     ? [
-        { href: "", label: "Home", icon: "home", match: ["", "/golf", "/bookings", "/scores", "/competitions", "/course"] },
+        { href: "", label: "Home", icon: "home", match: ["", "/golf", "/bookings", "/scores", "/competitions", "/course", "/weather"] },
         { href: "/club", label: "Club", icon: "pillars", match: ["/club", "/tee-times", "/book", "/slot", "/checkin", "/events", "/games", "/leagues", "/directory", "/players", "/sponsor"] },
         { href: "/play", label: "Play", icon: "play", match: ["/play"], primary: true },
         { href: "/me", label: "Me", icon: "me", match: ["/me", "/account", "/profile", "/invoices", "/groups", "/privacy", "/bag"] },

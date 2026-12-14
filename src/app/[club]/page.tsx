@@ -86,6 +86,29 @@ export default async function Home({
 
   return (
     <div className="rise mx-auto max-w-lg space-y-3">
+      {/* Weather on the course: one slim line; tap for the forecast. */}
+      {(weather || altitude != null) && (
+        <Link
+          href={`${c}/weather`}
+          className="-mt-1 flex min-h-11 items-center gap-2.5 rounded-full border border-line/70 bg-white/70 px-3.5 text-sm shadow-[var(--shadow-card)] backdrop-blur"
+          data-testid="home-weather"
+        >
+          <Icon name="sun" className="size-[1.125rem] shrink-0 text-brand" />
+          {weather ? (
+            <span className="num flex min-w-0 flex-1 items-center gap-2.5 truncate">
+              <b className="font-semibold">{weather.now.temp}°</b>
+              <span className="truncate text-ink-soft">{weather.now.sky}</span>
+              <span className="shrink-0 text-muted">{weather.now.humidity}%</span>
+              <span className="shrink-0 text-muted">
+                {weather.now.windKmh} km/h{weather.now.windKmh > 0 ? ` ${weather.now.windFrom}` : ""}
+              </span>
+            </span>
+          ) : (
+            <span className="num min-w-0 flex-1 truncate text-muted">Altitude about {altitude} m</span>
+          )}
+          <Icon name="chevron" className="chev size-4" />
+        </Link>
+      )}
       {/* Who: photo, full name, member number and handicap. */}
       <Link href={`${c}/me`} className="mb-2 flex items-center gap-4 py-1" data-testid="home-head">
         <Avatar name={member.name} photo={member.photo} size={60} />
@@ -259,45 +282,6 @@ export default async function Home({
         </Panel>
       )}
 
-      {(weather || altitude != null) && (
-        <section className="card p-4" data-testid="home-weather">
-          <span className="eyebrow block text-muted">On the course</span>
-          {weather ? (
-            <div className="mt-2 flex items-center gap-4">
-              <span className="flex size-12 shrink-0 items-center justify-center rounded-full bg-brand-soft text-brand">
-                <Icon name="sun" className="size-6" />
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="num block text-[1.75rem] leading-none font-semibold tracking-tight">{weather.temp}°C</span>
-                <span className="mt-1 block truncate text-sm text-muted">{weather.sky}</span>
-              </span>
-            </div>
-          ) : null}
-          <dl className={`num grid grid-cols-3 gap-2 text-sm ${weather ? "mt-4 border-t border-line/70 pt-3" : "mt-2"}`}>
-            {weather && (
-              <>
-                <div>
-                  <dt className="text-xs text-muted">Humidity</dt>
-                  <dd className="font-semibold">{weather.humidity}%</dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-muted">Wind</dt>
-                  <dd className="font-semibold">
-                    {weather.windKmh} km/h {weather.windKmh > 0 ? weather.windFrom : ""}
-                  </dd>
-                </div>
-              </>
-            )}
-            {altitude != null && (
-              <div>
-                <dt className="text-xs text-muted">Altitude</dt>
-                <dd className="font-semibold">{altitude} m</dd>
-              </div>
-            )}
-          </dl>
-          {weather && <p className="mt-3 text-[0.6875rem] text-faint">Weather: MET Norway</p>}
-        </section>
-      )}
     </div>
   );
 }
