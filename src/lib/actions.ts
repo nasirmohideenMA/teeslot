@@ -8,6 +8,7 @@ import {
   canMemberCancel,
   minutesUntil,
   normalizeRules,
+  refundsGuestFee,
   blockFor,
   checkBooking,
   guestFeeFor,
@@ -281,7 +282,9 @@ export async function updatePlayers(slug: string, bookingId: string, _: FormStat
   const [me] = await db()`select name from members where id = ${member.id}`;
   await db().begin(async (tx) => {
     if (remove.length) {
-      await creditGuests(tx, club, now.date, remove, "Guest removed from booking", member.id);
+      // Inside the cancel limit the club may keep the guest fee on the bill.
+      if (refundsGuestFee(club.rules, now, b.play_date, b.tee_time, staff))
+        await creditGuests(tx, club, now.date, remove, "Guest removed from booking", member.id);
       await creditBookingExtras(tx, club, now.date, { playerIds: remove }, "Player removed from booking", member.id);
       await tx`delete from booking_players where booking_id = ${b.id} and id in ${tx(remove)}`;
     }

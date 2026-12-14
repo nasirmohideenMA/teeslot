@@ -258,6 +258,7 @@ export async function saveBookingSettings(slug: string, _: FormState, form: Form
     ...club.rules,
     noGuestTimes: noGuest.windows,
     guestMonthlyLimit: num("guestMonthlyLimit"),
+    lateGuestRefund: str("lateGuestRefund") !== "0",
     juniorWords: str("juniorWords").split(",").map((s) => s.trim()).filter(Boolean),
     juniorTimes: juniorTimes.windows,
     greenFees: fees.fees,

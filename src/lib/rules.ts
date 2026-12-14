@@ -25,6 +25,7 @@ export type Rules = {
   guestFeeWeekend: number;
   noGuestTimes: TimeWindow[]; // guests may not play in these hours (empty = any time)
   guestMonthlyLimit: number; // rounds per month for the same guest (0 = no limit)
+  lateGuestRefund: boolean; // a guest removed inside the cancel limit: true = fee taken off the bill, false = fee stays
   juniorWords: string[]; // a category containing any of these words is a junior category
   juniorTimes: TimeWindow[]; // when juniors may book on their own (empty = any time)
   greenFees: Record<string, CategoryFee>; // categories that pay a green fee per round, rupees
@@ -55,6 +56,7 @@ export const DEFAULT_RULES: Rules = {
   guestFeeWeekend: 0,
   noGuestTimes: [],
   guestMonthlyLimit: 0,
+  lateGuestRefund: true,
   juniorWords: ["Junior"],
   juniorTimes: [],
   greenFees: {},
@@ -211,6 +213,11 @@ export function checkBooking(c: BookingCheck): string[] {
     }
   }
   return errors;
+}
+
+/** Does removing a guest now take their fee off the host's bill? Staff always can; members inside the cancel limit only if the club allows. */
+export function refundsGuestFee(rules: Rules, now: ClubNow, date: string, time: string, staff = false): boolean {
+  return staff || rules.lateGuestRefund !== false || canMemberCancel(rules, now, date, time);
 }
 
 export function canMemberCancel(rules: Rules, now: ClubNow, date: string, time: string): boolean {
