@@ -27,7 +27,7 @@ import type { LiveCard } from "@/lib/play-data";
 import ScoreBar from "../play/ScoreBar";
 import { makePlan, planKey, readSaved, writeSaved, type Plan } from "@/lib/plan";
 import { ShotBar, useShots, type Mark } from "./ShotMarker";
-import { dot, esc, GREEN_COLOUR, HAZARD_COLOURS, ll, pointUp, TEE_COLOUR, useLeafletMap } from "./leaflet";
+import { dot, esc, GREEN_COLOUR, HAZARD_COLOURS, ll, pointUp, TEE_COLOUR, useLeafletMap, type L } from "./leaflet";
 
 type Fix = LatLng & { accuracy: number };
 
@@ -170,9 +170,20 @@ export default function HoleGps({
   const prev = n > 1 ? n - 1 : 18;
   const next = n < 18 ? n + 1 : 1;
   const mapped = new Set(holes.map((h) => h.hole));
-  // Each hole opens at the top, with its number and distances in view.
+  const [more, setMore] = useState(false);
+  const [gpsInfo, setGpsInfo] = useState(false);
+  // The map fills the phone: nothing behind it should scroll while it is open.
   useEffect(() => {
-    window.scrollTo(0, 0);
+    const html = document.documentElement;
+    const before = html.style.overflow;
+    html.style.overflow = "hidden";
+    return () => {
+      html.style.overflow = before;
+    };
+  }, []);
+  useEffect(() => {
+    setTapped(null);
+    setMore(false);
   }, [n]);
 
   const status = dist.fromTee
@@ -182,127 +193,163 @@ export default function HoleGps({
         ? `You're not at the course, so distances are from the ${hole.tees[0]?.name ?? ""} tee.`
         : (gpsError ?? "Finding your location… distances are from the tee for now.")
     : `Live GPS ±${Math.round(good!.accuracy)} m`;
+  const gpsShort = dist.fromTee ? (gpsError?.startsWith("Location is blocked") ? "Location off" : "From tee") : `GPS ±${Math.round(good!.accuracy)} m`;
+  const si = scoreSi?.[n - 1] ?? null;
+  const showShots = live || shots.marks.length > 0;
+  const hasBar = !!(scorePar && scoreSi);
+  // Floating boxes sit above the score bar (and the shot bar when it shows).
+  const above = showShots ? "bottom-[calc(env(safe-area-inset-bottom)+10.5rem)]" : hasBar ? "bottom-[calc(env(safe-area-inset-bottom)+6.25rem)]" : "bottom-[calc(env(safe-area-inset-bottom)+1rem)]";
 
   return (
-    <div className="-mx-4 -mt-5 sm:mx-auto sm:mt-0 sm:max-w-2xl">
-      <div className="bg-white sm:rounded-t-2xl">
-        <div className="flex items-center justify-between gap-2 px-3 pt-3">
-          <HoleArrow href={`/${slug}/course/${prev}`} label="Previous hole" show={mapped.has(prev)} dir="prev" />
-          <div className="text-center">
-            <h1 className="text-[1.75rem] leading-tight font-bold tracking-tight">Hole {n}</h1>
-            <p className="text-sm font-medium text-muted">
-              {par ? `Par ${par}` : ""}
-              {par && length ? " · " : ""}
-              {length ? formatDistance(length, unit) : ""}
-            </p>
+    <div className={`fixed inset-0 z-[45] overflow-hidden bg-neutral-900 [--bar-lift:0.75rem] ${showShots ? "hole-shots" : ""}`} data-testid="hole-screen">
+      <HoleMapView
+        hole={hole}
+        origin={dist.origin}
+        player={dist.fromTee ? null : good}
+        tapped={tapped}
+        onTap={setTapped}
+        marks={shots.marks}
+        tee={shots.marks.length ? shots.tee : null}
+        plan={plan}
+        onMovePoint={movePoint}
+        unit={unit}
+        greenClub={club}
+        toPoint={measure ? { metres: measure.toPoint, club: clubToPoint } : null}
+      />
+
+      {/* Top: leave, hole with previous/next, more. */}
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-20 px-3 pt-[calc(env(safe-area-inset-top)+0.75rem)]">
+        <div className="mx-auto flex max-w-2xl items-center gap-2">
+          <Link href={`/${slug}`} aria-label="Leave the hole map" className="float-btn pointer-events-auto" data-testid="hole-exit">
+            <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" aria-hidden>
+              <path d="M6 6l12 12M18 6L6 18" />
+            </svg>
+          </Link>
+          <div className="pointer-events-auto flex h-14 min-w-0 flex-1 items-center rounded-[var(--radius-card)] bg-white/95 shadow-[var(--shadow-raised)] backdrop-blur-xl">
+            <BarArrow href={`/${slug}/course/${prev}`} label="Previous hole" show={mapped.has(prev)} dir="prev" />
+            <div className="min-w-0 flex-1 text-center">
+              <h1 className="text-lg leading-tight font-bold tracking-tight">Hole {n}</h1>
+              <p className="num truncate text-xs font-medium text-muted" data-testid="hole-info">
+                {[par ? `Par ${par}` : null, length ? formatDistance(length, unit) : null, si ? `SI ${si}` : null].filter(Boolean).join(" · ")}
+              </p>
+            </div>
+            <BarArrow href={`/${slug}/course/${next}`} label="Next hole" show={mapped.has(next)} dir="next" />
           </div>
-          <HoleArrow href={`/${slug}/course/${next}`} label="Next hole" show={mapped.has(next)} dir="next" />
+          <button type="button" aria-label="Plan, hazards and settings" className="float-btn pointer-events-auto flex-col" onClick={() => setMore(true)} data-testid="hole-more">
+            <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden>
+              <path d="M5 7h14M5 12h14M5 17h9" />
+            </svg>
+            <span className="text-[10px] leading-none font-semibold">More</span>
+          </button>
         </div>
-
-        <div className="grid grid-cols-[1fr_auto_1fr] items-end px-4 pt-3 text-center" data-testid="green-distances">
-          <Distance label="Front" m={dist.front} unit={unit} />
-          <Distance label="Middle" m={dist.middle} unit={unit} big />
-          <Distance label="Back" m={dist.back} unit={unit} />
-        </div>
-
-        {club && (
-          <div className="mt-3 flex flex-wrap items-center justify-center gap-2 px-4 text-sm" data-testid="club">
-            {plays && (
-              <span className="rounded-full bg-sunken px-3 py-1.5" data-testid="plays-like">
-                Plays like <strong>{formatDistance(plays.metres, unit)}</strong>{" "}
-                <span className="text-muted">({playsParts(plays, unit)})</span>
-              </span>
-            )}
-            <span className="rounded-full bg-brand-soft px-3 py-1.5 text-brand">
-              Club <strong>{club}</strong>
+        <div className="mt-2 flex flex-wrap justify-center gap-2">
+          {hole.source === "estimate" && (
+            <span className="pointer-events-auto rounded-full bg-amber-50/95 px-3 py-1 text-xs font-medium text-amber-900 shadow-sm" data-testid="estimate">
+              Rough map: can be out by 20 to 30 yards
             </span>
-          </div>
-        )}
-        <p className="flex items-center justify-center gap-1.5 px-4 pt-2.5 pb-3 text-center text-xs text-muted" data-testid="gps-status">
-          <span className={`size-2 shrink-0 rounded-full ${dist.fromTee ? "bg-amber-400" : "bg-green-500"}`} aria-hidden />
-          {status}
-        </p>
-      </div>
-      {hole.source === "estimate" && (
-        <p className="border-t border-amber-100 bg-amber-50 px-4 py-1.5 text-center text-xs text-amber-900" data-testid="estimate">
-          Rough map traced from a satellite photo: distances can be out by 20 to 30 yards until the club checks this hole.
-        </p>
-      )}
-
-      <div className="relative">
-        <HoleMapView
-          hole={hole}
-          origin={dist.origin}
-          player={dist.fromTee ? null : good}
-          tapped={tapped}
-          onTap={setTapped}
-          marks={shots.marks}
-          tee={shots.marks.length ? shots.tee : null}
-          plan={plan?.points ?? null}
-          onMovePoint={movePoint}
-        />
-        {measure ? (
-          <div
-            className="absolute inset-x-3 top-3 z-10 flex items-center justify-between gap-2 rounded-[var(--radius-control)] bg-white/95 py-2 pr-2 pl-4 text-sm shadow-[var(--shadow-raised)] backdrop-blur"
-            data-testid="measure"
-          >
-            <span className="min-w-0">
-              To that point <strong className="text-base">{formatDistance(measure.toPoint, unit)}</strong>
-              {clubToPoint && <span className="text-muted"> ({clubToPoint})</span>}
-              {measure.toGreen != null && (
-                <span className="block text-xs text-muted">
-                  Then to green <strong className="text-ink">{formatDistance(measure.toGreen, unit)}</strong>
-                </span>
-              )}
-            </span>
+          )}
+          {measure && (
             <button
               type="button"
-              aria-label="Clear"
-              className="flex size-10 shrink-0 items-center justify-center rounded-full bg-sunken text-lg text-muted"
+              className="pointer-events-auto inline-flex min-h-9 items-center gap-1.5 rounded-full bg-white/95 px-3.5 text-sm font-medium shadow-[var(--shadow-raised)]"
               onClick={() => setTapped(null)}
+              data-testid="measure"
             >
-              ×
+              <span className="size-2.5 rounded-full bg-yellow-400" aria-hidden />
+              {formatDistance(measure.toPoint, unit)}
+              {measure.toGreen != null && <span className="text-muted">then {formatDistance(measure.toGreen, unit)}</span>}
+              <span className="ml-1 text-lg leading-none text-muted" aria-label="Clear">×</span>
             </button>
-          </div>
-        ) : (
-          <p className="pointer-events-none absolute top-3 right-3 z-10">
-            <span className="rounded-full bg-black/55 px-3 py-1.5 text-xs font-medium text-white">Tap to measure</span>
-          </p>
-        )}
-        {!measure && wind && hole.tees[0] && middle && <WindChip wind={wind} temp={temp} from={hole.tees[0]} to={middle} />}
+          )}
+        </div>
       </div>
-      {(live || shots.marks.length > 0) && <ShotBar shots={shots} bag={bag} unit={unit} />}
-      {plan && <PlanCard plan={plan} unit={unit} onReset={resetPlan} />}
 
-      <div className="space-y-3 px-4 py-4 sm:px-0">
-        {hazards.length > 0 && (
-          <section className="list" data-testid="hazards">
-            {hazards.map((z, i) => (
-              <div key={i} className="flex min-h-12 items-center justify-between gap-2 px-4 py-2">
-                <span className="flex min-w-0 items-center gap-2.5">
-                  <span className="size-3 shrink-0 rounded-full ring-2 ring-white" style={{ background: HAZARD_COLOURS[z.type], boxShadow: "0 0 0 1px rgba(0,0,0,.15)" }} />
-                  <span className="truncate">
-                    {z.label}
-                    <span className="sr-only"> ({HAZARD_TYPES[z.type]})</span>
-                  </span>
-                </span>
-                <strong className="shrink-0 text-lg tabular-nums">{formatDistance(z.distance, unit)}</strong>
-              </div>
-            ))}
-          </section>
-        )}
-
-        <details className="fold card px-4" data-testid="hole-settings">
-          <summary>
-            <span>
-              Settings
-              <span className="ml-2 text-sm font-normal text-muted">
-                {unit === "yd" ? "Yards" : "Metres"}
-                {share ? " · sharing location" : ""}
-              </span>
+      {/* Left: distances to the green, GPS, wind. */}
+      <div className={`pointer-events-none absolute left-3 z-20 w-[7.25rem] space-y-2 ${above}`}>
+        <div className="pointer-events-auto rounded-[var(--radius-card)] bg-white/95 px-2.5 pt-2 pb-2.5 text-center shadow-[var(--shadow-raised)] backdrop-blur-xl" data-testid="green-distances">
+          <EdgeRow label="Back" m={dist.back} unit={unit} />
+          <div className="my-0.5">
+            <span className="sr-only">Middle</span>
+            <span className="num block text-[2.75rem] leading-none font-extrabold tracking-tight text-ink" data-testid="dist-middle">
+              {formatDistance(dist.middle, unit).split(" ")[0]}
             </span>
-          </summary>
-          <div className="space-y-4 pb-4 text-sm">
+            <span className="text-[10px] font-semibold tracking-wider text-brand uppercase">Middle · {unit}</span>
+          </div>
+          <EdgeRow label="Front" m={dist.front} unit={unit} />
+          {club && (
+            <div className="mt-2 border-t border-line pt-2 text-xs leading-snug" data-testid="club">
+              <div className="font-semibold text-brand">{club}</div>
+              {plays && (
+                <div className="text-muted" data-testid="plays-like">
+                  Plays <strong className="num text-ink">{formatDistance(plays.metres, unit)}</strong>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+        <div className="relative">
+          <button
+            type="button"
+            className="pointer-events-auto inline-flex min-h-8 items-center gap-1.5 rounded-full bg-white/95 px-3 text-xs font-semibold shadow-[var(--shadow-raised)]"
+            onClick={() => setGpsInfo((v) => !v)}
+            aria-expanded={gpsInfo}
+            data-testid="gps-badge"
+          >
+            <span className={`size-2 shrink-0 rounded-full ${dist.fromTee ? "bg-amber-400" : "bg-green-500"}`} aria-hidden />
+            {gpsShort}
+          </button>
+          {gpsInfo && (
+            <p className="pointer-events-auto absolute bottom-0 left-full ml-2 w-56 rounded-[var(--radius-control)] bg-neutral-900/90 p-3 text-xs leading-snug text-white shadow-lg" data-testid="gps-status" onClick={() => setGpsInfo(false)}>
+              {status}
+            </p>
+          )}
+        </div>
+        {wind && hole.tees[0] && middle && <WindBox wind={wind} temp={temp} from={hole.tees[0]} to={middle} />}
+      </div>
+
+      {showShots && (
+        <div className="absolute inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+5.5rem)] z-20">
+          <div className="mx-auto max-w-2xl overflow-hidden rounded-[var(--radius-card)] shadow-[var(--shadow-raised)]">
+            <ShotBar shots={shots} bag={bag} unit={unit} />
+          </div>
+        </div>
+      )}
+
+      {more && (
+        <MoreSheet title={`Hole ${n}`} onClose={() => setMore(false)}>
+          {plan && <PlanCard plan={plan} unit={unit} onReset={resetPlan} />}
+          {hazards.length > 0 && (
+            <section className="mt-4" data-testid="hazards">
+              <h2 className="eyebrow text-muted">Hazards</h2>
+              <ul className="mt-1 divide-y divide-line/70">
+                {hazards.map((z, i) => (
+                  <li key={i} className="flex min-h-12 items-center justify-between gap-2 py-1.5">
+                    <span className="flex min-w-0 items-center gap-2.5">
+                      <span className="size-3 shrink-0 rounded-full ring-2 ring-white" style={{ background: HAZARD_COLOURS[z.type], boxShadow: "0 0 0 1px rgba(0,0,0,.15)" }} />
+                      <span className="truncate">
+                        {z.label}
+                        <span className="sr-only"> ({HAZARD_TYPES[z.type]})</span>
+                      </span>
+                    </span>
+                    <strong className="num shrink-0 text-lg">{formatDistance(z.distance, unit)}</strong>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {plays && (
+            <p className="mt-4 text-sm text-muted">
+              To the middle it plays like <strong className="text-ink">{formatDistance(plays.metres, unit)}</strong>
+              {playsParts(plays, unit) && <> ({playsParts(plays, unit)})</>}.
+            </p>
+          )}
+          <p className="mt-2 text-sm text-muted">Tap anywhere on the map to measure to that spot.</p>
+          <p className="mt-2 flex items-start gap-1.5 text-sm text-muted">
+            <span className={`mt-1.5 size-2 shrink-0 rounded-full ${dist.fromTee ? "bg-amber-400" : "bg-green-500"}`} aria-hidden />
+            {status}
+          </p>
+
+          <section className="mt-5 space-y-4 border-t border-line pt-4 text-sm" data-testid="hole-settings">
             <div className="flex items-center justify-between gap-3">
               <span>Distances in</span>
               <div className="seg w-44">
@@ -324,9 +371,7 @@ export default function HoleGps({
             <label className="flex items-start justify-between gap-3">
               <span>
                 Share my location with the club
-                <span className="block text-xs text-muted">
-                  Helps the desk keep play moving. Only sent while this screen is open; kept for one day.
-                </span>
+                <span className="block text-xs text-muted">Helps the desk keep play moving. Only sent while this screen is open; kept for one day.</span>
               </span>
               <input
                 type="checkbox"
@@ -341,21 +386,21 @@ export default function HoleGps({
                 }}
               />
             </label>
-          </div>
-        </details>
-        {share && (
-          <p className="px-1 text-xs text-green-800" data-testid="sharing">
-            Sharing your location{onHole ? ` · the club sees you on hole ${onHole}` : ""}.
+            {share && (
+              <p className="text-xs text-green-800" data-testid="sharing">
+                Sharing your location{onHole ? ` · the club sees you on hole ${onHole}` : ""}.
+              </p>
+            )}
+          </section>
+          <p className="mt-4 text-center">
+            <Link href={`/${slug}/course`} className="inline-flex min-h-11 items-center text-sm font-medium text-brand">
+              All holes
+            </Link>
           </p>
-        )}
+        </MoreSheet>
+      )}
 
-        <p className="text-center">
-          <Link href={`/${slug}/course`} className="inline-flex min-h-11 items-center text-sm font-medium text-brand">
-            All holes
-          </Link>
-        </p>
-      </div>
-      {scorePar && scoreSi && <ScoreBar slug={slug} memberId={memberId} hole={n} par={scorePar} si={scoreSi} initial={card} hcps={hcps} hcpNote={hcpNote} />}
+      {hasBar && <ScoreBar slug={slug} memberId={memberId} hole={n} par={scorePar!} si={scoreSi!} initial={card} hcps={hcps} hcpNote={hcpNote} />}
     </div>
   );
 }
@@ -374,21 +419,44 @@ export function HoleArrow({ href, label, show, dir }: { href: string; label: str
   );
 }
 
-function Distance({ label, m, unit, big }: { label: string; m: number | null; unit: Unit; big?: boolean }) {
-  const [v, u] = formatDistance(m, unit).split(" ");
+/** Previous or next hole inside the hole bar at the top of the map. */
+function BarArrow({ href, label, show, dir }: { href: string; label: string; show: boolean; dir: "prev" | "next" }) {
   return (
-    <div className={big ? "px-5" : ""}>
-      <div className={`text-[11px] font-semibold tracking-wider uppercase ${big ? "text-brand" : "text-muted"}`}>{label}</div>
-      <div
-        className={`leading-none font-bold tracking-tight tabular-nums ${big ? "mt-1 text-[4.25rem] text-ink" : "mt-1.5 pb-1.5 text-[2rem] text-neutral-700"}`}
-        data-testid={`dist-${label.toLowerCase()}`}
-      >
-        {v}
-        {u && <span className={`ml-0.5 font-medium tracking-normal text-muted ${big ? "text-base" : "text-sm"}`}>{u}</span>}
-      </div>
+    <Link
+      href={href}
+      aria-label={label}
+      className={`flex size-12 shrink-0 items-center justify-center rounded-full text-ink active:bg-sunken ${show ? "" : "invisible"}`}
+    >
+      <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+        <path d={dir === "prev" ? "M15 5l-7 7 7 7" : "M9 5l7 7-7 7"} />
+      </svg>
+    </Link>
+  );
+}
+
+/** Back or front of the green, small, above and below the big middle number. */
+function EdgeRow({ label, m, unit }: { label: "Front" | "Back"; m: number | null; unit: Unit }) {
+  return (
+    <div className="flex items-baseline justify-between gap-1 px-0.5">
+      <span className="text-[10px] font-semibold tracking-wider text-muted uppercase">{label}</span>
+      <span className="num text-[1.375rem] leading-tight font-bold text-ink-soft" data-testid={`dist-${label.toLowerCase()}`}>
+        {formatDistance(m, unit).split(" ")[0]}
+      </span>
     </div>
   );
 }
+
+/** A label on the map: a distance, with the club under it. Sits on the line of play. */
+function pill(L: L, text: string, sub: string | null, tone: "plan" | "measure") {
+  const border = tone === "measure" ? "#facc15" : "#fff";
+  const html = `<div style="position:absolute;left:0;top:0;transform:translate(-50%,-50%);white-space:nowrap;text-align:center;background:rgba(17,24,20,.82);color:#fff;border:2px solid ${border};border-radius:${sub ? 14 : 999}px;padding:${sub ? "3px 10px 4px" : "3px 11px"};box-shadow:0 2px 6px rgba(0,0,0,.35);font:800 17px/1.1 system-ui;font-variant-numeric:tabular-nums">${esc(text)}${
+    sub ? `<div style="font:600 11px/1.15 system-ui;opacity:.85">${esc(sub)}</div>` : ""
+  }</div>`;
+  return L.divIcon({ className: "", iconSize: [0, 0], iconAnchor: [0, 0], html });
+}
+
+const halfway = (a: LatLng, b: LatLng): LatLng => ({ lat: (a.lat + b.lat) / 2, lng: (a.lng + b.lng) / 2 });
+const num = (m: number, unit: Unit) => formatDistance(m, unit).split(" ")[0];
 
 function HoleMapView({
   hole,
@@ -400,6 +468,9 @@ function HoleMapView({
   tee,
   plan,
   onMovePoint,
+  unit,
+  greenClub,
+  toPoint,
 }: {
   hole: HoleMap;
   origin: LatLng | null;
@@ -408,8 +479,12 @@ function HoleMapView({
   onTap: (p: LatLng) => void;
   marks: Mark[];
   tee: LatLng | null;
-  plan: LatLng[] | null;
+  plan: Plan | null;
   onMovePoint: (i: number, p: LatLng) => void;
+  unit: Unit;
+  /** Club for the whole distance to the green (par 3s, or no plan). */
+  greenClub: string | null;
+  toPoint: { metres: number; club: string | null } | null;
 }) {
   const moveRef = useRef(onMovePoint);
   moveRef.current = onMovePoint;
@@ -425,28 +500,26 @@ function HoleMapView({
   useEffect(() => {
     if (!ready) return;
     const { L, map } = ready;
-    // Pinch to zoom; the +/- buttons would only crowd a small screen.
+    // Pinch to zoom; the +/- buttons would only crowd the screen. The imagery credit stays, bottom right above the score bar.
     map.zoomControl?.remove();
+    map.attributionControl?.setPrefix(false);
     const g = L.layerGroup().addTo(map);
     fixed.current = g;
     live.current = L.layerGroup().addTo(map);
     const mid = greenMiddle(hole);
-    const corners = hole.hazards.filter((z) => z.type === "dogleg");
-    if (hole.tees[0] && mid)
-      L.polyline([hole.tees[0], ...corners, mid].map(ll), { color: "#fff", weight: 2, opacity: 0.7, dashArray: "4 6" }).addTo(g);
     for (const t of hole.tees)
       L.marker(ll(t), { icon: dot(L, TEE_COLOUR, "T", 20, "#111"), keyboard: false }).bindTooltip(esc(`${t.name} tee`)).addTo(g);
     for (const k of ["front", "back"] as const) {
       const p = hole.green[k];
       if (p) L.marker(ll(p), { icon: dot(L, GREEN_COLOUR, "", 12), keyboard: false }).bindTooltip(`Green ${k}`).addTo(g);
     }
-    if (mid) L.marker(ll(mid), { icon: dot(L, GREEN_COLOUR, "⚑", 24), keyboard: false }).bindTooltip("Middle of green").addTo(g);
+    if (mid) L.marker(ll(mid), { icon: dot(L, GREEN_COLOUR, "⚑", 26), keyboard: false, zIndexOffset: 400 }).bindTooltip("Middle of green").addTo(g);
     for (const z of hole.hazards)
       L.marker(ll(z), { icon: dot(L, HAZARD_COLOURS[z.type], "", 14), keyboard: false }).bindTooltip(esc(z.label)).addTo(g);
-    // Tee at the bottom, green at the top, like a yardage book.
+    // Tee at the bottom, green at the top, like a yardage book; the hole fills the screen between the bars.
     const b = holeBounds(hole);
     if (hole.tees[0] && mid) pointUp(map, bearing(hole.tees[0], mid));
-    if (b) map.fitBounds([ll(b[0]), ll(b[1])], { padding: [30, 30], maxZoom: 18 });
+    if (b) map.fitBounds([ll(b[0]), ll(b[1])], { paddingTopLeft: [40, 120], paddingBottomRight: [40, 110], maxZoom: 18.5 });
     map.on("click", (e: Leaflet.LeafletMouseEvent) => tapRef.current({ lat: e.latlng.lat, lng: e.latlng.lng }));
     return () => {
       g.remove();
@@ -455,7 +528,7 @@ function HoleMapView({
     };
   }, [ready, hole]);
 
-  // The player and the measuring line: redrawn as they change.
+  // The player, marked shots and the measuring line: redrawn as they change.
   useEffect(() => {
     if (!ready || !live.current) return;
     const { L } = ready;
@@ -463,25 +536,27 @@ function HoleMapView({
     g.clearLayers();
     if (player) {
       L.circle(ll(player), { radius: player.accuracy, color: "#3b82f6", weight: 1, fillOpacity: 0.15 }).addTo(g);
-      L.marker(ll(player), { icon: dot(L, "#2563eb", "", 16), keyboard: false }).bindTooltip("You").addTo(g);
+      L.marker(ll(player), { icon: dot(L, "#2563eb", "", 18), keyboard: false, zIndexOffset: 600 }).bindTooltip("You").addTo(g);
     }
     // Shots the player marked on this hole: white dots joined from where they teed off.
     if (marks.length) {
       const path = [tee, ...marks.map((m) => m.at)].filter(Boolean).map((p) => ll(p!));
       if (path.length > 1) L.polyline(path, { color: "#fff", weight: 2, opacity: 0.9 }).addTo(g);
-      marks.forEach((m, i) =>
-        L.marker(ll(m.at), { icon: dot(L, "#fff", String(i + 1), 16, "#111"), keyboard: false }).addTo(g),
-      );
+      marks.forEach((m, i) => L.marker(ll(m.at), { icon: dot(L, "#fff", String(i + 1), 16, "#111"), keyboard: false }).addTo(g));
     }
     const mid = greenMiddle(hole);
     if (tapped) {
       const line = [origin, tapped, mid].filter(Boolean).map((p) => ll(p!));
       L.polyline(line, { color: "#facc15", weight: 3 }).addTo(g);
-      L.marker(ll(tapped), { icon: dot(L, "#facc15", "", 14), keyboard: false }).addTo(g);
+      L.marker(ll(tapped), { icon: dot(L, "#facc15", "", 16), keyboard: false, zIndexOffset: 700 }).addTo(g);
+      const opts = { keyboard: false, interactive: false, zIndexOffset: 800 };
+      if (origin && toPoint) L.marker(ll(halfway(origin, tapped)), { ...opts, icon: pill(L, num(toPoint.metres, unit), toPoint.club, "measure") }).addTo(g);
+      if (mid) L.marker(ll(halfway(tapped, mid)), { ...opts, icon: pill(L, num(haversine(tapped, mid), unit), null, "measure") }).addTo(g);
     }
-  }, [ready, player, tapped, origin, hole, marks, tee]);
+  }, [ready, player, tapped, origin, hole, marks, tee, toPoint, unit]);
 
-  // Playing points: numbered rings joined by a line from the player (or tee) to the green. Drag one to move it.
+  // Line of play from the player (or tee) to the green, through any playing points (drag one to move it),
+  // with each shot's distance and club on the line.
   const planLayer = useRef<Leaflet.LayerGroup | null>(null);
   useEffect(() => {
     if (!ready) return;
@@ -490,9 +565,24 @@ function HoleMapView({
     planLayer.current = g;
     try {
       const mid = greenMiddle(hole);
-      if (plan?.length && origin && mid) {
-        L.polyline([origin, ...plan, mid].map(ll), { color: "#fff", weight: 2.5, opacity: 0.85, interactive: false }).addTo(g);
-        plan.forEach((p, i) => {
+      if (origin && mid) {
+        const points = plan?.points ?? [];
+        const path = [origin, ...points, mid];
+        L.polyline(path.map(ll), { color: "#fff", weight: 2.5, opacity: tapped ? 0.45 : 0.9, interactive: false }).addTo(g);
+        // Labels only when not measuring, so the two never sit on top of each other.
+        if (!tapped) {
+          const shots = plan?.shots ?? [{ metres: haversine(origin, mid), club: greenClub }];
+          shots.forEach((s, i) => {
+            if (!path[i + 1]) return;
+            L.marker(ll(halfway(path[i], path[i + 1])), {
+              icon: pill(L, num(s.metres, unit), s.club, "plan"),
+              keyboard: false,
+              interactive: false,
+              zIndexOffset: 300,
+            }).addTo(g);
+          });
+        }
+        points.forEach((p, i) => {
           const m = L.marker(ll(p), {
             icon: dot(L, "#fff", String(i + 1), 28, "var(--brand, #1f6f43)"),
             draggable: true,
@@ -511,17 +601,15 @@ function HoleMapView({
     return () => {
       g.remove();
     };
-  }, [ready, plan, origin, hole]);
+  }, [ready, plan, origin, hole, tapped, unit, greenClub]);
 
-  return (
-    <div ref={el} className="relative z-0 h-[54dvh] min-h-80 w-full bg-neutral-800" data-testid="hole-map" aria-label={`Map of hole ${hole.hole}`} />
-  );
+  return <div ref={el} className="hole-map absolute inset-0 z-0 bg-neutral-800" data-testid="hole-map" aria-label={`Map of hole ${hole.hole}`} />;
 }
 
-/** The plan under the map: each shot's distance, club and plays-like, and what is left to the green. */
+/** The plan in the More sheet: each shot's distance, club and plays-like, and what is left to the green. */
 function PlanCard({ plan, unit, onReset }: { plan: Plan; unit: Unit; onReset: () => void }) {
   return (
-    <section className="border-b border-line bg-white px-4 pt-3 pb-2" data-testid="plan">
+    <section data-testid="plan">
       <div className="flex items-center justify-between">
         <h2 className="eyebrow text-muted">Plan</h2>
         {plan.custom ? (
@@ -529,7 +617,7 @@ function PlanCard({ plan, unit, onReset }: { plan: Plan; unit: Unit; onReset: ()
             Reset
           </button>
         ) : (
-          <span className="text-xs text-faint">Drag a number to move it</span>
+          <span className="text-xs text-faint">Drag a number on the map to move it</span>
         )}
       </div>
       <ol className="mt-1 divide-y divide-line/70">
@@ -548,7 +636,8 @@ function PlanCard({ plan, unit, onReset }: { plan: Plan; unit: Unit; onReset: ()
               </span>
               {x.plays && (
                 <span className="block text-xs text-muted">
-                  Plays like {formatDistance(x.plays.metres, unit)} ({playsParts(x.plays, unit)})
+                  Plays like {formatDistance(x.plays.metres, unit)}
+                  {playsParts(x.plays, unit) && <> ({playsParts(x.plays, unit)})</>}
                 </span>
               )}
             </span>
@@ -560,6 +649,59 @@ function PlanCard({ plan, unit, onReset }: { plan: Plan; unit: Unit; onReset: ()
   );
 }
 
+function MoreSheet({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/45" onClick={onClose} role="dialog" aria-modal="true" aria-label={title}>
+      <div
+        className="relative max-h-[85dvh] w-full max-w-lg overflow-y-auto rounded-t-[1.75rem] bg-white px-5 pt-3 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+        data-testid="more-sheet"
+      >
+        <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-line-strong" aria-hidden />
+        <button type="button" aria-label="Close" className="absolute top-3 right-3 flex size-10 items-center justify-center rounded-full bg-sunken text-xl text-muted" onClick={onClose}>
+          ×
+        </button>
+        <h2 className="mb-3 text-lg font-semibold">{title}</h2>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Forecast wind for the area, drawn for this hole as the map shows it (tee at the bottom, green at the top):
+ * the arrow points the way the wind blows. Speed is rounded to 5 km/h; it is a forecast, not a reading on the course.
+ */
+function WindBox({ wind, temp, from, to }: { wind: Wind; temp: number | null; from: LatLng; to: LatLng }) {
+  const turn = (wind.fromDeg + 180 - bearing(from, to) + 360) % 360;
+  const kmh = Math.round(wind.kmh / 5) * 5;
+  const word = windWord(wind, from, to);
+  const calm = word === "Calm";
+  return (
+    <div
+      className="pointer-events-auto flex flex-col items-center rounded-[var(--radius-card)] bg-white/95 px-2 pt-2.5 pb-2 text-center shadow-[var(--shadow-raised)] backdrop-blur-xl"
+      data-testid="wind"
+      aria-label={`Wind ${calm ? "calm" : `${kmh} km/h, ${word}`}${temp != null ? `, ${temp} degrees` : ""}`}
+    >
+      <span className="flex size-12 items-center justify-center rounded-full bg-brand text-white" aria-hidden>
+        {calm ? (
+          <span className="text-sm font-bold">0</span>
+        ) : (
+          <svg viewBox="0 0 24 24" className="size-8" style={{ transform: `rotate(${turn}deg)` }} fill="none" stroke="currentColor" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round">
+            <path d="M12 20V4M6 10l6-6 6 6" />
+          </svg>
+        )}
+      </span>
+      <b className="num mt-1.5 text-lg leading-none">
+        {calm ? "Calm" : kmh}
+        {!calm && <span className="ml-0.5 text-[11px] font-semibold text-muted">km/h</span>}
+      </b>
+      <span className="mt-0.5 text-[11px] leading-tight font-medium text-ink-soft">{calm ? "No wind" : word.replace("From the ", "From ").replace("from the ", "from ")}</span>
+      {temp != null && <span className="text-[11px] leading-tight text-muted">{temp}°C</span>}
+    </div>
+  );
+}
+
 /** What made up a plays-like number, in the player's unit: "wind +11, downhill −16". */
 function playsParts(p: { rise: number; wind: number }, unit: Unit): string {
   const n = (m: number) => Math.round(unit === "yd" ? m / 0.9144 : m);
@@ -568,35 +710,4 @@ function playsParts(p: { rise: number; wind: number }, unit: Unit): string {
   if (p.wind && n(p.wind)) parts.push(`wind ${sign(n(p.wind))}`);
   if (p.rise && n(p.rise)) parts.push(`${p.rise > 0 ? "uphill" : "downhill"} ${sign(n(p.rise))}`);
   return parts.join(", ");
-}
-
-/**
- * Forecast wind for the area, drawn for this hole as the map shows it (tee at the bottom, green at the top):
- * the arrow points the way the wind blows. Speed is rounded to 5 km/h; it is a forecast, not a reading on the course.
- */
-function WindChip({ wind, temp, from, to }: { wind: Wind; temp: number | null; from: LatLng; to: LatLng }) {
-  const turn = (wind.fromDeg + 180 - bearing(from, to) + 360) % 360;
-  const kmh = Math.round(wind.kmh / 5) * 5;
-  const word = windWord(wind, from, to);
-  return (
-    <p
-      className="pointer-events-none absolute top-3 left-3 z-10 flex items-center gap-1.5 rounded-full bg-black/55 py-1 pr-3 pl-1.5 text-xs font-medium text-white"
-      data-testid="wind"
-      aria-label={`Wind ${kmh} km/h, ${word}${temp != null ? `, ${temp} degrees` : ""}`}
-    >
-      {word === "Calm" ? (
-        <span className="px-1">Calm</span>
-      ) : (
-        <>
-          <svg viewBox="0 0 24 24" className="size-5" style={{ transform: `rotate(${turn}deg)` }} fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-            <path d="M12 20V4M6 10l6-6 6 6" />
-          </svg>
-          <span>
-            {kmh} km/h · {word}
-          </span>
-        </>
-      )}
-      {temp != null && <span className="text-white/75">· {temp}°</span>}
-    </p>
-  );
 }
