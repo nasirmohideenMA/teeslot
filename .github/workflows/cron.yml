@@ -13,7 +13,7 @@ concurrency: cron
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -29,5 +29,13 @@ jobs:
           fi
           url="${APP_URL:-$(node scripts/app-url.mjs)}"
           key=$(printf 'teeslot-cron:%s' "$SUPABASE_DB_PASSWORD" | sha256sum | cut -d' ' -f1)
-          curl -fsS --max-time 120 --get --data-urlencode "key=$key" "${url%/}/api/cron" > /dev/null
-          echo "Jobs ran."
+          # A run that lands mid-deploy, or a slow one, is retried; every job is safe to run twice.
+          for attempt in 1 2 3; do
+            if curl -fsS --max-time 240 --get --data-urlencode "key=$key" "${url%/}/api/cron" > /dev/null; then
+              echo "Jobs ran."
+              exit 0
+            fi
+            echo "Attempt $attempt failed; trying again in 30 s."
+            sleep 30
+          done
+          exit 1
