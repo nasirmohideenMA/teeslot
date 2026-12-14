@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "./db";
 import { requireMember } from "./data";
 import { courseHoles } from "./course-data";
-import { bagCount, groupAhead, MAX_CLUBS, nearestHole, parseBag, parseCourse, parseHole, type HoleMap } from "./course";
+import { bagCount, formatDuration, groupAhead, MAX_CLUBS, nearestHole, parseBag, parseCourse, parseHole, type HoleMap } from "./course";
 import type { FormState } from "./actions";
 
 async function writeHole(clubId: string, h: HoleMap, source: "map" | "walk" = "map"): Promise<string> {
@@ -44,17 +44,21 @@ export async function importCourse(slug: string, text: string): Promise<FormStat
   return { ok: `${c.holes.length} ${c.holes.length === 1 ? "hole" : "holes"} loaded.` };
 }
 
-/** Secretary sets how long a round should take. */
+/** Secretary sets how long a round should take: 9 holes and 18 holes. */
 export async function savePace(slug: string, _: FormState, form: FormData): Promise<FormState> {
   const { club } = await requireMember(slug, ["admin"]);
-  const h = Number(form.get("hours"));
-  const m = Number(form.get("minutes"));
-  const total = h * 60 + m;
-  if (!Number.isInteger(h) || !Number.isInteger(m) || m < 0 || m > 59 || total < 120 || total > 420)
-    return { error: "Enter a time between 2 and 7 hours, e.g. 4 hours 15 minutes." };
-  await db()`update clubs set pace_minutes = ${total} where id = ${club.id}`;
+  const read = (k: string) => {
+    const h = Number(form.get(`hours${k}`) || 0);
+    const m = Number(form.get(`minutes${k}`) || 0);
+    return Number.isInteger(h) && Number.isInteger(m) && h >= 0 && m >= 0 && m <= 59 ? h * 60 + m : NaN;
+  };
+  const eighteen = read("18");
+  const nine = read("9");
+  if (!(eighteen >= 120 && eighteen <= 420)) return { error: "For 18 holes, enter a time between 2 and 7 hours, e.g. 4 hours 14 minutes." };
+  if (!(nine >= 60 && nine <= 240)) return { error: "For 9 holes, enter a time between 1 and 4 hours, e.g. 2 hours 7 minutes." };
+  await db()`update clubs set pace_minutes = ${eighteen}, pace9_minutes = ${nine} where id = ${club.id}`;
   revalidatePath(`/${slug}`, "layout");
-  return { ok: `Pace saved: ${h}h ${String(m).padStart(2, "0")}m for 18 holes.` };
+  return { ok: `Pace saved: ${formatDuration(nine)} for 9 holes, ${formatDuration(eighteen)} for 18.` };
 }
 
 export async function setDistanceUnit(slug: string, unit: "yd" | "m") {

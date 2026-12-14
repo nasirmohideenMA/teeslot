@@ -1,14 +1,16 @@
 import { notFound } from "next/navigation";
 import { requireMember } from "@/lib/data";
 import { teeSets } from "@/lib/scores";
-import { courseHeights, courseHoles, gpsPrefs, memberBag } from "@/lib/course-data";
-import { holeReady } from "@/lib/course";
+import { courseHeights, courseHoles, gpsPrefs, memberBag, paceTargets } from "@/lib/course-data";
+import { holeReady, paceTarget } from "@/lib/course";
 import { activeGroupId, liveCard } from "@/lib/play-data";
 import HoleGps, { HoleArrow } from "@/components/course/HoleGps";
 import ScoreBar from "@/components/play/ScoreBar";
 import { courseWeather } from "@/lib/weather-data";
 import { windOf } from "@/lib/weather";
 import { courseHandicaps, handicapNote } from "@/lib/card-handicaps";
+import { roundStartMinutes } from "@/lib/pace-data";
+import type { RoundPace } from "@/components/course/PaceChip";
 
 export default async function HolePage({ params }: { params: Promise<{ club: string; hole: string }> }) {
   const { club: slug, hole: h } = await params;
@@ -37,6 +39,23 @@ export default async function HolePage({ params }: { params: Promise<{ club: str
   const hcpNote = card
     ? handicapNote(card.players.flatMap((p) => (p.memberId ? [{ id: p.memberId, name: p.memberId === member.id ? "you" : p.name.split(" ")[0] }] : [])), from)
     : null;
+  // The group's round time against the club's pace (today's card only). Left out if anything is missing.
+  const pace: RoundPace | null =
+    card && card.status === "playing" && card.playedOn === now.date
+      ? await Promise.all([roundStartMinutes(club, card.id), paceTargets(club.id)])
+          .then(([start, targets]) =>
+            start == null
+              ? null
+              : {
+                  minutesIn: now.minutes - start,
+                  target: paceTarget(targets, card.holes),
+                  holes: card.holes,
+                  startHole: card.start,
+                  holesDone: card.order.filter((h) => card.players.some((p) => p.holes[h]?.state !== "empty")).length,
+                },
+          )
+          .catch(() => null)
+      : null;
   const ready = holes.filter(holeReady);
   const hole = ready.find((x) => x.hole === n);
 
@@ -80,6 +99,7 @@ export default async function HolePage({ params }: { params: Promise<{ club: str
       wind={wind}
       temp={weather?.now.temp ?? null}
       rain={weather?.series ?? []}
+      pace={pace}
       hcps={hcps}
       hcpNote={hcpNote}
     />

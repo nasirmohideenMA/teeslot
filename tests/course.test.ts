@@ -29,6 +29,8 @@ import {
   holeOrder,
   nearestHole,
   paceOf,
+  paceTarget,
+  roundOrder,
   parseCourse,
   parseHole,
   toUnit,
@@ -138,6 +140,27 @@ test("pace of play", () => {
   const unknown = paceOf({ ...base, nowMinutes: 8 * 60, currentHole: null });
   assert.equal(unknown.minutesOnCourse, 60);
   assert.equal(unknown.slow, false);
+});
+
+test("pace from the card and for nine holes", () => {
+  assert.deepEqual(roundOrder(9, 3), [3, 4, 5, 6, 7, 8, 9, 1, 2]);
+  assert.deepEqual(roundOrder(9, 12), [12, 13, 14, 15, 16, 17, 18, 10, 11]);
+  assert.equal(roundOrder(18, 3).length, 18);
+  assert.equal(paceTarget({ nine: 127, eighteen: 254 }, 9), 127);
+  assert.equal(paceTarget({ nine: null, eighteen: 254 }, 9), 127);
+  assert.equal(paceTarget({ nine: 127, eighteen: 254 }, 18), 254);
+  // Nine holes in 2h07: 14.1 min a hole. Four holes on the card after 80 minutes: on the fifth, 9 min behind.
+  const base = { teeMinutes: 7 * 60, startHole: 3, holes: 9, paceMinutes: 127, currentHole: null };
+  const card = paceOf({ ...base, nowMinutes: 7 * 60 + 80, holesDone: 4 });
+  assert.equal(card.holesDone, 4);
+  assert.equal(card.lateBy, 9);
+  assert.equal(card.slow, true);
+  // Nothing on the card yet: unknown, never flagged.
+  assert.equal(paceOf({ ...base, nowMinutes: 7 * 60 + 80, holesDone: 0 }).lateBy, null);
+  // GPS further on than the card (scores not entered yet): the GPS hole counts.
+  const gps = paceOf({ ...base, nowMinutes: 7 * 60 + 80, holesDone: 2, currentHole: 8 });
+  assert.equal(gps.holesDone, 5);
+  assert.equal(gps.slow, false);
 });
 
 test("durations", () => {

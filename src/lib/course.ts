@@ -188,6 +188,19 @@ export function holeOrder(startHole: number): number[] {
   return Array.from({ length: 18 }, (_, i) => ((s - 1 + i) % 18) + 1);
 }
 
+/** Hole order for a 9 or 18 hole round from a starting tee. Nine holes stay on the starting tee's nine (3 -> 3..9, 1, 2). */
+export function roundOrder(holes: number, startHole: number): number[] {
+  const order = holeOrder(startHole);
+  if (holes !== 9) return order;
+  const first = order[0] >= 10 ? 10 : 1;
+  return Array.from({ length: 9 }, (_, i) => first + ((order[0] - first + i) % 9));
+}
+
+/** The club's target for a 9 or 18 hole round, in minutes (9 holes: the 9-hole setting, else half of 18). */
+export function paceTarget(t: { nine: number | null; eighteen: number }, holes: number): number {
+  return holes === 9 ? t.nine || Math.round(t.eighteen / 2) : t.eighteen;
+}
+
 export type Pace = {
   started: boolean;
   minutesOnCourse: number;
@@ -199,20 +212,27 @@ export type Pace = {
 /**
  * Pace for a group. A group is "slow" when it is still on a hole it should already have
  * finished: time on course > (holes done + 1) x minutes per hole + a few minutes' grace.
+ * Where it is comes from the hole a phone is on (GPS), or from how many holes are on the card.
+ * paceMinutes is the target for the round being played (9 or 18 holes).
  */
 export function paceOf(o: {
   teeMinutes: number;
   nowMinutes: number;
   startHole: number;
   currentHole: number | null;
+  holesDone?: number | null;
+  holes?: number;
   paceMinutes?: number;
   graceMinutes?: number;
 }): Pace {
-  const per = (o.paceMinutes || DEFAULT_PACE_MINUTES) / 18;
+  const holes = o.holes === 9 ? 9 : 18;
+  const per = (o.paceMinutes || (DEFAULT_PACE_MINUTES * holes) / 18) / holes;
   const minutesOnCourse = o.nowMinutes - o.teeMinutes;
   if (minutesOnCourse < 0) return { started: false, minutesOnCourse, holesDone: null, lateBy: null, slow: false };
-  if (o.currentHole == null) return { started: true, minutesOnCourse, holesDone: null, lateBy: null, slow: false };
-  const holesDone = holeOrder(o.startHole).indexOf(o.currentHole);
+  const at = o.currentHole == null ? -1 : roundOrder(holes, o.startHole).indexOf(o.currentHole);
+  const fromCard = o.holesDone != null && o.holesDone > 0 ? Math.min(o.holesDone, holes - 1) : -1;
+  const holesDone = Math.max(at, fromCard);
+  if (holesDone < 0) return { started: true, minutesOnCourse, holesDone: null, lateBy: null, slow: false };
   const lateBy = Math.round(minutesOnCourse - (holesDone + 1) * per);
   return { started: true, minutesOnCourse, holesDone, lateBy, slow: lateBy > (o.graceMinutes ?? 5) };
 }
