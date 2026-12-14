@@ -67,3 +67,42 @@ export function gridCentre(g: { west: number; north: number; step: number; cols:
   const r = (n: number) => Math.round(n * 1e4) / 1e4;
   return { lat: r(g.north - (g.rows * g.step) / 2), lng: r(g.west + (g.cols * g.step) / 2) };
 }
+
+/** One forecast step: hourly for about the next two and a half days, then every six hours (MET's own steps). */
+export type ForecastPoint = {
+  t: string; // ISO time (UTC) the step starts
+  hours: 1 | 6; // how long the step covers
+  temp: number;
+  humidity: number;
+  windKmh: number;
+  windFrom: string;
+  rainMm: number; // rain expected during the step
+  sky: string;
+};
+
+/** Every step of a Locationforecast 2.0 "compact" answer, for the forecast page. */
+export function parseMetSeries(json: unknown): ForecastPoint[] {
+  const ts = (json as { properties?: { timeseries?: unknown[] } })?.properties?.timeseries;
+  if (!Array.isArray(ts)) return [];
+  const out: ForecastPoint[] = [];
+  for (const s of ts as { time?: string; data?: Record<string, unknown> }[]) {
+    const d = (s.data?.instant as { details?: Record<string, number> } | undefined)?.details;
+    if (!s.time || !d || typeof d.air_temperature !== "number") continue;
+    type Next = { summary?: { symbol_code?: string }; details?: { precipitation_amount?: number } };
+    const one = s.data?.next_1_hours as Next | undefined;
+    const six = s.data?.next_6_hours as Next | undefined;
+    const next = one ?? six;
+    if (!next) continue; // the last steps carry no outlook
+    out.push({
+      t: s.time,
+      hours: one ? 1 : 6,
+      temp: Math.round(d.air_temperature),
+      humidity: Math.round(d.relative_humidity ?? 0),
+      windKmh: Math.round((d.wind_speed ?? 0) * 3.6),
+      windFrom: compass(d.wind_from_direction ?? 0),
+      rainMm: Math.round((next.details?.precipitation_amount ?? 0) * 10) / 10,
+      sky: next.summary?.symbol_code ? skyWords(next.summary.symbol_code) : "",
+    });
+  }
+  return out;
+}
