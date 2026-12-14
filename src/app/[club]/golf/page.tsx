@@ -163,7 +163,8 @@ export default async function MyGolf({
 
       <Link href={`/${slug}/bag`} className="card flex items-center justify-between gap-3 p-4" data-testid="my-bag">
         <span className="font-medium">My bag</span>
-        <span className="text-sm text-muted">Clubs for suggestions ›</span>
+        <span className="ml-auto text-sm text-muted">Clubs for suggestions</span>
+        <Icon name="chevron" className="chev -ml-1 size-4" />
       </Link>
     </div>
   );
