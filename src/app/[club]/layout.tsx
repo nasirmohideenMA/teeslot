@@ -73,15 +73,15 @@ export default async function ClubLayout({
   const showNav = !!((member && !consent) || visitor);
   return (
     <div style={{ ["--brand" as string]: club.brand_color }} className="min-h-dvh">
-      <header className="sticky top-0 z-30 bg-brand pt-[env(safe-area-inset-top)] text-white print:hidden">
+      <header className="sticky top-0 z-30 bg-gradient-to-b from-brand to-brand-dark pt-[env(safe-area-inset-top)] text-white shadow-[0_1px_0_rgb(0_0_0/0.06)] print:hidden">
         <div className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-3 px-[max(1rem,env(safe-area-inset-left))]">
           <Link
             href={visitor ? `/${slug}/club` : `/${slug}`}
-            className="flex min-w-0 items-center gap-2.5 text-base font-semibold"
+            className="flex min-w-0 items-center gap-3 text-[1.0625rem] font-semibold tracking-[-0.01em]"
           >
             {club.logo && (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={`${club.logo}/logo-96.png`} alt="" width={36} height={36} className="size-9 shrink-0 rounded-lg" />
+              <img src={`${club.logo}/logo-96.png`} alt="" width={36} height={36} className="size-9 shrink-0 rounded-[0.7rem] ring-1 ring-white/25" />
             )}
             <span className="truncate">{club.name}</span>
           </Link>
@@ -93,7 +93,7 @@ export default async function ClubLayout({
           )}
         </div>
       </header>
-      <main className={`mx-auto max-w-5xl px-[max(1rem,env(safe-area-inset-left))] pt-5 ${showNav ? "pb-[calc(var(--nav-h)+env(safe-area-inset-bottom)+2rem)] md:pb-10" : "pb-10"}`}>
+      <main className={`mx-auto max-w-5xl px-[max(1.125rem,env(safe-area-inset-left))] pt-6 ${showNav ? "pb-[calc(var(--nav-h)+env(safe-area-inset-bottom)+2rem)] md:pb-10" : "pb-10"}`}>
         {member && !consent && (
           <SubTabs
             slug={slug}
