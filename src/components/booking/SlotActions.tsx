@@ -39,7 +39,7 @@ export default function SlotActions({
     <div className="space-y-3">
       {bookingId && (
         <>
-          <p className="text-sm text-neutral-600">
+          <p className="text-sm text-muted">
             {openSpots} {openSpots === 1 ? "spot is" : "spots are"} open in this group. Joining counts as your booking for the day.
           </p>
           <button className="btn w-full" disabled={busy || !!state?.ok} onClick={() => run(() => joinBooking(slug, bookingId))}>
@@ -61,7 +61,7 @@ export default function SlotActions({
       ) : (
         canWait && (
           <>
-            <p className="text-sm text-neutral-600">
+            <p className="text-sm text-muted">
               This tee time is full.{queue ? ` ${queue} ${queue === 1 ? "member is" : "members are"} waiting.` : ""} Join the waitlist and
               we&apos;ll send you a WhatsApp if a spot frees up.
             </p>

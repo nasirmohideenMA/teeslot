@@ -1,3 +1,4 @@
+import Icon from "@/components/ui/Icon";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { clubMembers, isStaff, requireMember } from "@/lib/data";
@@ -44,11 +45,11 @@ export default async function ConfirmPage({
 
   return (
     <div className="mx-auto max-w-lg">
-      <Link href={back} className="inline-flex min-h-11 items-center text-sm text-muted">← Back</Link>
+      <Link href={back} className="-ml-1 inline-flex min-h-11 items-center gap-1 text-sm text-muted hover:text-ink"><Icon name="back" className="size-4" />Back</Link>
       <div className="card mt-3 p-4">
-        <div className="text-sm text-neutral-500">{formatDate(date, "long")}</div>
+        <div className="text-sm text-muted">{formatDate(date, "long")}</div>
         <div className="text-2xl font-semibold">{formatTime(time)}</div>
-        <div className="text-sm text-neutral-600">Starting at hole {tee}</div>
+        <div className="text-sm text-muted">Starting at hole {tee}</div>
       </div>
       <BookingForm
         slug={slug}

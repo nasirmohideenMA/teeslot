@@ -68,11 +68,11 @@ export default function RsvpForm({
       ) : (
         total > 0 && <input type="hidden" name="pay" value="bill" />
       )}
-      <div className="flex items-baseline justify-between border-t border-neutral-100 pt-3">
-        <span className="text-sm text-neutral-600">{people} {people === 1 ? "person" : "people"}</span>
+      <div className="flex items-baseline justify-between border-t border-line/70 pt-3">
+        <span className="text-sm text-muted">{people} {people === 1 ? "person" : "people"}</span>
         <span className="font-semibold">
           {total ? `${rupees(total)}${gstRate ? " + GST" : ""}` : "Free"}
-          {total > 0 && !online && <span className="block text-right text-xs font-normal text-neutral-500">on your club bill</span>}
+          {total > 0 && !online && <span className="block text-right text-xs font-normal text-muted">on your club bill</span>}
         </span>
       </div>
       {placesLeft != null && people > placesLeft && <p className="text-sm text-red-700">Only {placesLeft} places left.</p>}

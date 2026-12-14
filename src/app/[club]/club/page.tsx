@@ -25,7 +25,7 @@ export default async function ClubHub({ params }: { params: Promise<{ club: stri
   ];
 
   return (
-    <div className="mx-auto max-w-lg">
+    <div className="rise mx-auto max-w-lg">
       <h1>{visitor ? `Welcome, ${visitor.name.split(" ")[0]}` : "Club"}</h1>
       <div className="mt-5">
         <RowGroup>

@@ -1,3 +1,4 @@
+import Icon from "@/components/ui/Icon";
 import Link from "next/link";
 import { requireMember } from "@/lib/data";
 import { db } from "@/lib/db";
@@ -25,9 +26,9 @@ export default async function MyAutopay({ params }: { params: Promise<{ club: st
 
   return (
     <div className="mx-auto max-w-lg">
-      <Link href={`/${slug}/account`} className="inline-flex min-h-11 items-center text-sm text-muted">← My bill</Link>
+      <Link href={`/${slug}/account`} className="-ml-1 inline-flex min-h-11 items-center gap-1 text-sm text-muted hover:text-ink"><Icon name="back" className="size-4" />My bill</Link>
       <h1 className="mt-2">UPI Autopay</h1>
-      <p className="text-sm text-neutral-600">Dues paid from your bank by UPI. Cancel any time.</p>
+      <p className="text-sm text-muted">Dues paid from your bank by UPI. Cancel any time.</p>
       {test && (
         <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
           <strong>Test mode:</strong> this is a trial of UPI Autopay. No money will be taken from your bank.
@@ -35,7 +36,7 @@ export default async function MyAutopay({ params }: { params: Promise<{ club: st
       )}
 
       {accountId !== member.id ? (
-        <p className="card mt-4 p-4 text-sm text-neutral-600">UPI Autopay is set up by the member who pays your family&apos;s bill.</p>
+        <p className="card mt-4 p-4 text-sm text-muted">UPI Autopay is set up by the member who pays your family&apos;s bill.</p>
       ) : !m ? (
         <div className="mt-4">
           <MandateForm slug={slug} suggestedMax={suggested} />
@@ -45,17 +46,17 @@ export default async function MyAutopay({ params }: { params: Promise<{ club: st
           <div className="flex items-start justify-between gap-2">
             <div>
               <div className="font-medium">{SCOPE_LABELS[m.scope as Scope]}</div>
-              <div className="text-sm text-neutral-600">
+              <div className="text-sm text-muted">
                 Up to {formatMoney(m.max_amount)} at a time{m.upi_id ? ` · ${m.upi_id}` : ""} · set up {formatDate(m.created_at.slice(0, 10))}
               </div>
             </div>
-            <span className="shrink-0 rounded-full bg-neutral-100 px-2 py-0.5 text-xs">
+            <span className="shrink-0 rounded-full bg-sunken/60 px-2 py-0.5 text-xs">
               {m.status === "active" ? "On" : m.status === "pending" ? "Waiting for approval" : "Paused by the club"}
             </span>
           </div>
           {m.status === "pending" && test && (
             <>
-              <p className="text-sm text-neutral-600">In real use you would now approve this in your UPI app (GPay, PhonePe, Paytm or your bank&apos;s app).</p>
+              <p className="text-sm text-muted">In real use you would now approve this in your UPI app (GPay, PhonePe, Paytm or your bank&apos;s app).</p>
               <MandateButton slug={slug} id={m.id} kind="approve" />
             </>
           )}

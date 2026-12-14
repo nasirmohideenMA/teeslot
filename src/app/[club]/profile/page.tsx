@@ -25,7 +25,7 @@ export default async function ProfilePage({ params }: { params: Promise<{ club: 
             {member.phone} · {member.category}. The club makes the change.
           </p>
           {open.filter((r) => r.kind === "change").map((r, i) => (
-            <p key={i} className="rounded-lg bg-neutral-100 p-2">Sent: &quot;{r.details}&quot;</p>
+            <p key={i} className="rounded-lg bg-sunken/60 p-2">Sent: &quot;{r.details}&quot;</p>
           ))}
           <ChangeRequestForm slug={slug} />
         </Fold>

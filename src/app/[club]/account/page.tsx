@@ -20,7 +20,7 @@ export default async function MyAccount({ params }: { params: Promise<{ club: st
     <div className="mx-auto max-w-lg">
       <PageHead title="My bill" back={{ href: `/${slug}/me`, label: "Me" }} />
       {member.family_of && head && (
-        <p className="-mt-3 mb-3 text-sm text-neutral-600">Your family&apos;s account, in {head.name}&apos;s name.</p>
+        <p className="-mt-3 mb-3 text-sm text-muted">Your family&apos;s account, in {head.name}&apos;s name.</p>
       )}
       {toSign > 0 && (
         <Link href={`/${slug}/sponsor`} className="mt-3 block rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
