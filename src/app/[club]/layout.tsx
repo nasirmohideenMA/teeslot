@@ -51,11 +51,10 @@ export default async function ClubLayout({
   const manage = !!member && member.role !== "member";
   const tabs: Tab[] = member
     ? [
-        { href: "", label: "Book", icon: "book", match: ["", "/book", "/slot", "/checkin"] },
-        { href: "/golf", label: "My golf", icon: "golf", match: ["/golf", "/bookings", "/scores", "/competitions", "/course", "/players", "/bag"] },
+        { href: "", label: "Home", icon: "home", match: ["", "/golf", "/bookings", "/scores", "/competitions", "/course", "/players"] },
+        { href: "/club", label: "Club", icon: "pillars", match: ["/club", "/tee-times", "/book", "/slot", "/checkin", "/events", "/games", "/leagues", "/directory"] },
         { href: "/play", label: "Play", icon: "play", match: ["/play"], primary: true },
-        { href: "/club", label: "Club", icon: "club", match: ["/club", "/events", "/games", "/leagues", "/directory"] },
-        { href: "/me", label: "Me", icon: "me", match: ["/me", "/account", "/profile", "/invoices", "/groups", "/privacy", "/sponsor"] },
+        { href: "/me", label: "Me", icon: "me", match: ["/me", "/account", "/profile", "/invoices", "/groups", "/privacy", "/sponsor", "/bag"] },
         ...(manage
           ? [{ href: "/manage", label: "Manage", icon: "manage" as const, match: MANAGE_PATHS }]
           : []),
@@ -98,7 +97,6 @@ export default async function ClubLayout({
           <SubTabs
             slug={slug}
             items={[
-              { href: "/golf", label: "Summary" },
               { href: "/scores", label: "Scores" },
               { href: "/competitions", label: "Competitions" },
               { href: "/course", label: "Course" },

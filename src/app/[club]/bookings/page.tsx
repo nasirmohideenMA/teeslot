@@ -25,9 +25,9 @@ export default async function MyBookings({
     order by play_date, tee_time`;
   return (
     <div className="mx-auto max-w-lg">
-      <Link href={`/${slug}/golf`} className="-ml-1 mb-1 inline-flex min-h-11 items-center gap-1 text-sm text-muted hover:text-ink">
+      <Link href={`/${slug}`} className="-ml-1 mb-1 inline-flex min-h-11 items-center gap-1 text-sm text-muted hover:text-ink">
         <Icon name="back" className="size-4" />
-        My golf
+        Home
       </Link>
       <h1>My bookings</h1>
       {dropped && (
@@ -35,7 +35,7 @@ export default async function MyBookings({
       )}
       {list.length === 0 ? (
         <p className="mt-4 text-muted">
-          No upcoming bookings. <Link href={`/${slug}`} className="text-brand underline">Book a tee time</Link>
+          No upcoming bookings. <Link href={`/${slug}/tee-times`} className="text-brand underline">Book a tee time</Link>
         </p>
       ) : (
         <ul className="mt-4 space-y-3">

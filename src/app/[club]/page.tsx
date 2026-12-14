@@ -1,70 +1,121 @@
 import Link from "next/link";
-import { requireMember, dayBookings, dayBlocks, myBookings } from "@/lib/data";
-import { bookableDates, blockFor, minutesUntil, slotTimes } from "@/lib/rules";
-import { formatDate, formatTime } from "@/lib/time";
-import { bookingBlock } from "@/lib/ledger";
-import { reservedAt, reservedTimes } from "@/lib/booking-data";
-import { weekdayOf } from "@/lib/booking";
-import { db } from "@/lib/db";
+import { redirect } from "next/navigation";
+import { myBookings, requireMember } from "@/lib/data";
+import { minutesUntil } from "@/lib/rules";
+import { daysBetween, formatDate, formatTime } from "@/lib/time";
+import { handicapOf, roundsOf, roundsToAccept, roundsToConfirm, teeMap, teeSets } from "@/lib/scores";
+import { formatIndex } from "@/lib/handicap";
+import { carryOn, trend, toParText } from "@/lib/play";
+import { roundTotals } from "@/lib/card-score";
+import { activeGroupId, liveCard } from "@/lib/play-data";
+import { listCompetitions } from "@/lib/tournaments";
+import { accountOf, getAccount } from "@/lib/ledger";
+import { formatMoney } from "@/lib/billing";
 import { listNotices } from "@/lib/extras-data";
 import { sortNotices } from "@/lib/extras";
-import Icon from "@/components/ui/Icon";
+import { myEventIds, upcomingEvents } from "@/lib/events-data";
+import { courseHeights } from "@/lib/course-data";
 import { landingFor, landingLabel } from "@/lib/permissions";
+import { db } from "@/lib/db";
+import Icon from "@/components/ui/Icon";
+import Avatar from "@/components/booking/Avatar";
+import PlayHero from "@/components/play/PlayHero";
 
-export default async function BookPage({
+/** Home: all about the member. A short header, then one card per topic; each card opens its full page. */
+export default async function Home({
   params,
   searchParams,
 }: {
   params: Promise<{ club: string }>;
-  searchParams: Promise<{ date?: string; tee?: string }>;
+  searchParams: Promise<{ date?: string; tee?: string; saved?: string }>;
 }) {
   const slug = (await params).club;
   const sp = await searchParams;
+  // Old links to the booking grid (it used to be the first screen) still land on it.
+  if (sp.date || sp.tee) redirect(`/${slug}/tee-times?${new URLSearchParams({ ...(sp.date && { date: sp.date }), ...(sp.tee && { tee: sp.tee }) })}`);
   const { club, member, now } = await requireMember(slug);
-  const { rules } = club;
-  const dates = bookableDates(rules, now, member.category);
-  // After the last tee time of the day, open on tomorrow instead of an empty today.
-  const todayLeft = slotTimes(rules, dates[0]).some((t) => minutesUntil(now, dates[0], t) > 0);
-  const date = sp.date && dates.includes(sp.date) ? sp.date : (!todayLeft && dates[1]) || dates[0];
-  const tee = sp.tee && rules.startTees.includes(sp.tee) ? sp.tee : rules.startTees[0];
+  const tees = await teeMap(club.id);
+  const [history, mine, toAccept, toConfirm, bookings, comps, entries, account, active, groupId, events, going, allNotices, heights, coach] =
+    await Promise.all([
+      handicapOf(club.id, member.id, tees),
+      roundsOf(club.id, member.id),
+      roundsToAccept(club.id, member.id),
+      roundsToConfirm(club.id, member.id),
+      myBookings(club.id, member.id, now.date),
+      listCompetitions(club.id),
+      db()`select competition_id, status from comp_entries where member_id = ${member.id} and status <> 'withdrawn'`,
+      getAccount(club, accountOf(member), now.date),
+      teeSets(club.id),
+      activeGroupId(club.id, member.id, now.date),
+      upcomingEvents(club.id, now.date),
+      myEventIds(club.id, member.id),
+      listNotices(club.id),
+      courseHeights(club.id),
+      member.role === "staff"
+        ? db()`select 1 from coaches where club_id = ${club.id} and member_id = ${member.id} and active`.then((r) => r.length > 0)
+        : false,
+    ]);
 
-  const [bookings, blocks, blocked, reserved, waits, allNotices, mine, coach] = await Promise.all([
-    dayBookings(club.id, date),
-    dayBlocks(club.id, date),
-    bookingBlock(club, member, now.date),
-    reservedTimes(club.id, weekdayOf(date)),
-    db()`select to_char(tee_time, 'HH24:MI') as time, member_id, status from waitlist
-      where club_id = ${club.id} and play_date = ${date} and start_tee = ${tee}
-        and (status = 'waiting' or (status = 'offered' and offer_until > now()))`,
-    listNotices(club.id),
-    myBookings(club.id, member.id, now.date),
-    member.role === "staff"
-      ? db()`select 1 from coaches where club_id = ${club.id} and member_id = ${member.id} and active`.then((r) => r.length > 0)
-      : false,
-  ]);
-  // Committee, staff and the secretary also play: their own screen comes first, then booking as usual.
+  const card = groupId ? await liveCard(club.id, groupId) : null;
+  const playing = card ? carryOn(card, member.id, (tees.get(card.teeId) ?? active[0])?.par ?? null) : null;
+  // Committee, staff and the secretary also play: their work screen is one tap away.
   const desk = member.role === "member" ? null : landingFor(member, { coach });
-  const next = mine.find((b) => minutesUntil(now, b.play_date, b.tee_time) > -60);
-  const notices = sortNotices(allNotices, now.date);
-  const heldFor = (t: string) => waits.filter((w) => w.time === t && w.status === "offered" && w.member_id !== member.id).length;
-  const myWait = (t: string) => waits.find((w) => w.time === t && w.member_id === member.id);
-  const byTime = new Map(bookings.filter((b) => b.start_tee === tee).map((b) => [b.tee_time, b]));
-  const times = slotTimes(rules, date).filter((t) => minutesUntil(now, date, t) > 0);
-  const q = (d: string, t: string) => `/${slug}?date=${d}&tee=${t}`;
 
+  const indexes = history.rounds.map((r) => r.indexAfter);
+  const way = trend(indexes);
+  const upcoming = bookings.filter((b) => minutesUntil(now, b.play_date, b.tee_time) > -60);
+  const next = upcoming[0];
+  const last = mine[0];
+  const lastTee = last ? tees.get(last.tee_set_id) : undefined;
+  const lastPar = last && lastTee ? (last.holes === 18 ? lastTee.par : lastTee.par.slice(last.start_hole - 1, last.start_hole + 8)).reduce((a, b) => a + b, 0) : null;
+  const lastGross = last ? last.scores.reduce((a, b) => a + b, 0) : 0;
+  const lastNet = last && lastTee ? roundTotals(last, lastTee, history) : null;
+  const since = last ? daysBetween(last.played_on, now.date) : null;
+
+  const myComp = new Map(entries.map((e) => [e.competition_id as string, e.status as string]));
+  const comingComps = comps.filter((c) => !c.results_published && c.play_date >= now.date);
+  const compRows = [...comingComps.filter((c) => myComp.has(c.id)), ...comingComps.filter((c) => !myComp.has(c.id))].slice(0, 3);
+  const notices = sortNotices(allNotices, now.date);
+  const balance = account.status.balance;
+  const altitude = medianHeight(heights);
   const greeting = now.minutes < 12 * 60 ? "Good morning" : now.minutes < 17 * 60 ? "Good afternoon" : "Good evening";
+  const memberNo = (member as { member_no?: string | null }).member_no;
+  const c = `/${slug}`;
 
   return (
-    <div className="rise mx-auto max-w-lg">
-      <div className="mb-5 flex flex-wrap items-center gap-x-2 gap-y-1">
-        <p className="min-w-0 truncate text-[0.9375rem] text-muted">
-          {greeting}, <span className="font-semibold text-ink">{member.name}</span>
-        </p>
-        {member.club_role && <span className="pill">{member.club_role}</span>}
-      </div>
+    <div className="rise mx-auto max-w-lg space-y-3">
+      {/* Who: photo, full name, member number and handicap. */}
+      <Link href={`${c}/me`} className="mb-2 flex items-center gap-4 py-1" data-testid="home-head">
+        <Avatar name={member.name} photo={member.photo} size={60} />
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm text-muted">{greeting},</span>
+          <span className="block truncate text-[1.375rem] leading-tight font-semibold tracking-[-0.02em]">{member.name}</span>
+          <span className="num mt-0.5 block truncate text-sm text-muted">
+            {[memberNo && `No. ${memberNo}`, `Handicap ${formatIndex(history.index)}`].filter(Boolean).join(" · ")}
+            {member.club_role && <span className="pill ml-2 align-middle">{member.club_role}</span>}
+          </span>
+        </span>
+      </Link>
+
+      {sp.saved && <p className="note-ok">Round sent. It counts once each player accepts their score and a partner confirms it.</p>}
+      {playing && <PlayHero slug={slug} active={playing} />}
+      {toAccept.length > 0 && (
+        <Link href={`${c}/scores/${toAccept[0].id}`} className="note-warn flex min-h-12 items-center justify-between gap-3 font-medium" data-testid="to-accept">
+          <span>
+            Check your score from {toAccept[0].played_on === now.date ? "today" : "your last round"}: {toAccept[0].scores.reduce((a, b) => a + b, 0)}
+          </span>
+          <Icon name="chevron" className="size-4 shrink-0" />
+        </Link>
+      )}
+      {toConfirm.length > 0 && (
+        <Link href={`${c}/scores`} className="note-warn flex min-h-12 items-center justify-between gap-3 font-medium" data-testid="to-confirm">
+          <span>Confirm {toConfirm.length === 1 ? `${toConfirm[0].member_name}'s score` : `${toConfirm.length} partners' scores`}</span>
+          <Icon name="chevron" className="size-4 shrink-0" />
+        </Link>
+      )}
       {desk && (
-        <Link href={`/${slug}${desk}`} className="card mb-3 flex items-center gap-4 p-4" data-testid="my-desk">
-          <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-brand-soft text-brand">
+        <Link href={`${c}${desk}`} className="card flex items-center gap-4 p-4" data-testid="my-desk">
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-brand-soft text-brand">
             <Icon name="manage" className="size-5" />
           </span>
           <span className="min-w-0 flex-1">
@@ -74,155 +125,208 @@ export default async function BookPage({
           <Icon name="chevron" className="chev size-4" />
         </Link>
       )}
-      {next && (
-        <Link href={`/${slug}/bookings/${next.id}`} className="card-hero mb-3 flex items-center gap-4 p-5">
-          <span className="flex size-12 shrink-0 items-center justify-center rounded-full bg-white/15 ring-1 ring-white/25">
-            <Icon name="golf" className="size-6" />
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="eyebrow block text-white/70">Next round</span>
-            <span className="num mt-0.5 block truncate text-lg font-semibold">
-              {next.play_date === now.date ? "Today" : formatDate(next.play_date)} · {formatTime(next.tee_time)}
-            </span>
-            <span className="block truncate text-sm text-white/75">
-              Hole {next.start_tee} · {next.players.length} {next.players.length === 1 ? "player" : "players"}
-            </span>
-          </span>
-          <Icon name="chevron" className="size-4 shrink-0 text-white/70" />
-        </Link>
-      )}
-      {notices.length > 0 && (
-        <Link
-          href={`/${slug}/club/notices`}
-          className="card mb-3 flex min-h-12 items-center gap-3 px-4 py-2.5 text-sm transition-colors active:bg-canvas"
-        >
-          <Icon name="bell" className="size-[1.125rem] shrink-0 text-brand" />
-          <span className="min-w-0 flex-1 truncate">{notices[0].title}</span>
-          {notices.length > 1 && <span className="pill">{notices.length}</span>}
-        </Link>
-      )}
-      <h1 className="mt-7">Book a tee time</h1>
-      {blocked && (
-        <Link href={`/${slug}/account`} className="note-error mt-3 block">
-          {blocked} Booking is paused until it is paid. <span className="font-semibold underline">Pay</span>
-        </Link>
-      )}
 
-      {/* Day and start hole stay in view while the times scroll. */}
-      <div className="sticky top-[calc(3.5rem+env(safe-area-inset-top))] z-20 -mx-[1.125rem] mt-3 bg-canvas/92 px-[1.125rem] pt-2 pb-3 backdrop-blur-md md:top-14">
-        <div className="-mx-[1.125rem] flex gap-2 overflow-x-auto px-[1.125rem] py-1 [scrollbar-width:none]">
-          {dates.map((d) => {
-            const [wd, rest] = formatDate(d).split(", ");
-            const on = d === date;
-            return (
-              <Link
-                key={d}
-                href={q(d, tee)}
-                aria-current={on ? "date" : undefined}
-                className="chip min-h-0 min-w-[3.75rem] flex-col gap-0 px-3 py-2"
-              >
-                <span className={`text-[0.6875rem] font-semibold tracking-wide uppercase ${on ? "text-white/75" : "text-muted"}`}>
-                  {d === now.date ? "Today" : wd}
-                </span>
-                <span className="num text-[0.9375rem] font-semibold">{rest ?? wd}</span>
-              </Link>
-            );
-          })}
+      {/* Next tee time, with booking one tap away. */}
+      <section className="card-hero p-5" data-testid="next-tee">
+        <div className="flex items-start justify-between gap-3">
+          <span className="eyebrow text-white/70">Next tee time</span>
+          {upcoming.length > 1 && (
+            <Link href={`${c}/bookings`} className="-mt-1 -mr-1 rounded-full px-2 py-1 text-xs font-semibold text-white/80 hover:bg-white/10">
+              +{upcoming.length - 1} more
+            </Link>
+          )}
         </div>
-
-        {rules.startTees.length > 1 && (
-          <div className="seg mt-2.5">
-            {rules.startTees.map((t) => (
-              <Link key={t} href={q(date, t)} aria-current={t === tee ? "page" : undefined}>
-                Hole {t} start
-              </Link>
-            ))}
-          </div>
+        {next ? (
+          <Link href={`${c}/bookings/${next.id}`} className="mt-1 flex items-center gap-3">
+            <span className="min-w-0 flex-1">
+              <span className="num block text-2xl font-semibold tracking-tight">
+                {next.play_date === now.date ? "Today" : formatDate(next.play_date)} · {formatTime(next.tee_time)}
+              </span>
+              <span className="block truncate text-sm text-white/75">
+                Hole {next.start_tee} · {next.players.filter((p) => p.member_id !== member.id).map((p) => p.name).join(", ") || "Just you"}
+              </span>
+            </span>
+            <Icon name="chevron" className="size-4 shrink-0 text-white/70" />
+          </Link>
+        ) : (
+          <p className="mt-1 text-lg font-semibold">Nothing booked yet</p>
         )}
+        <Link
+          href={`${c}/tee-times`}
+          className="mt-4 flex min-h-11 items-center justify-center gap-2 rounded-[var(--radius-control)] bg-white text-[0.9375rem] font-semibold text-brand-dark transition active:scale-[0.98]"
+          data-testid="book-tee"
+        >
+          <Icon name="book" className="size-5" />
+          Book a tee time
+        </Link>
+      </section>
+
+      {/* The numbers, two by two. */}
+      <div className="grid grid-cols-2 gap-3">
+        <Tile href={`${c}/scores`} label="Handicap" testid="tile-handicap">
+          <span className="flex items-baseline gap-1">
+            <b className="num text-[1.75rem] leading-none font-semibold tracking-tight">{formatIndex(history.index)}</b>
+            {way === "down" && <span className="text-sm font-semibold text-brand">↓</span>}
+            {way === "up" && <span className="text-sm font-semibold text-red-600">↑</span>}
+          </span>
+          <Spark values={indexes.filter((i): i is number => i != null).slice(-10)} />
+        </Tile>
+        <Tile href={`${c}/scores`} label="Last played" testid="tile-since">
+          <b className="num text-[1.75rem] leading-none font-semibold tracking-tight">
+            {since == null ? "–" : since === 0 ? "Today" : since}
+          </b>
+          <span className="text-sm text-muted">
+            {since == null ? "No rounds yet" : since === 0 ? formatDate(last!.played_on) : `${since === 1 ? "day" : "days"} ago`}
+          </span>
+        </Tile>
+        <Tile href={last ? `${c}/scores/${last.id}` : `${c}/scores`} label="Last round" testid="tile-last">
+          <span className="flex items-baseline gap-1.5">
+            <b className="num text-[1.75rem] leading-none font-semibold tracking-tight">{last ? lastGross : "–"}</b>
+            {last && lastPar != null && <span className="num text-sm text-muted">{toParText(lastGross - lastPar)}</span>}
+          </span>
+          <span className="truncate text-sm text-muted">
+            {last ? (lastNet?.net != null ? `Net ${lastNet.net} · ${lastNet.points} pts` : last.holes === 18 ? "18 holes" : "9 holes") : "Play to start"}
+          </span>
+        </Tile>
+        <Tile href={`${c}/account`} label="My bill" testid="tile-bill">
+          <b
+            className={`num truncate text-[1.375rem] leading-none font-semibold tracking-tight ${balance > 0 && account.status.overdueDues > 0 ? "text-red-700" : ""}`}
+          >
+            {formatMoney(Math.abs(balance))}
+          </b>
+          <span className={`text-sm ${balance > 0 && account.status.overdueDues > 0 ? "font-medium text-red-700" : "text-muted"}`}>
+            {balance > 0 ? (account.status.overdueDues > 0 ? "Overdue" : "Due") : balance < 0 ? "In credit" : "Paid up"}
+          </span>
+        </Tile>
       </div>
 
-      {times.length === 0 ? (
-        <p className="empty mt-4">No more tee times today. Pick another day.</p>
-      ) : (
-        PERIODS.map(([label, from, to]) => {
-          const part = times.filter((t) => t >= from && t < to);
-          if (!part.length) return null;
-          return (
-            <section key={label}>
-              <h2 className="section-title mt-5">{label}</h2>
-              <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4">
-                {part.map((t) => {
-                  const b = byTime.get(t);
-                  const block = blockFor(blocks, t, tee);
-                  const mine = b?.players.some((p) => p.member_id === member.id);
-                  if (mine)
-                    return (
-                      <li key={t}>
-                        <Link href={`/${slug}/bookings/${b!.id}`} className={`${TILE} bg-brand text-white shadow-[var(--shadow-brand)]`}>
-                          <span className="num font-semibold">{formatTime(t)}</span>
-                          <span className="text-xs text-white/80">Your booking</span>
-                        </Link>
-                      </li>
-                    );
-                  const slotLink = `/${slug}/slot?date=${date}&time=${t}&tee=${tee}`;
-                  const res = reservedAt(reserved, date, t, tee);
-                  const wait = myWait(t);
-                  if (block || (res && !res.member_ids.includes(member.id)))
-                    return (
-                      <li key={t} className={`${TILE} bg-sunken/60 text-faint`}>
-                        <span className="num font-medium">{formatTime(t)}</span>
-                        <span className="w-full truncate text-xs">{block ? block.reason : res!.group_name}</span>
-                      </li>
-                    );
-                  const open = rules.maxPlayers - (b?.players.length ?? 0) - heldFor(t);
-                  if (wait || b || open < rules.maxPlayers)
-                    return (
-                      <li key={t}>
-                        <Link
-                          href={slotLink}
-                          className={`${TILE} ${open > 0 || wait ? "bg-amber-50 ring-1 ring-amber-200/80 ring-inset" : "bg-sunken/60 text-muted"}`}
-                        >
-                          <span className="num font-semibold">{formatTime(t)}</span>
-                          <span className={`text-xs ${open > 0 || wait ? "font-medium text-amber-800" : ""}`}>
-                            {wait?.status === "offered"
-                              ? "Held for you"
-                              : wait
-                                ? "On waitlist"
-                                : open > 0
-                                  ? `${open} open`
-                                  : "Full · waitlist"}
-                          </span>
-                        </Link>
-                      </li>
-                    );
-                  return (
-                    <li key={t}>
-                      <Link
-                        href={`/${slug}/book?date=${date}&time=${t}&tee=${tee}`}
-                        className={`${TILE} bg-white shadow-[var(--shadow-card)] ring-1 ring-line/70 ring-inset hover:ring-brand/50`}
-                      >
-                        <span className="num font-semibold">{formatTime(t)}</span>
-                        <span className="text-xs text-brand">{res ? res.group_name : "Free"}</span>
-                      </Link>
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
-          );
-        })
+      {/* Competitions: the ones I'm in first, then what's coming. */}
+      <Panel title="Competitions" href={`${c}/competitions`} testid="home-comps">
+        {compRows.length ? (
+          compRows.map((comp) => {
+            const st = myComp.get(comp.id);
+            return (
+              <Link key={comp.id} href={`${c}/competitions/${comp.id}`} className="row">
+                <DateBadge date={comp.play_date} />
+                <span className="min-w-0 flex-1 truncate font-medium">{comp.name}</span>
+                {st === "entered" ? (
+                  <span className="pill">Entered</span>
+                ) : st === "waitlist" ? (
+                  <span className="pill">Waiting list</span>
+                ) : comp.entries_open && !comp.draw_published ? (
+                  <span className="text-sm font-semibold text-brand">Enter</span>
+                ) : (
+                  <Icon name="chevron" className="chev size-4" />
+                )}
+              </Link>
+            );
+          })
+        ) : (
+          <p className="px-4 py-4 text-sm text-muted">None coming up.</p>
+        )}
+      </Panel>
+
+      <Panel title="Events" href={`${c}/events`} testid="home-events">
+        {events.length ? (
+          events.slice(0, 2).map((e) => (
+            <Link key={e.id} href={`${c}/events/${e.id}`} className="row">
+              <DateBadge date={e.event_date} />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-medium">{e.title}</span>
+                <span className="num block text-xs text-muted">
+                  {formatTime(e.start_time)}
+                  {e.venue ? ` · ${e.venue}` : ""}
+                </span>
+              </span>
+              {going.has(e.id) ? <span className="pill">Going</span> : <Icon name="chevron" className="chev size-4" />}
+            </Link>
+          ))
+        ) : (
+          <p className="px-4 py-4 text-sm text-muted">None coming up.</p>
+        )}
+      </Panel>
+
+      {notices.length > 0 && (
+        <Panel title="Notices" href={`${c}/club/notices`} testid="home-notices">
+          {notices.slice(0, 2).map((n) => (
+            <Link key={n.id} href={`${c}/club/notices`} className="row">
+              <Icon name="bell" className="size-[1.125rem] shrink-0 text-brand" />
+              <span className="min-w-0 flex-1 truncate">{n.title}</span>
+            </Link>
+          ))}
+        </Panel>
+      )}
+
+      {altitude != null && (
+        <section className="card flex items-center gap-4 p-4" data-testid="home-weather">
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-brand-soft text-brand">
+            <Icon name="sun" className="size-5" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="eyebrow block text-muted">On the course</span>
+            <span className="block font-medium">Altitude about {altitude} m</span>
+          </span>
+        </section>
       )}
     </div>
   );
 }
 
-/** One tee time tile. */
-const TILE =
-  "flex min-h-[3.75rem] flex-col items-center justify-center gap-0.5 rounded-[var(--radius-control)] px-2 py-2 text-center transition-transform duration-150 active:scale-[0.97]";
+/** A half-width summary card. */
+function Tile({ href, label, testid, children }: { href: string; label: string; testid: string; children: React.ReactNode }) {
+  return (
+    <Link href={href} className="card flex min-h-[7.5rem] flex-col justify-between gap-2 p-4 transition active:scale-[0.98]" data-testid={testid}>
+      <span className="eyebrow text-muted">{label}</span>
+      <span className="flex min-w-0 flex-col gap-1.5">{children}</span>
+    </Link>
+  );
+}
 
-/** Times grouped so a long day is easy to scan. */
-const PERIODS: [string, string, string][] = [
-  ["Morning", "00:00", "12:00"],
-  ["Afternoon", "12:00", "16:00"],
-  ["Evening", "16:00", "24:00"],
-];
+/** A full-width card with a title and a few rows; the title opens the full list. */
+function Panel({ title, href, testid, children }: { title: string; href: string; testid: string; children: React.ReactNode }) {
+  return (
+    <section className="list" data-testid={testid}>
+      <Link href={href} className="flex min-h-12 items-center justify-between px-4 pt-3 pb-1">
+        <span className="eyebrow text-muted">{title}</span>
+        <span className="flex items-center gap-0.5 text-sm font-semibold text-brand">
+          All <Icon name="chevron" className="size-4" />
+        </span>
+      </Link>
+      {children}
+    </section>
+  );
+}
+
+/** Day and month stacked, like a calendar leaf. */
+function DateBadge({ date }: { date: string }) {
+  const d = new Date(`${date}T00:00:00Z`);
+  return (
+    <span className="flex size-11 shrink-0 flex-col items-center justify-center rounded-[var(--radius-chip)] bg-brand-soft leading-none text-brand">
+      <span className="num text-base font-semibold">{d.getUTCDate()}</span>
+      <span className="mt-0.5 text-[0.625rem] font-semibold tracking-wide uppercase">{d.toLocaleString("en-IN", { month: "short", timeZone: "UTC" })}</span>
+    </span>
+  );
+}
+
+/** A tiny line of the last few handicap indexes (oldest left). Lower is better. */
+function Spark({ values }: { values: number[] }) {
+  if (values.length < 2) return <span className="text-sm text-muted">{values.length ? "1 round" : "No rounds yet"}</span>;
+  const w = 100;
+  const h = 22;
+  const lo = Math.min(...values);
+  const hi = Math.max(...values);
+  const span = hi - lo || 1;
+  const pts = values.map((v, i) => `${((i / (values.length - 1)) * w).toFixed(1)},${(2 + ((v - lo) / span) * (h - 4)).toFixed(1)}`);
+  return (
+    <svg viewBox={`0 0 ${w} ${h}`} className="h-[1.375rem] w-full text-brand" preserveAspectRatio="none" aria-label="Handicap trend">
+      <polyline points={pts.join(" ")} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+    </svg>
+  );
+}
+
+/** The course's typical height above sea level, from its height grid (metres, rounded to 5). */
+function medianHeight(g: { h: number[] } | null): number | null {
+  if (!g?.h.length) return null;
+  const s = [...g.h].sort((a, b) => a - b);
+  return Math.round(s[Math.floor(s.length / 2)] / 5) * 5;
+}

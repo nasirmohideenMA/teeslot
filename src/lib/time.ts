@@ -44,3 +44,8 @@ export function isDay(s: string): boolean {
 
 /** A clock time written HH:MM (00:00 to 23:59). */
 export const isClock = (s: string) => /^([01]\d|2[0-3]):[0-5]\d$/.test(s);
+
+/** Whole days from one "YYYY-MM-DD" to another (negative if the second is earlier). */
+export function daysBetween(from: string, to: string): number {
+  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 864e5);
+}

@@ -41,7 +41,7 @@ export default async function ConfirmPage({
   // Players chosen beforehand (from Find a game), up to the group size.
   const wanted = withIds.split(",").filter((id) => id && id !== member.id);
   const initialPlayers = members.filter((m) => wanted.includes(m.id)).slice(0, club.rules.maxPlayers - 1);
-  const back = staffMode ? `/${slug}/staff?date=${date}` : `/${slug}?date=${date}&tee=${tee}`;
+  const back = staffMode ? `/${slug}/staff?date=${date}` : `/${slug}/tee-times?date=${date}&tee=${tee}`;
 
   return (
     <div className="mx-auto max-w-lg">

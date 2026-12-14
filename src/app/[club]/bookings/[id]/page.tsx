@@ -35,7 +35,7 @@ export default async function BookingPage({
 
   return (
     <div className="mx-auto max-w-lg">
-      <Link href={`/${slug}/golf`} className="-ml-1 inline-flex min-h-11 items-center gap-1 text-sm text-muted hover:text-ink"><Icon name="back" className="size-4" />My golf</Link>
+      <Link href={`/${slug}`} className="-ml-1 inline-flex min-h-11 items-center gap-1 text-sm text-muted hover:text-ink"><Icon name="back" className="size-4" />Home</Link>
       {isNew && (
         <p className="mt-3 rounded-lg bg-brand-soft p-3 text-brand-dark">You&apos;re booked. See you on the tee!</p>
       )}

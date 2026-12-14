@@ -18,6 +18,20 @@ const paths = {
       <path d="M10 8.5v7l5.5-3.5z" fill="currentColor" />
     </>
   ),
+  home: (
+    <>
+      <path d="M3.5 11 12 4l8.5 7" />
+      <path d="M6 9.5V20h12V9.5" />
+      <path d="M10 20v-4.5a2 2 0 0 1 4 0V20" />
+    </>
+  ),
+  pillars: <path d="M3 9.5 12 4.5l9 5M5.5 10v8M10 10v8M14 10v8M18.5 10v8M3 20.5h18" />,
+  sun: (
+    <>
+      <circle cx="12" cy="12" r="4" />
+      <path d="M12 2.5v2M12 19.5v2M4.5 12h-2M21.5 12h-2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4" />
+    </>
+  ),
   club: (
     <>
       <path d="M3 10.5 12 4l9 6.5" />

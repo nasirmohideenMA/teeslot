@@ -12,6 +12,7 @@ export default async function ClubHub({ params }: { params: Promise<{ club: stri
   const base = `/${slug}/club`;
 
   const rows: { href: string; title: string; icon: IconName; badge?: number; show: boolean }[] = [
+    { href: `/${slug}/tee-times`, title: "Book a tee time", icon: "book", show: !!member },
     { href: `/${slug}/events`, title: "Events", icon: "calendar", show: !!member },
     { href: `/${slug}/games`, title: "Find a game", icon: "people", show: !!member },
     { href: "/notices", title: "Notices", icon: "bell", badge: live.length, show: !!member },
