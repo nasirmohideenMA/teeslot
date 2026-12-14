@@ -2,10 +2,11 @@ import { notFound } from "next/navigation";
 import { getClubOr404 } from "@/lib/data";
 import { db } from "@/lib/db";
 import { compBoard, getCompetition, listCompetitions } from "@/lib/tournaments";
-import { formatName, VIEW_LABEL, viewsFor } from "@/lib/tournament";
+import { formatName, viewsFor } from "@/lib/tournament";
 import { clubNow, formatDate } from "@/lib/time";
 import Leaderboard from "@/components/competitions/Leaderboard";
 import AutoRefresh from "@/components/competitions/AutoRefresh";
+import TvFrame, { LiveTag, TvEmpty } from "@/components/competitions/TvFrame";
 
 export const metadata = { robots: { index: false, follow: false } };
 
@@ -31,51 +32,54 @@ export default async function TvLeaderboard({
   const list = chosen ? [chosen] : todays.length ? todays : all.slice(-1);
 
   return (
-    <div className="fixed inset-0 z-50 overflow-auto bg-neutral-950 p-8 text-white">
+    <TvFrame club={club} date={formatDate(today, "long")}>
       <AutoRefresh seconds={30} />
-      <div className="mb-6 flex items-baseline justify-between">
-        <h1 className="text-4xl font-bold">{club.name}</h1>
-        <span className="text-xl text-white/60">Updates every 30 seconds</span>
-      </div>
-      {!list.length && <p className="text-3xl text-white/70">No competition today.</p>}
-      {await Promise.all(
-        list.map(async (comp) => {
-          const { field } = await compBoard(comp);
-          const [main, gross] = viewsFor(comp.format, comp.scoring);
-          const divs = comp.divisions.length ? comp.divisions.map((d) => d.name) : [null];
-          const base = `/${slug}/competitions/${comp.id}`;
-          return (
-            <section key={comp.id} className="mb-10">
-              <div className="mb-4 flex items-center gap-6">
-                {comp.has_logo && (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={`${base}/logo`} alt="" className="h-16 w-auto rounded bg-white p-1" />
-                )}
-                <div>
-                  <h2 className="text-3xl font-semibold">{comp.name}</h2>
-                  <p className="text-xl text-white/60">
-                    {formatDate(comp.play_date, "long")} · {formatName(comp.format, comp.scoring, comp.team_size)}
-                    {comp.sponsor_name && ` · sponsored by ${comp.sponsor_name}`}
-                    {comp.results_published && " · Final results"}
-                  </p>
-                </div>
-              </div>
-              <div className="grid gap-6" style={{ gridTemplateColumns: `repeat(${Math.min(divs.length + 1, 3)}, minmax(0, 1fr))` }}>
-                {divs.map((d) => (
-                  <div key={d ?? "all"} className="rounded-xl bg-white/5 p-4">
-                    <h3 className="mb-2 text-2xl font-semibold text-white/80">{VIEW_LABEL[main]}{d && ` · Division ${d}`}</h3>
-                    <Leaderboard field={field} view={main} division={d} big limit={15} />
+      <div className="min-h-0 flex-1 overflow-auto">
+        {!list.length && <TvEmpty logo={club.logo} text="No competition today." />}
+        {await Promise.all(
+          list.map(async (comp) => {
+            const { field } = await compBoard(comp);
+            const [main, gross] = viewsFor(comp.format, comp.scoring);
+            const divs = comp.divisions.length ? comp.divisions.map((d) => d.name) : [null];
+            const base = `/${slug}/competitions/${comp.id}`;
+            return (
+              <section key={comp.id} className="mb-[4vh] last:mb-0">
+                <div className="mb-[1.8vh] flex items-center gap-[2.4vh] px-[0.5vh]">
+                  {comp.has_logo && (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={`${base}/logo`} alt="" className="h-[8vh] w-auto rounded-[1.2vh] border border-line bg-white p-[0.6vh]" />
+                  )}
+                  <div className="min-w-0">
+                    <h2 className="truncate text-[3.8vh] leading-tight font-semibold tracking-tight">{comp.name}</h2>
+                    <p className="text-[2.4vh] text-muted">
+                      {formatDate(comp.play_date, "long")} · {formatName(comp.format, comp.scoring, comp.team_size)}
+                      {comp.sponsor_name && ` · sponsored by ${comp.sponsor_name}`}
+                    </p>
                   </div>
-                ))}
-                <div className="rounded-xl bg-white/5 p-4">
-                  <h3 className="mb-2 text-2xl font-semibold text-white/80">{VIEW_LABEL[gross]}</h3>
-                  <Leaderboard field={field} view={gross} big limit={15} />
+                  <div className="ml-auto">
+                    {comp.results_published ? (
+                      <span className="inline-flex rounded-full bg-brand px-[1.8vh] py-[0.7vh] text-[2.2vh] font-semibold text-white">Final results</span>
+                    ) : comp.play_date === today ? (
+                      <LiveTag label="Live · updates every 30 seconds" />
+                    ) : null}
+                  </div>
                 </div>
-              </div>
-            </section>
-          );
-        }),
-      )}
-    </div>
+                <div className="grid gap-[3vh]" style={{ gridTemplateColumns: `repeat(${Math.min(divs.length + 1, 3)}, minmax(0, 1fr))` }}>
+                  {divs.map((d) => (
+                    <div key={d ?? "all"} className="card px-[2.4vh] py-[2vh]">
+                      {d && <h3 className="mb-[0.8vh] text-[2.6vh] font-semibold">Division {d}</h3>}
+                      <Leaderboard field={field} view={main} division={d} big compact limit={15} />
+                    </div>
+                  ))}
+                  <div className="card px-[2.4vh] py-[2vh]">
+                    <Leaderboard field={field} view={gross} big compact limit={15} />
+                  </div>
+                </div>
+              </section>
+            );
+          }),
+        )}
+      </div>
+    </TvFrame>
   );
 }
