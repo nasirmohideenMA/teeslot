@@ -103,6 +103,7 @@ do $$declare x record;begin
       where e.club_id=cid and e.status='entered'and e.member_id not in(select id from p)and e.id not in(select eid from sw)
         and(cs.d=t and x.j<=6 or cs.d=t-14 and x.j<=10 or cs.d=t+14 and x.j<=2)
         and not exists(select from sw s where s.pid=x.id and s.cid2=e.competition_id)
+        and not exists(select from comp_entries o where o.competition_id=e.competition_id and o.member_id=x.id)
       and e.id=(select e2.id from comp_entries e2 where e2.competition_id=e.competition_id and e2.status='entered'and e2.member_id not in(select id from p)
         and e2.id not in(select eid from sw)order by e2.group_no nulls last,e2.created_at limit 1);
   end loop;end$$;
@@ -134,10 +135,20 @@ create temp table ce as select pg_temp.u()id,x.id mid,x.acc,row_number()over(ord
 
 -- Bills: yearly dues (paid in part), a bar tab, range and lessons, the event and the Captain's Prize entry.
 create temp table ch(id uuid,acc uuid,mid uuid,kind text,descr text,amt int,due date,ca timestamptz,per text);
-insert into ch select pg_temp.u(),acc,null,'dues','Yearly dues '||fy,(fees->cat->>'yearly')::int*100,fs,greatest(fs,jo)+time'10:00',fy from p,k where fees->cat->>'yearly'>''and jo<=t;
+insert into ch select pg_temp.u(),acc,null,'dues','Yearly dues '||fy,(fees->cat->>'yearly')::int*100,fs,greatest(fs,jo)+time'10:00',fy from p,k where fees->cat->>'yearly'>''and jo<=t
+  and not exists(select from charges x where x.account_id=p.acc and x.kind='dues'and x.period=fy);
 insert into ch select chg,acc,mid,'entry_fee','Entry fee: Captain''s Prize, '||pg_temp.ds(cp.d),50000,cp.d,now()-(14-i%10)*interval'1 day',null from ce,cp;
 create temp table co as select id,name,lesson_minutes mins,coalesce(nullif(lesson_fee,0),150000)fee from coaches,k where club_id=cid and active order by member_id is null,created_at limit 1;
 create temp table ls as select pg_temp.u()chg,p.id mid,p.acc,t+v.o d,v.tm st from p,k,(values(-9,'07:00'::time),(2,'16:00'),(6,'07:00'))v(o,tm)where p.adm;
+alter table ls add done bool default false;
+-- move each lesson to the nearest free hour of the coach's day (the real coach may already have one then)
+do $$declare x record;begin
+  for x in select*from ls order by d,mid loop
+    update ls set st=(select h from generate_series(timestamp'2000-01-01 06:00',timestamp'2000-01-01 18:00',interval'1 hour')g,lateral(select g::time h)z
+      where not exists(select from lessons l,co where l.coach_id=co.id and l.lesson_date=x.d and l.start_time=h)
+        and not exists(select from ls o where o.done and o.d=x.d and o.st=h)
+      order by abs(extract(epoch from h-x.st)),h limit 1),done=true where chg=x.chg;
+  end loop;end$$;
 insert into ch select chg,acc,mid,'lesson','Lesson with '||co.name||', '||pg_temp.ds(d,st),co.fee,d,pg_temp.c(d-3,'18:00'),null from ls,co;
 create temp table rb as select pg_temp.u()chg,p.id mid,p.acc,t+v.o d,v.tm+(p.j-1)*interval'30 min'st,0 bay,v.bu from p,k,(values(-6,'06:30'::time,2),(-2,'17:00',1),(1,'17:30',2))v(o,tm,bu)where p.adm;
 update rb set bay=coalesce((select b from generate_series(1,(select bays from k))b where not exists(select from range_bookings x,k where x.club_id=cid and x.play_date=rb.d and x.start_time=rb.st and x.bay=b)order by b limit 1),1);
@@ -199,6 +210,14 @@ insert into game_post_players(post_id,club_id,member_id,joined_at)select g.id,g.
 create temp table vi as select pg_temp.u()id,n,'0998'||lpad(i::text,6,'0')ph,i from(values(1,'Rahul Menon (sample)'),(2,'Priya Nair (sample)'),(3,'Arun Iyer (sample)'),(4,'Sneha Kulkarni (sample)'),(5,'Vikram Das (sample)'))v(i,n);
 insert into visitors(id,club_id,name,phone,created_at)select id,cid,n,ph,now()-i*interval'3 days'from vi,k;
 create temp table vl as select pg_temp.u()fid,vi.id vid,co.id coach,co.mins,co.fee,t+(i-3)d,('07:00'::time+i*interval'1 hour')st,i from vi,co,k;
+do $$declare x record;begin
+  for x in select*from vl order by d,vid loop
+    update vl set st=(select h from generate_series(timestamp'2000-01-01 06:00',timestamp'2000-01-01 18:00',interval'1 hour')g,lateral(select g::time h)z
+      where not exists(select from lessons l where l.coach_id=x.coach and l.lesson_date=x.d and l.start_time=h)
+        and not exists(select from ls where ls.d=x.d and ls.st=h)
+        and not exists(select from vl o where o.fid<>x.fid and o.d=x.d and o.st=h and o.i<x.i)
+      order by abs(extract(epoch from h-x.st)),h limit 1)where fid=x.fid;
+  end loop;end$$;
 insert into visitor_fees(id,club_id,visitor_id,kind,description,amount,gst,status,method,paid_at,recorded_by,created_at)
   select fid,cid,vid,'lesson','Lesson with '||(select name from co)||', '||pg_temp.ds(d,st),fee,round(fee*rate/100),case when d<t then'paid'else'due'end,
     case when d<t then'cash'end,case when d<t then d+st end,case when d<t then desk end,pg_temp.c(d-2,'17:00')from vl,k;
