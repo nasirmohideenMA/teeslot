@@ -4,7 +4,18 @@
 // reduction, and the soft and hard caps from the Low Handicap Index. Not done: the daily playing
 // conditions calculation (PCC), which needs every score of the day across the club.
 
-export type TeeSet = { id: string; name: string; rating: number; slope: number; par: number[]; stroke_index: number[] };
+export type TeeSet = {
+  id: string;
+  name: string;
+  rating: number;
+  slope: number;
+  par: number[];
+  stroke_index: number[];
+  /** Scorecard yards per hole, when the club has entered them. */
+  yards?: number[] | null;
+  ladies_rating?: number | null;
+  ladies_slope?: number | null;
+};
 export type RoundIn = { id: string; played_on: string; created_at?: string; holes: number; start_hole: number; scores: number[]; tee_set_id: string };
 
 export const MAX_INDEX = 54;

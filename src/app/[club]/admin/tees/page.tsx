@@ -22,7 +22,12 @@ export default async function Tees({ params }: { params: Promise<{ club: string 
             <li key={t.id} className="row justify-between text-sm">
               <span>
                 <span className="font-medium">{t.name}</span>
-                <span className="text-muted"> · {t.rating} / {t.slope} · par {t.par.reduce((a, b) => a + b, 0)}</span>
+                <span className="text-muted">
+                  {" "}· {t.rating} / {t.slope}
+                  {t.ladies_rating != null && t.ladies_slope != null ? ` · ladies ${t.ladies_rating} / ${t.ladies_slope}` : ""}
+                  {" "}· par {t.par.reduce((a, b) => a + b, 0)}
+                  {t.yards ? ` · ${t.yards.reduce((a, b) => a + b, 0).toLocaleString("en-IN")} yd` : ""}
+                </span>
               </span>
               <form action={removeTeeSet.bind(null, slug, t.id)}>
                 <button className="btn-quiet">Remove</button>

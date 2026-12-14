@@ -76,12 +76,19 @@ select c.id, v.hole, v.tees, v.green, v.hazards, 'estimate' from clubs c, (value
 where c.slug = 'pilikula'
 on conflict (club_id, hole) do nothing;
 
--- Scorecard from the club website (pilikulagolfclub.com/golf/scorecard), men's ratings.
-insert into tee_sets (club_id, name, rating, slope, par, stroke_index)
-select c.id, v.name, v.rating, v.slope, '{4,4,5,4,4,3,4,4,4,4,4,5,4,3,3,4,5,4}'::int[], '{15,11,5,1,9,17,13,3,7,16,18,2,4,10,14,12,6,8}'::int[]
-from clubs c, (values ('Blue', 71.9, 128), ('Red', 66.5, 116)) as v(name, rating, slope)
+-- Scorecard: par, stroke index, yards and ladies' ratings from the club's printed card (checked 14 Dec 2026);
+-- men's ratings from the club website (pilikulagolfclub.com/golf/scorecard), not on the printed card.
+insert into tee_sets (club_id, name, rating, slope, par, stroke_index, yards, ladies_rating, ladies_slope)
+select c.id, v.name, v.rating, v.slope, '{4,4,5,4,4,3,4,4,4,4,4,5,4,3,3,4,5,4}'::int[], '{15,11,5,1,9,17,13,3,7,16,18,2,4,10,14,12,6,8}'::int[],
+       v.yards::int[], v.lrating, v.lslope
+from clubs c, (values
+  ('Blue', 71.9, 128, '{340,357,528,482,348,129,312,447,439,346,352,522,478,225,166,337,498,422}', 78.2, 136),
+  ('Red', 66.5, 116, '{264,289,473,371,242,112,269,368,392,270,284,467,367,170,153,294,419,375}', 72.1, 126)
+) as v(name, rating, slope, yards, lrating, lslope)
 where c.slug = 'pilikula'
-on conflict (club_id, name) do nothing;
+on conflict (club_id, name) do update set yards = coalesce(tee_sets.yards, excluded.yards),
+  ladies_rating = coalesce(tee_sets.ladies_rating, excluded.ladies_rating),
+  ladies_slope = coalesce(tee_sets.ladies_slope, excluded.ladies_slope);
 
 -- Ground heights over the course (Copernicus DEM GLO-30, 1 arc-second, about 30 m; a surface model, so trees
 -- add height near tree lines). Used for uphill/downhill "plays like" distances. Contains modified Copernicus data.
