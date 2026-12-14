@@ -53,13 +53,12 @@ export default async function BookPage({
   const q = (d: string, t: string) => `/${slug}?date=${d}&tee=${t}`;
 
   const greeting = now.minutes < 12 * 60 ? "Good morning" : now.minutes < 17 * 60 ? "Good afternoon" : "Good evening";
-  const firstName = member.name.split(" ")[0];
 
   return (
     <div className="rise mx-auto max-w-lg">
       <div className="mb-5 flex flex-wrap items-center gap-x-2 gap-y-1">
         <p className="min-w-0 truncate text-[0.9375rem] text-muted">
-          {greeting}, <span className="font-semibold text-ink">{firstName}</span>
+          {greeting}, <span className="font-semibold text-ink">{member.name}</span>
         </p>
         {member.club_role && <span className="pill">{member.club_role}</span>}
       </div>
