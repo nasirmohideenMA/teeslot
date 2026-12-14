@@ -9,6 +9,7 @@ import {
   holeIndexes,
   parseHoles,
   scoreHistory,
+  nineHoleDifferential,
   stats,
   strokesOnHole,
   type TeeSet,
@@ -64,7 +65,7 @@ test("differential and handicap index table", () => {
   assert.equal(handicapIndex([90, 90, 90]), 54);
 });
 
-test("score history counts only 18-hole rounds towards the index", () => {
+test("score history counts 9 and 18 hole rounds towards the index", () => {
   const mk = (id: string, day: string, holes: number, per: number) => ({
     id, played_on: day, holes, start_hole: 1, tee_set_id: "t1", scores: Array(holes).fill(per),
   });
@@ -73,9 +74,9 @@ test("score history counts only 18-hole rounds towards the index", () => {
     tees,
   );
   assert.deepEqual(rounds.map((r) => r.id), ["b", "c", "a", "d"]);
-  assert.equal(rounds[1].differential, null);
+  assert.equal(rounds[1].differential, 38); // no index yet: the 9-hole differential (54 - 35 = 19) doubled
   assert.equal(rounds[0].toPar, 18);
-  assert.equal(index, 18); // differential 20 each, 3 rounds: 20 - 2
+  assert.equal(index, 19); // 4 rounds (20, 38, 20, 20): lowest 1, minus 1
   const st = stats(rounds, tees);
   assert.equal(st.rounds, 4);
   assert.equal(st.average18, 90);
@@ -89,4 +90,10 @@ test("parse hole lists and format index", () => {
   assert.equal(formatIndex(null), "–");
   assert.equal(formatIndex(-1.2), "+1.2");
   assert.equal(formatIndex(12), "12.0");
+});
+
+test("a 9-hole round adds the expected nine from the index", () => {
+  const nine = nineHoleDifferential(40, tee, 10); // 40 - 35 = 5, plus 10 * 0.52 + 1.2 = 6.4
+  assert.equal(nine, 11.4);
+  assert.equal(nineHoleDifferential(40, tee, null), 10);
 });

@@ -598,6 +598,10 @@ export async function saveHole(
       if (!e) continue;
       // A scramble team plays one ball: the score goes on every player in the team.
       const ids = comp.format === "scramble" && e.team_no != null ? group.filter((x) => x.team_no === e.team_no).map((x) => x.id) : [e.id];
+      // A changed hole needs the card confirmed again.
+      await tx`update comp_entries set card_confirmed_by = null, card_confirmed_at = null where id = any(${ids})
+        and exists (select 1 from comp_scores x where x.entry_id = comp_entries.id and x.hole = ${hole}
+          and x.strokes is distinct from ${s.strokes}::int)`;
       for (const id of ids) {
         if (s.strokes == null) await tx`delete from comp_scores where entry_id = ${id} and hole = ${hole}`;
         else
@@ -611,6 +615,26 @@ export async function saveHole(
   });
   revalidatePath(path(slug, comp.id), "layout");
   return { ok: true };
+}
+
+/** A marker in the group (another member playing in it, or tournament staff) confirms a player's finished card. */
+export async function confirmCompCard(slug: string, compId: string, entryId: string): Promise<FormState> {
+  const { club, member } = await requireMember(slug);
+  const sql = db();
+  const comp = await getCompetition(club.id, compId, sql);
+  if (!comp || comp.results_published) return { error: "Scores are closed." };
+  const [e] = await sql`select id, member_id, group_no from comp_entries where id = ${entryId} and competition_id = ${comp.id} and status = 'entered'`;
+  if (!e) return { error: "Player not found." };
+  if (e.member_id === member.id) return { error: "Another player in your group confirms your card." };
+  const staff = can(member, "tournaments");
+  const [mate] = await sql`select 1 from comp_entries where competition_id = ${comp.id} and group_no = ${e.group_no}
+    and member_id = ${member.id} and status = 'entered'`;
+  if (!staff && !mate) return { error: "Only a player in the same group can confirm this card." };
+  const [{ n }] = await sql`select count(*)::int as n from comp_scores where entry_id = ${entryId}`;
+  if (n < 18) return { error: "The card isn't complete yet." };
+  await sql`update comp_entries set card_confirmed_by = ${member.id}, card_confirmed_at = now() where id = ${entryId}`;
+  revalidatePath(path(slug, comp.id), "layout");
+  return { ok: "Card confirmed." };
 }
 
 // ---------- prizes and results ----------
@@ -679,7 +703,6 @@ export async function publishResults(slug: string, compId: string): Promise<Form
     );
     const [main, gross] = viewsFor(comp.format, comp.scoring);
     const byId = new Map(field.map((c) => [c.id, c]));
-    const groups = await compGroups(comp.id);
     const entries = await compEntries(comp.id);
 
     await db().begin(async (tx) => {
@@ -690,9 +713,8 @@ export async function publishResults(slug: string, compId: string): Promise<Form
         for (const c of field) {
           const e = entries.find((x) => x.id === c.id)!;
           if (!e.member_id || e.round_id || c.result.thru !== 18) continue;
-          const g = groups.find((x) => x.group_no === e.group_no);
-          const mates = entries.filter((x) => x.group_no === e.group_no && x.member_id && x.member_id !== e.member_id && x.status === "entered");
-          const marker = g?.scorer_id && g.scorer_id !== e.member_id ? g.scorer_id : (mates[0]?.member_id ?? null);
+          // Only a card its marker confirmed counts for the handicap.
+          const marker = e.card_confirmed_by;
           if (!marker) {
             skipped++;
             continue;
@@ -741,7 +763,7 @@ export async function publishResults(slug: string, compId: string): Promise<Form
     ok:
       `Results ${first ? "published and sent to every member on WhatsApp" : "updated"}.` +
       (rounds ? ` ${rounds} card${rounds === 1 ? "" : "s"} added to players' handicap records.` : "") +
-      (skipped ? ` ${skipped} card${skipped === 1 ? "" : "s"} not added (no other member in the group to mark them).` : ""),
+      (skipped ? ` ${skipped} card${skipped === 1 ? "" : "s"} not added for handicaps (not confirmed by a marker).` : ""),
   };
 }
 

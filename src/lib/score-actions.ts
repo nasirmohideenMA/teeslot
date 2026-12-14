@@ -5,7 +5,8 @@ import { redirect } from "next/navigation";
 import { db } from "./db";
 import { requireMember } from "./data";
 import { parseHoles } from "./handicap";
-import { getRound } from "./scores";
+import { canConfirm, getRound } from "./scores";
+import { can } from "./permissions";
 import type { FormState } from "./actions";
 
 /** Secretary adds or updates a set of tees (matched by name). */
@@ -95,13 +96,57 @@ export async function submitRound(slug: string, _: FormState, form: FormData): P
   redirect(`/${slug}/${form.get("from") === "play" ? "golf" : "scores"}?saved=1`);
 }
 
-/** The marker confirms or turns down a partner's score. */
+/** A playing partner (the marker, or anyone else on the same group card) confirms or turns down a score. */
 export async function confirmRound(slug: string, id: string, confirm: boolean) {
   const { club, member } = await requireMember(slug);
   const r = await getRound(club.id, id);
-  if (!r || r.marker_id !== member.id || r.status !== "pending") return;
-  await db()`update rounds set status = ${confirm ? "confirmed" : "rejected"}, confirmed_at = now() where id = ${id}`;
+  if (!r || !(await canConfirm(r, member.id))) return;
+  await db()`update rounds set status = ${confirm ? "confirmed" : "rejected"}, confirmed_at = now(), marker_id = ${member.id}
+    where id = ${id} and status = 'pending'`;
   revalidatePath(`/${slug}`, "layout");
+}
+
+/** One tap on a finished group card: confirm every other member's round from it. */
+export async function confirmGroupRounds(slug: string, groupId: string) {
+  const { club, member } = await requireMember(slug);
+  if (!/^[0-9a-f-]{36}$/i.test(groupId)) return;
+  await db()`
+    update rounds r set status = 'confirmed', confirmed_at = now(), marker_id = ${member.id}
+    where r.club_id = ${club.id} and r.play_group_id = ${groupId} and r.status = 'pending' and r.member_id <> ${member.id}
+      and exists (select 1 from play_players p where p.group_id = ${groupId} and p.member_id = ${member.id})`;
+  revalidatePath(`/${slug}`, "layout");
+}
+
+/** Secretary (or whoever the club lets approve scores): a round nobody confirmed in time. */
+export async function approveRound(slug: string, id: string, ok: boolean) {
+  const { club, member } = await requireMember(slug);
+  if (!can(member, "scores")) return;
+  await db()`update rounds set status = ${ok ? "confirmed" : "rejected"}, confirmed_at = now(), approved_by = ${member.id}
+    where id = ${id} and club_id = ${club.id} and status = 'pending' and member_id <> ${member.id}`;
+  revalidatePath(`/${slug}`, "layout");
+}
+
+/** Fix a mistake after a round is confirmed: only the secretary or someone the club allows. The handicap follows. */
+export async function correctRound(slug: string, id: string, _: FormState, form: FormData): Promise<FormState> {
+  const { club, member } = await requireMember(slug);
+  if (!can(member, "scores")) return { error: "Only the secretary can change a confirmed score." };
+  const r = await getRound(club.id, id);
+  if (!r) return { error: "Round not found." };
+  const first = r.holes === 9 && r.start_hole === 10 ? 10 : 1;
+  const scores: number[] = [];
+  const putts: number[] = [];
+  for (let i = 0; i < r.holes; i++) {
+    const v = Number(form.get(`h${first + i}`));
+    if (!Number.isInteger(v) || v < 1 || v > 20) return { error: `Strokes for hole ${first + i} must be 1 to 20.` };
+    scores.push(v);
+    const raw = form.get(`p${first + i}`);
+    const p = raw == null || raw === "" ? NaN : Number(raw);
+    if (Number.isInteger(p) && p >= 0 && p <= v) putts.push(p);
+  }
+  await db()`update rounds set scores = ${scores}, putts = ${putts.length === r.holes ? putts : r.putts},
+    edited_by = ${member.id}, edited_at = now() where id = ${id}`;
+  revalidatePath(`/${slug}`, "layout");
+  return { ok: "Score changed. The handicap is worked out again." };
 }
 
 /** A player can take back their own round while it is waiting or was turned down. */

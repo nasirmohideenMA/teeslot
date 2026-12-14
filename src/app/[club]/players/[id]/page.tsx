@@ -30,7 +30,7 @@ export default async function PlayerPage({ params }: { params: Promise<{ club: s
         {st.average18 != null && ` · average ${st.average18}`}
         {st.best18 && ` · best ${st.best18.gross}`}
       </p>
-      <RoundList rounds={history.rounds} tees={tees} />
+      <RoundList rounds={history.rounds} tees={tees} slug={slug} />
     </div>
   );
 }

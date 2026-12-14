@@ -8,6 +8,7 @@ export const PERMISSIONS = {
   charges: "Clubhouse charges",
   events: "Events and notices",
   reports: "Club summary, view only",
+  scores: "Approve and correct scores",
 } as const;
 
 export type Permission = keyof typeof PERMISSIONS;

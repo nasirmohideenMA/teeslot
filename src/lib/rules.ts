@@ -35,6 +35,7 @@ export type Rules = {
   checkinBeforeMin: number; // members can check in from this many minutes before tee time
   noShowAfterMin: number; // not checked in this long after tee time = "not arrived"
   reminderTime: string; // reminder goes out the evening before at this time
+  confirmDays: number; // a partner has this many days to confirm a score, then it goes to the secretary
 };
 
 export const DEFAULT_RULES: Rules = {
@@ -64,6 +65,7 @@ export const DEFAULT_RULES: Rules = {
   checkinBeforeMin: 60,
   noShowAfterMin: 15,
   reminderTime: "19:00",
+  confirmDays: 2,
 };
 
 export function normalizeRules(raw: unknown): Rules {

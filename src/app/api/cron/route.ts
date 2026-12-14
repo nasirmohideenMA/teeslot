@@ -3,6 +3,7 @@ import { runBookingJobs } from "@/lib/jobs/booking";
 import { runGpsJobs } from "@/lib/jobs/gps";
 import { runExtrasJobs } from "@/lib/jobs/extras";
 import { runAccountsJobs } from "@/lib/jobs/accounts";
+import { runScoreJobs } from "@/lib/jobs/scores";
 
 export const dynamic = "force-dynamic";
 
@@ -12,6 +13,7 @@ const JOBS: Record<string, (clubId: string, nowISO: string) => Promise<unknown>>
   gps: runGpsJobs,
   extras: runExtrasJobs,
   accounts: runAccountsJobs,
+  scores: runScoreJobs,
 };
 
 /** Called every 15 minutes by .github/workflows/cron.yml with ?key=CRON_SECRET. Every job is safe to run twice. */

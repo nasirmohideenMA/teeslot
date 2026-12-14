@@ -47,6 +47,7 @@ delete from reserved_times where club_id in (select id from wk);
 delete from player_group_members where club_id in (select id from wk);
 delete from player_groups where club_id in (select id from wk);
 delete from waitlist where club_id in (select id from wk);
+delete from play_groups where club_id in (select id from wk);
 delete from rounds where club_id in (select id from wk);
 delete from payments where club_id in (select id from wk);
 delete from charges where club_id in (select id from wk);

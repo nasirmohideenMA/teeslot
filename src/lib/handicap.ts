@@ -1,6 +1,7 @@
 // Club handicaps, worked out the World Handicap System way. Pure functions only.
-// Simplified for a club handicap: 18-hole rounds count towards the index, with no
-// playing-conditions adjustment and no soft or hard cap. 9-hole rounds count for stats.
+// Simplified for a club handicap: 9 and 18 hole rounds count towards the index, with no
+// playing-conditions adjustment and no soft or hard cap. A 9-hole round becomes an 18-hole
+// differential the WHS way: its 9-hole differential plus the expected one for the other nine.
 
 export type TeeSet = { id: string; name: string; rating: number; slope: number; par: number[]; stroke_index: number[] };
 export type RoundIn = { id: string; played_on: string; created_at?: string; holes: number; start_hole: number; scores: number[]; tee_set_id: string };
@@ -60,11 +61,20 @@ export function handicapIndex(diffs: number[]): number | null {
   return Math.min(MAX_INDEX, Math.round(value * 10) / 10);
 }
 
+/** WHS expected score differential for nine holes, from the player's index. */
+export const expectedNine = (index: number) => index * 0.52 + 1.2;
+
+/** 18-hole differential for a 9-hole round. With no index yet the nine is simply doubled. */
+export function nineHoleDifferential(ags: number, tee: TeeSet, index: number | null): number {
+  const nine = (113 / tee.slope) * (ags - tee.rating / 2);
+  return Math.round((index == null ? nine * 2 : nine + expectedNine(index)) * 10) / 10;
+}
+
 export type ScoredRound = RoundIn & {
   gross: number;
   toPar: number;
-  adjusted: number | null; // 18-hole rounds only
-  differential: number | null;
+  adjusted: number | null;
+  differential: number | null; // 18-hole equivalent
   indexAfter: number | null;
 };
 
@@ -83,12 +93,10 @@ export function scoreHistory(rounds: RoundIn[], tees: Map<string, TeeSet>): { ro
     const gross = sum(r.scores);
     let adjusted: number | null = null;
     let diff: number | null = null;
-    if (r.holes === 18) {
-      adjusted = adjustedGross(r, tee, index);
-      diff = differential(adjusted, tee);
-      diffs.push(diff);
-      index = handicapIndex(diffs);
-    }
+    adjusted = adjustedGross(r, tee, index);
+    diff = r.holes === 18 ? differential(adjusted, tee) : nineHoleDifferential(adjusted, tee, index);
+    diffs.push(diff);
+    index = handicapIndex(diffs);
     out.push({ ...r, gross, toPar: gross - par, adjusted, differential: diff, indexAfter: index });
   }
   return { rounds: out, index };

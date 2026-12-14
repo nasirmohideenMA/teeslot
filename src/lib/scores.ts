@@ -5,12 +5,16 @@ import { scoreHistory, type RoundIn, type TeeSet } from "./handicap";
 export type Round = RoundIn & {
   member_id: string;
   member_name: string;
-  marker_id: string;
-  marker_name: string;
+  marker_id: string | null;
+  marker_name: string | null;
   tee_name: string;
   status: "pending" | "confirmed" | "rejected";
   booking_id: string | null;
   putts: number[] | null;
+  play_group_id: string | null;
+  reminded_at: string | null;
+  approved_by_name: string | null;
+  edited_by_name: string | null;
 };
 
 export async function teeSets(clubId: string, all = false): Promise<TeeSet[]> {
@@ -27,8 +31,10 @@ export async function teeMap(clubId: string) {
 const roundSelect = (where: ReturnType<ReturnType<typeof db>>) => db()`
   select r.id, to_char(r.played_on, 'YYYY-MM-DD') as played_on, r.created_at::text as created_at, r.holes, r.start_hole,
          r.scores, r.tee_set_id, r.member_id, m.name as member_name, r.marker_id, k.name as marker_name,
-         t.name as tee_name, r.status, r.booking_id, r.putts
-  from rounds r join members m on m.id = r.member_id join members k on k.id = r.marker_id join tee_sets t on t.id = r.tee_set_id
+         t.name as tee_name, r.status, r.booking_id, r.putts, r.play_group_id, r.reminded_at::text as reminded_at,
+         a.name as approved_by_name, e.name as edited_by_name
+  from rounds r join members m on m.id = r.member_id left join members k on k.id = r.marker_id join tee_sets t on t.id = r.tee_set_id
+  left join members a on a.id = r.approved_by left join members e on e.id = r.edited_by
   where ${where}
   order by r.played_on desc, r.created_at desc`;
 
@@ -38,7 +44,8 @@ export async function roundsOf(clubId: string, memberId: string): Promise<Round[
 
 export async function roundsToConfirm(clubId: string, markerId: string): Promise<Round[]> {
   return (await roundSelect(
-    db()`r.club_id = ${clubId} and r.marker_id = ${markerId} and r.status = 'pending'`,
+    db()`r.club_id = ${clubId} and r.status = 'pending' and r.member_id <> ${markerId} and (r.marker_id = ${markerId}
+      or exists (select 1 from play_players pp where pp.group_id = r.play_group_id and pp.member_id = ${markerId}))`,
   )) as unknown as Round[];
 }
 
@@ -85,4 +92,20 @@ export async function bookingsToScore(clubId: string, memberId: string, today: s
       and not exists (select 1 from rounds r where r.booking_id = b.id and r.member_id = ${memberId})
     group by b.id
     order by b.play_date desc, b.tee_time desc`) as unknown as BookingToScore[];
+}
+
+/** Can this member confirm (or turn down) this round? Its marker, or anyone else on the same group card. */
+export async function canConfirm(round: Round, memberId: string): Promise<boolean> {
+  if (round.status !== "pending" || round.member_id === memberId) return false;
+  if (round.marker_id === memberId) return true;
+  if (!round.play_group_id) return false;
+  const [r] = await db()`select 1 from play_players where group_id = ${round.play_group_id} and member_id = ${memberId}`;
+  return !!r;
+}
+
+/** Rounds waiting for the secretary: no partner to confirm, or not confirmed in the club's time. */
+export async function roundsForApproval(clubId: string): Promise<Round[]> {
+  return (await roundSelect(
+    db()`r.club_id = ${clubId} and r.status = 'pending' and (r.marker_id is null or r.reminded_at is not null)`,
+  )) as unknown as Round[];
 }

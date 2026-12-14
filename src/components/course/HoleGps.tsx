@@ -20,43 +20,38 @@ import {
   type Unit,
 } from "@/lib/course";
 import { postPosition, setDistanceUnit, setShareLocation } from "@/lib/course-actions";
-import type { TeeSet } from "@/lib/handicap";
+import type { LiveCard } from "@/lib/play-data";
 import ScoreBar from "../play/ScoreBar";
 import { ShotBar, useShots, type Mark } from "./ShotMarker";
 import { dot, esc, GREEN_COLOUR, HAZARD_COLOURS, ll, pointUp, TEE_COLOUR, useLeafletMap } from "./leaflet";
 
-type Person = { id: string; name: string };
 type Fix = LatLng & { accuracy: number };
 
 const POST_EVERY_MS = 30_000;
 export default function HoleGps({
   slug,
   memberId,
-  memberName,
   hole,
   holes,
   par,
   prefs,
   today,
-  tees,
-  partners,
-  members,
-  bookingId,
+  card,
+  scorePar,
+  scoreSi,
   bag,
   heights,
 }: {
   slug: string;
   memberId: string;
-  memberName: string;
   hole: HoleMap;
   holes: HoleMap[];
   par: number | null;
   prefs: { unit: Unit; share: boolean };
   today: string;
-  tees: TeeSet[];
-  partners: Person[];
-  members: Person[];
-  bookingId?: string;
+  card: LiveCard | null;
+  scorePar: number[] | null;
+  scoreSi: number[] | null;
   bag: BagClub[];
   heights: HeightGrid | null;
 }) {
@@ -283,17 +278,7 @@ export default function HoleGps({
           </Link>
         </p>
       </div>
-      <ScoreBar
-        slug={slug}
-        memberId={memberId}
-        memberName={memberName}
-        hole={n}
-        today={today}
-        tees={tees}
-        partners={partners}
-        members={members}
-        bookingId={bookingId}
-      />
+      {scorePar && scoreSi && <ScoreBar slug={slug} memberId={memberId} hole={n} par={scorePar} si={scoreSi} initial={card} />}
     </div>
   );
 }

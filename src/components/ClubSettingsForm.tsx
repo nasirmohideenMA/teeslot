@@ -85,6 +85,12 @@ export default function ClubSettingsForm({
             type="number"
             defaultValue={rules.cancelCutoffHours}
           />
+          <Field
+            label="Days for a partner to confirm a score (then the secretary)"
+            name="confirmDays"
+            type="number"
+            defaultValue={rules.confirmDays}
+          />
           <div className="sm:col-span-2">
             <label className="label" htmlFor="cat">
               Booking window by category (optional)
@@ -109,6 +115,7 @@ export default function ClubSettingsForm({
           maxBookingsPerDay: rules.maxBookingsPerDay,
           maxUpcoming: rules.maxUpcoming,
           cancelCutoffHours: rules.cancelCutoffHours,
+          confirmDays: rules.confirmDays,
           categoryWindowDays: categories,
         })
       )}

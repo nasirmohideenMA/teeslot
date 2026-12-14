@@ -384,6 +384,7 @@ export async function saveClub(slug: string, _: FormState, form: FormData): Prom
     maxBookingsPerDay: num("maxBookingsPerDay"),
     maxUpcoming: num("maxUpcoming"),
     cancelCutoffHours: num("cancelCutoffHours"),
+    confirmDays: form.has("confirmDays") ? num("confirmDays") : club.rules.confirmDays,
     startTees: str("startTees").split(",").map((s) => s.trim()).filter(Boolean),
     weekday: { first: str("weekdayFirst"), last: str("weekdayLast") },
     weekend: { first: str("weekendFirst"), last: str("weekendLast") },
@@ -399,7 +400,7 @@ export async function saveClub(slug: string, _: FormState, form: FormData): Prom
   });
   const bad =
     [rules.intervalMin, rules.windowDays, rules.maxPlayers].some((n) => !Number.isInteger(n) || n < 1) ||
-    [rules.maxGuests, rules.maxBookingsPerDay, rules.maxUpcoming, rules.cancelCutoffHours].some(
+    [rules.maxGuests, rules.maxBookingsPerDay, rules.maxUpcoming, rules.cancelCutoffHours, rules.confirmDays].some(
       (n) => !Number.isInteger(n) || n < 0,
     ) ||
     !rules.startTees.length;

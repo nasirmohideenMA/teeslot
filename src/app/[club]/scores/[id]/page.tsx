@@ -1,7 +1,10 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireMember } from "@/lib/data";
-import { getRound, teeMap } from "@/lib/scores";
+import { canConfirm, getRound, teeMap } from "@/lib/scores";
+import { can } from "@/lib/permissions";
+import { approveRound, confirmRound } from "@/lib/score-actions";
+import CorrectRound from "@/components/scores/CorrectRound";
 import { holeIndexes } from "@/lib/handicap";
 import { toParText } from "@/lib/play";
 import { formatDate } from "@/lib/time";
@@ -12,7 +15,10 @@ export default async function RoundCard({ params }: { params: Promise<{ club: st
   const { club, member } = await requireMember(slug);
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const [r, tees] = await Promise.all([getRound(club.id, id), teeMap(club.id)]);
-  if (!r || (r.member_id !== member.id && r.marker_id !== member.id)) notFound();
+  if (!r) notFound();
+  // Every member can see every score (club rule); confirming and correcting are limited.
+  const confirmable = await canConfirm(r, member.id);
+  const secretary = can(member, "scores") && r.member_id !== member.id;
   const tee = tees.get(r.tee_set_id);
   const idx = holeIndexes(r);
   const par = idx.map((h) => tee?.par[h] ?? 0);
@@ -22,7 +28,7 @@ export default async function RoundCard({ params }: { params: Promise<{ club: st
 
   return (
     <div className="mx-auto max-w-lg">
-      <Link href={`/${slug}/golf`} className="inline-flex min-h-11 items-center text-sm text-muted">← My golf</Link>
+      <Link href={`/${slug}/${r.member_id === member.id ? "golf" : "scores"}`} className="inline-flex min-h-11 items-center text-sm text-muted">← {r.member_id === member.id ? "My golf" : "Scores"}</Link>
       <h1 className="mt-1">
         {gross} <span className="text-lg font-normal text-neutral-500">({toParText(gross - parTotal)})</span>
       </h1>
@@ -30,9 +36,29 @@ export default async function RoundCard({ params }: { params: Promise<{ club: st
         {formatDate(r.played_on, "long")} · {r.tee_name} tees · {r.holes === 18 ? "18 holes" : r.start_hole === 10 ? "Back 9" : "Front 9"}
         {r.putts && ` · ${r.putts.reduce((a, b) => a + b, 0)} putts`}
       </p>
+      {r.member_id !== member.id && <p className="text-sm font-medium">{r.member_name}</p>}
       <p className={`mt-1 text-sm ${r.status === "confirmed" ? "text-green-700" : "text-amber-700"}`}>
-        {r.status === "confirmed" ? `Confirmed by ${r.marker_name}` : r.status === "pending" ? `Waiting for ${r.marker_name} to confirm` : `${r.marker_name} said it isn't right`}
+        {r.status === "confirmed"
+          ? r.approved_by_name
+            ? `Approved by ${r.approved_by_name}`
+            : `Confirmed by ${r.marker_name ?? "a partner"}`
+          : r.status === "pending"
+            ? r.marker_name
+              ? "Waiting for a playing partner to confirm"
+              : "Waiting for the secretary to approve"
+            : "Turned down: not right"}
+        {r.edited_by_name && <span className="block text-xs text-muted">Corrected by {r.edited_by_name}</span>}
       </p>
+      {(confirmable || (secretary && r.status === "pending")) && (
+        <div className="mt-3 flex gap-2">
+          <form action={(confirmable ? confirmRound : approveRound).bind(null, slug, r.id, true)} className="flex-1">
+            <button className="btn w-full">{confirmable ? "Confirm" : "Approve"}</button>
+          </form>
+          <form action={(confirmable ? confirmRound : approveRound).bind(null, slug, r.id, false)}>
+            <button className="btn-quiet">Not right</button>
+          </form>
+        </div>
+      )}
 
       {nines.map((nine, n) => (
         <div key={n} className="card mt-4 overflow-x-auto" data-testid="round-card">
@@ -60,6 +86,9 @@ export default async function RoundCard({ params }: { params: Promise<{ club: st
           </table>
         </div>
       ))}
+      {secretary && r.status === "confirmed" && (
+        <CorrectRound slug={slug} id={r.id} holes={idx.map((h) => h + 1)} scores={r.scores} putts={r.putts} />
+      )}
     </div>
   );
 }
