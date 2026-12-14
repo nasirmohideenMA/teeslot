@@ -86,6 +86,8 @@ export default function HoleGps({
   const [gpsError, setGpsError] = useState<string | null>(null);
   const [tapped, setTapped] = useState<LatLng | null>(null);
   const [onHole, setOnHole] = useState<number | null>(null);
+  // The group ahead (an unnamed position), sent back while this player shares their own location.
+  const [ahead, setAhead] = useState<(LatLng & { hole: number; metres: number }) | null>(null);
   // The player's own tee first, so "from the tee" and the hole length are from their tee.
   const hole = useMemo(() => {
     const i = teeName ? mapHole.tees.findIndex((t) => t.name.toLowerCase() === teeName.toLowerCase()) : -1;
@@ -125,7 +127,11 @@ export default function HoleGps({
       const f = fixRef.current;
       if (!f || stop) return;
       postPosition(slug, f)
-        .then((r) => !stop && "hole" in r && setOnHole(r.hole))
+        .then((r) => {
+          if (stop || !("hole" in r)) return;
+          setOnHole(r.hole);
+          setAhead(r.ahead ?? null);
+        })
         .catch(() => {});
     };
     send();
@@ -191,8 +197,22 @@ export default function HoleGps({
       localStorage.setItem(LAYERS_KEY, JSON.stringify(next));
     } catch {}
   };
-  // Keep the screen awake while the hole map is open (where the phone allows it; nothing happens otherwise).
+  // Keep the screen awake: only when the player turns it on under More (for a phone on a buggy or trolley holder;
+  // in a pocket an awake screen takes stray touches). Where the phone can't, nothing happens.
+  const [awake, setAwake] = useState(false);
   useEffect(() => {
+    try {
+      setAwake(localStorage.getItem(AWAKE_KEY) === "1");
+    } catch {}
+  }, []);
+  const toggleAwake = (on: boolean) => {
+    setAwake(on);
+    try {
+      localStorage.setItem(AWAKE_KEY, on ? "1" : "0");
+    } catch {}
+  };
+  useEffect(() => {
+    if (!awake) return;
     type Lock = { release: () => Promise<void> };
     const nav = navigator as Navigator & { wakeLock?: { request: (t: "screen") => Promise<Lock> } };
     if (!nav.wakeLock) return;
@@ -214,7 +234,7 @@ export default function HoleGps({
       document.removeEventListener("visibilitychange", get);
       lock?.release().catch(() => {});
     };
-  }, []);
+  }, [awake]);
   // Rain in the next hour or so, from the cached forecast. Worked out after the page loads so the time is the phone's.
   const [rainAt, setRainAt] = useState<string | null>(null);
   useEffect(() => {
@@ -272,6 +292,7 @@ export default function HoleGps({
         greenClub={club}
         toPoint={measure ? { metres: measure.toPoint, club: clubToPoint } : null}
         rings={layers.rings}
+        ahead={share && ahead && (ahead.hole === n || ahead.hole === next) ? ahead : null}
         reach={reachList}
       />
 
@@ -385,7 +406,7 @@ export default function HoleGps({
               wind && hole.tees[0] && middle ? windText(wind, temp, hole.tees[0], middle) : ""
             ) : (
               <span className="block space-y-1">
-                <LayerSwitch on={layers.rings} onChange={() => toggleLayer("rings")} label={`${unit === "yd" ? "100 and 150 yd" : "100 and 150 m"} rings round the green`} />
+                <LayerSwitch on={layers.rings} onChange={() => toggleLayer("rings")} label={`${unit === "yd" ? "50, 100 and 150 yd" : "50, 100 and 150 m"} from the green`} />
                 <LayerSwitch on={layers.reach} onChange={() => toggleLayer("reach")} label="How far my clubs go from here" />
               </span>
             )}
@@ -456,7 +477,10 @@ export default function HoleGps({
             <label className="flex items-start justify-between gap-3">
               <span>
                 Share my location with the club
-                <span className="block text-xs text-muted">Helps the desk keep play moving. Only sent while this screen is open; kept for one day.</span>
+                <span className="block text-xs text-muted">
+                  Helps the desk keep play moving, and shows you the group ahead. Players behind see you only as an unnamed dot. Only
+                  sent while this screen is open; kept for one day.
+                </span>
               </span>
               <input
                 type="checkbox"
@@ -466,9 +490,26 @@ export default function HoleGps({
                 onChange={(e) => {
                   const on = e.target.checked;
                   setShare(on);
-                  if (!on) setOnHole(null);
+                  if (!on) {
+                    setOnHole(null);
+                    setAhead(null);
+                  }
                   setShareLocation(slug, on).catch(() => {});
                 }}
+              />
+            </label>
+            <label className="flex items-start justify-between gap-3">
+              <span>
+                Keep screen awake
+                <span className="block text-xs text-muted">For a phone on a buggy or trolley holder. Off, the phone locks as usual.</span>
+              </span>
+              <input
+                type="checkbox"
+                role="switch"
+                className="mt-1 h-5 w-5 accent-[var(--brand)]"
+                checked={awake}
+                onChange={(e) => toggleAwake(e.target.checked)}
+                data-testid="awake"
               />
             </label>
             {share && (
@@ -558,6 +599,7 @@ function HoleMapView({
   toPoint,
   rings = false,
   reach = null,
+  ahead = null,
 }: {
   hole: HoleMap;
   origin: LatLng | null;
@@ -576,6 +618,8 @@ function HoleMapView({
   rings?: boolean;
   /** Clubs to draw as arcs from where the player stands. */
   reach?: { name: string; metres: number }[] | null;
+  /** The group ahead: an unnamed dot with how far away it is. */
+  ahead?: (LatLng & { hole: number; metres: number }) | null;
 }) {
   const moveRef = useRef(onMovePoint);
   moveRef.current = onMovePoint;
@@ -703,10 +747,16 @@ function HoleMapView({
       const mid = greenMiddle(hole);
       const per = unit === "yd" ? 0.9144 : 1;
       if (rings && mid) {
-        for (const n of [100, 150]) {
-          L.circle(ll(mid), { radius: n * per, color: "#fff", weight: 1.5, opacity: 0.8, dashArray: "2 6", fill: false, interactive: false }).addTo(g);
-          const side = (origin ? bearing(mid, origin) : 180) - 35; // right of the line; club names sit on the left
-          L.marker(ll(offset(mid, side, n * per)), { icon: tag(L, String(n), "#fff"), interactive: false, keyboard: false }).addTo(g);
+        // Arcs of a third of a circle on the fairway side only (facing back down the hole), none behind the green.
+        const corners = hole.hazards.filter((z) => z.type === "dogleg");
+        const back = corners.length ? corners.sort((a, b) => haversine(a, mid) - haversine(b, mid))[0] : hole.tees[0];
+        const facing = back ? bearing(mid, back) : 180;
+        for (const n of [50, 100, 150]) {
+          const arc: [number, number][] = [];
+          for (let d = -60; d <= 60; d += 3) arc.push(ll(offset(mid, facing + d, n * per)));
+          L.polyline(arc, { color: "#fff", weight: 1.5, opacity: 0.85, dashArray: "2 6", interactive: false }).addTo(g);
+          // Number at the right-hand end; club names sit on the left.
+          L.marker(ll(offset(mid, facing - 64, n * per)), { icon: tag(L, String(n), "#fff"), interactive: false, keyboard: false }).addTo(g);
         }
       }
       if (reach?.length && origin && mid) {
@@ -725,6 +775,23 @@ function HoleMapView({
       g.remove();
     };
   }, [ready, hole, origin, rings, reach, unit]);
+
+  // The group ahead, as an unnamed purple dot with its distance (and hole, when it is on the next one).
+  useEffect(() => {
+    if (!ready || !ahead) return;
+    const { L, map } = ready;
+    const g = L.layerGroup().addTo(map);
+    try {
+      L.marker(ll(ahead), { icon: dot(L, "#7c3aed", "", 16), keyboard: false, interactive: false, zIndexOffset: 550 }).addTo(g);
+      const label = `Group ahead ${num(ahead.metres, unit)}${ahead.hole !== hole.hole ? ` · hole ${ahead.hole}` : ""}`;
+      L.marker(ll(ahead), { icon: tag(L, label, "#ede9fe", "below"), keyboard: false, interactive: false }).addTo(g);
+    } catch {
+      g.clearLayers();
+    }
+    return () => {
+      g.remove();
+    };
+  }, [ready, ahead, unit, hole]);
 
   // Close to the green (50 yards), zoom in on it once, so the player sees its shape and where they stand.
   const closeUp = useRef<number | null>(null);
@@ -854,6 +921,7 @@ function playsParts(p: { rise: number; wind: number }, unit: Unit): string {
 
 type Layers = { rings: boolean; reach: boolean };
 const LAYERS_KEY = "teeslot:map-layers";
+const AWAKE_KEY = "teeslot:keep-awake";
 function readLayers(): Layers {
   try {
     const v = JSON.parse(localStorage.getItem(LAYERS_KEY) ?? "null") as Partial<Layers> | null;
@@ -872,8 +940,9 @@ function LayerSwitch({ on, onChange, label }: { on: boolean; onChange: () => voi
 }
 
 /** A small text label on the map (ring yardage, club name), readable over grass and trees. */
-function tag(L: L, text: string, colour: string, align: "centre" | "right" = "centre") {
+function tag(L: L, text: string, colour: string, align: "centre" | "right" | "below" = "centre") {
   const x = align === "right" ? "-100%" : "-50%";
-  const html = `<div style="position:absolute;left:0;top:0;transform:translate(${x},-50%);white-space:nowrap;color:${colour};font:700 12px/1 system-ui;text-shadow:0 1px 2px rgba(0,0,0,.9),0 0 4px rgba(0,0,0,.6)">${esc(text)}</div>`;
+  const y = align === "below" ? "14px" : "-50%";
+  const html = `<div style="position:absolute;left:0;top:0;transform:translate(${x},${y});white-space:nowrap;color:${colour};font:700 12px/1 system-ui;text-shadow:0 1px 2px rgba(0,0,0,.9),0 0 4px rgba(0,0,0,.6)">${esc(text)}</div>`;
   return L.divIcon({ className: "", iconSize: [0, 0], iconAnchor: [0, 0], html });
 }

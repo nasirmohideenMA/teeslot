@@ -5,6 +5,7 @@ import {
   bearing,
   greenEdges,
   gpsBars,
+  groupAhead,
   reachClubs,
   inReach,
   greenFromMiddle,
@@ -376,4 +377,21 @@ test("reach arcs: longest, middle and shortest club that land short of the green
   assert.deepEqual(reachClubs(bag, 400 * 0.9144).map((c) => c.name), ["Driver", "5 iron", "Pitching"]);
   assert.deepEqual(reachClubs(bag, 170 * 0.9144).map((c) => c.name), ["Pitching"]);
   assert.deepEqual(reachClubs(bag, null), []);
+});
+
+test("group ahead: nearer the green on my hole, or on the next hole; never my own group", () => {
+  // Hole 1 runs north from P(0,0) to the green at P(0,350); hole 2 is next.
+  const me = P(0, 150);
+  const on1 = { ...P(5, 280), hole: 1 }; // ahead on my hole
+  const behind = { ...P(0, 60), hole: 1 }; // behind me
+  const mate = { ...P(10, 160), hole: 1 }; // my group, within 40 m
+  const on2 = { ...P(80, 100), hole: 2 };
+  assert.equal(groupAhead(me, 1, course, [behind, mate]), null);
+  const a = groupAhead(me, 1, course, [behind, mate, on1, on2])!;
+  near(a.metres, 130, 1);
+  assert.equal(a.hole, 1);
+  assert.equal(groupAhead(me, 1, course, [on2])!.hole, 2);
+  assert.equal(groupAhead(me, null, course, [on1]), null);
+  // Hole 18's next hole is 1.
+  assert.equal(groupAhead(P(0, 0), 18, course, [{ ...P(0, 200), hole: 1 }])!.hole, 1);
 });

@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "./db";
 import { requireMember } from "./data";
 import { courseHoles } from "./course-data";
-import { bagCount, MAX_CLUBS, nearestHole, parseBag, parseCourse, parseHole, type HoleMap } from "./course";
+import { bagCount, groupAhead, MAX_CLUBS, nearestHole, parseBag, parseCourse, parseHole, type HoleMap } from "./course";
 import type { FormState } from "./actions";
 
 async function writeHole(clubId: string, h: HoleMap, source: "map" | "walk" = "map"): Promise<string> {
@@ -72,7 +72,7 @@ export async function setShareLocation(slug: string, on: boolean) {
 export async function postPosition(
   slug: string,
   p: { lat: number; lng: number; accuracy?: number | null },
-): Promise<{ hole: number | null } | { error: string }> {
+): Promise<{ hole: number | null; ahead?: { lat: number; lng: number; hole: number; metres: number } | null } | { error: string }> {
   const { club, member, now } = await requireMember(slug);
   const lat = Number(p?.lat);
   const lng = Number(p?.lng);
@@ -82,19 +82,33 @@ export async function postPosition(
   const sql = db();
   const [me] = await sql`select share_location from members where id = ${member.id}`;
   if (!me?.share_location) return { error: "Location sharing is off." };
-  // At most one position every 20 seconds per player.
-  const [recent] = await sql`
-    select 1 from gps_positions where member_id = ${member.id} and recorded_at > now() - interval '20 seconds'`;
-  const hole = nearestHole(await courseHoles(club.id), { lat, lng });
-  if (recent) return { hole };
+  const holes = await courseHoles(club.id);
+  const hole = nearestHole(holes, { lat, lng });
   const [b] = await sql`
     select b.id from bookings b join booking_players p on p.booking_id = b.id and p.member_id = ${member.id}
     where b.club_id = ${club.id} and b.play_date = ${now.date} and b.status <> 'cancelled'
     order by abs(extract(epoch from b.tee_time) / 60 - ${now.minutes}) limit 1`;
-  await sql`
-    insert into gps_positions (club_id, member_id, booking_id, lat, lng, accuracy, hole)
-    values (${club.id}, ${member.id}, ${b?.id ?? null}, ${lat}, ${lng}, ${Number.isFinite(acc) ? acc : null}, ${hole})`;
-  return { hole };
+  // At most one position every 20 seconds per player.
+  const [recent] = await sql`
+    select 1 from gps_positions where member_id = ${member.id} and recorded_at > now() - interval '20 seconds'`;
+  if (!recent)
+    await sql`
+      insert into gps_positions (club_id, member_id, booking_id, lat, lng, accuracy, hole)
+      values (${club.id}, ${member.id}, ${b?.id ?? null}, ${lat}, ${lng}, ${Number.isFinite(acc) ? acc : null}, ${hole})`;
+  // The group ahead: other sharing players' latest positions from the last 3 minutes, not in this player's booking.
+  // Only a position and hole go back (no name), and only to players who share their own location.
+  let ahead = null;
+  try {
+    const others = await sql<{ lat: number; lng: number; hole: number | null }[]>`
+      select distinct on (g.member_id) g.lat, g.lng, g.hole from gps_positions g
+      where g.club_id = ${club.id} and g.member_id <> ${member.id} and g.recorded_at > now() - interval '3 minutes'
+        and (g.booking_id is null or ${b?.id ?? null}::uuid is null or g.booking_id <> ${b?.id ?? null}::uuid)
+      order by g.member_id, g.recorded_at desc`;
+    ahead = groupAhead({ lat, lng }, hole, holes, others.map((o) => ({ lat: Number(o.lat), lng: Number(o.lng), hole: o.hole })));
+  } catch {
+    ahead = null;
+  }
+  return { hole, ahead };
 }
 
 /** A player saves the clubs in their bag, their carry distances and favourites. */

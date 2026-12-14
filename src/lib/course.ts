@@ -378,6 +378,36 @@ export function inReach(metres: number | null | undefined, bag: BagClub[]): bool
   return metres / 0.9144 <= longest + 4;
 }
 
+/**
+ * The group ahead, from other players' shared positions (each { lat, lng, hole }): someone on the player's hole
+ * nearer its green than the player, or on the next hole. Players within 40 m are taken to be the player's own group.
+ * Returns the nearest such position (this hole before the next) with its distance from the player, or null.
+ */
+export function groupAhead(
+  me: LatLng,
+  myHole: number | null,
+  holes: HoleMap[],
+  others: (LatLng & { hole: number | null })[],
+): (LatLng & { hole: number; metres: number }) | null {
+  if (myHole == null) return null;
+  const h = holes.find((x) => x.hole === myHole);
+  const green = h ? greenMiddle(h) : null;
+  const next = myHole < 18 ? myHole + 1 : 1;
+  const mine = green ? haversine(me, green) : null;
+  let best: (LatLng & { hole: number; metres: number }) | null = null;
+  for (const o of others) {
+    if (o.hole == null || !Number.isFinite(o.lat) || !Number.isFinite(o.lng)) continue;
+    const metres = haversine(me, o);
+    if (metres < 40) continue;
+    const ahead = o.hole === next || (o.hole === myHole && green != null && mine != null && haversine(o, green) < mine);
+    if (!ahead) continue;
+    // Someone on this hole comes first; the next hole only when this hole is clear.
+    const better = !best || (o.hole === myHole) !== (best.hole === myHole) ? !best || o.hole === myHole : metres < best.metres;
+    if (better) best = { lat: o.lat, lng: o.lng, hole: o.hole, metres };
+  }
+  return best;
+}
+
 /** GPS strength as 0 to 4 bars from the accuracy the phone reports: 4 within 5 m, 3 within 10, 2 within 20, 1 within 50. */
 export function gpsBars(accuracy: number | null | undefined): 0 | 1 | 2 | 3 | 4 {
   if (accuracy == null || !Number.isFinite(accuracy) || accuracy < 0) return 0;
