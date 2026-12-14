@@ -425,6 +425,15 @@ export async function saveClub(slug: string, _: FormState, form: FormData): Prom
     ) ||
     !rules.startTees.length;
   if (bad) return { error: "Please check the numbers: they must be whole numbers (use 0 for no limit)." };
+  const hhmm = (t: string) => /^([01]\d|2[0-3]):[0-5]\d$/.test(t);
+  if (![rules.releaseTime, rules.weekday.first, rules.weekday.last, rules.weekend.first, rules.weekend.last].every(hhmm))
+    return { error: "Please check the times: use the 24 hour clock, for example 05:30 or 18:30." };
+  if (rules.weekday.first >= rules.weekday.last || rules.weekend.first >= rules.weekend.last)
+    return { error: "The last tee time must be later than the first." };
+  if (rules.intervalMin > 60 || rules.maxPlayers > 8 || new Set(rules.startTees).size !== rules.startTees.length)
+    return { error: "Please check the tee time gap (at most 60 minutes), group size (at most 8) and starting holes (each once)." };
+  if (![rules.guestFeeWeekday, rules.guestFeeWeekend].every((n) => Number.isFinite(n) && n >= 0))
+    return { error: "Guest fees must be 0 or more." };
   const color = /^#[0-9a-fA-F]{6}$/.test(str("brandColor")) ? str("brandColor") : club.brand_color;
   await db()`update clubs set name = ${str("name") || club.name}, brand_color = ${color},
     desk_phone = ${str("deskPhone") || null}, rules = ${db().json(rules as never)} where id = ${club.id}`;
