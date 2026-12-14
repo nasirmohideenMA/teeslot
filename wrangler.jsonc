@@ -1,7 +1,7 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "teeslot",
-  "main": ".open-next/worker.js",
+  "main": "worker.ts",
   "compatibility_date": "2026-11-01",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
@@ -9,6 +9,8 @@
   // Run the app next to its database (Supabase, AWS Mumbai) rather than close to whoever calls it.
   // Without this the 15-minute job, called from GitHub in the US, took ~5 s per booking.
   "placement": { "mode": "targeted", "region": "aws:ap-south-1" },
+  // Cloudflare's timer for the app's scheduled jobs (reminders, waitlist holds, score rules...): see worker.ts.
+  "triggers": { "crons": ["*/15 * * * *"] },
   // Secrets (set with `npx wrangler secret put NAME`): DATABASE_URL, SESSION_SECRET
   "vars": { "OTP_MODE": "test" }
 }

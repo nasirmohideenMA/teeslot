@@ -1,5 +1,6 @@
 # Runs the app's scheduled jobs (reminders, score nudges, waitlist offers, weekly group bookings,
 # academy fees, Autopay, GPS clean-up) every 15 minutes.
+# Backup only: Cloudflare's own timer (wrangler.jsonc "triggers", worker.ts) is the main one.
 # Uses the same two secrets as Deploy; does nothing until they are set and the app is deployed.
 name: Cron
 

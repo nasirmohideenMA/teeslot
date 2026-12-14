@@ -47,10 +47,12 @@ jobs:
           # can work out the same key without another secret.
           cron=$(printf 'teeslot-cron:%s' "$SUPABASE_DB_PASSWORD" | sha256sum | cut -d' ' -f1)
           # Keep the sign-in secret the same across deploys so nobody is signed out.
+          # APP_URL: the app's own address, for links in messages sent by the scheduled jobs.
+          app=$(node scripts/app-url.mjs || true)
           if npx wrangler secret list | grep -q '"SESSION_SECRET"'; then
-            printf '{"DATABASE_URL":"%s","CRON_SECRET":"%s"}' "$DATABASE_URL" "$cron" > secrets.json
+            printf '{"DATABASE_URL":"%s","CRON_SECRET":"%s","APP_URL":"%s"}' "$DATABASE_URL" "$cron" "$app" > secrets.json
           else
-            printf '{"DATABASE_URL":"%s","CRON_SECRET":"%s","SESSION_SECRET":"%s"}' "$DATABASE_URL" "$cron" "$(openssl rand -hex 32)" > secrets.json
+            printf '{"DATABASE_URL":"%s","CRON_SECRET":"%s","APP_URL":"%s","SESSION_SECRET":"%s"}' "$DATABASE_URL" "$cron" "$app" "$(openssl rand -hex 32)" > secrets.json
           fi
           npx wrangler secret bulk secrets.json
           rm secrets.json
