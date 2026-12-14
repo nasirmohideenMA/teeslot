@@ -61,6 +61,28 @@ export default function CourseEditor({
   const [recorded, setRecorded] = useState<Set<string>>(new Set());
   const holesRef = useRef(holes);
   holesRef.current = holes;
+  const draftKey = `course-draft:${slug}`;
+
+  // Unsaved changes are kept on this device, so a reload (e.g. after an app update) never loses them.
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(draftKey) ?? "{}") as Record<string, HoleMap>;
+      const back = Object.values(saved).filter((h) => h && h.hole >= 1 && h.hole <= 18);
+      if (!back.length) return;
+      setHoles((all) => ({ ...all, ...Object.fromEntries(back.map((h) => [h.hole, h])) }));
+      setDirty(new Set(back.map((h) => h.hole)));
+      setMsg({ ok: `Your unsaved changes are back (hole ${back.map((h) => h.hole).join(", ")}). Tap Save.` });
+    } catch {
+      localStorage.removeItem(draftKey);
+    }
+    // Once, when the editor opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    const drafts = Object.fromEntries([...dirty].map((n) => [n, holes[n]]));
+    if (dirty.size) localStorage.setItem(draftKey, JSON.stringify(drafts));
+    else localStorage.removeItem(draftKey);
+  }, [dirty, holes, draftKey]);
   const hole = holes[sel];
 
   /** Walk mode: stand on the spot, hold still, tap. The point is recorded with the phone's GPS and the hole saved. */
@@ -144,7 +166,19 @@ export default function CourseEditor({
 
   const save = (h: HoleMap, onWalk = walked.has(h.hole)) =>
     startSaving(async () => {
-      const r = await saveHoleMap(slug, h, onWalk);
+      let r: FormState;
+      try {
+        r = await saveHoleMap(slug, h, onWalk);
+      } catch (e) {
+        // A new version of the app went live while this page was open: reload, the changes are kept on the device.
+        if (/Server Action|failed-to-find|fetch/i.test(String((e as Error)?.message ?? e))) {
+          setMsg({ ok: "The app was just updated. Reloading, your changes are kept…" });
+          setTimeout(() => location.reload(), 1200);
+        } else {
+          setMsg({ error: "Couldn't save just now. Check the connection and tap Save again." });
+        }
+        return;
+      }
       setMsg(r);
       if (r?.ok) {
         setDirty((d) => { const n = new Set(d); n.delete(h.hole); return n; });
