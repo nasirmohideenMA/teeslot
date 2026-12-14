@@ -27,6 +27,7 @@ import {
 } from "./data";
 import { accountOf, billGuests, bookingBlock, creditGuests } from "./ledger";
 import { notify } from "./notify";
+import { formatTime } from "./time";
 import { extraBookingErrors, isJunior, weekdayOf } from "./booking";
 import {
   cancelBookingNow,
@@ -61,7 +62,8 @@ export async function requestCode(slug: string, _: FormState, form: FormData): P
   if (!m) return { error: "This number is not on the club's member list. Please call the desk." };
   await sendCode(phone);
   // Greet them by name (and club title), so they know the number is the right one.
-  return { step: "code", phone, name: m.club_role ? `${m.name} · ${m.club_role}` : m.name };
+  // First name only, never the club title: anyone can type a number here, so say as little as possible.
+  return { step: "code", phone, name: String(m.name).split(/\s+/)[0] };
 }
 
 export async function verifySignIn(slug: string, _: FormState, form: FormData): Promise<FormState> {
@@ -318,9 +320,24 @@ export async function moveBooking(slug: string, _: FormState, form: FormData): P
   const [time, tee] = String(form.get("to")).split("|");
   const b = await getBooking(club.id, id);
   if (!b) return { error: "Booking not found." };
+  if (!/^\d{2}:\d{2}$/.test(time ?? "") || !club.rules.startTees.includes(tee)) return { error: "Choose a tee time to move to." };
   if (blockFor(await dayBlocks(club.id, b.play_date), time, tee)) return { error: "That time is blocked." };
   try {
-    await db()`update bookings set tee_time = ${time}, start_tee = ${tee} where id = ${id} and club_id = ${club.id}`;
+    await db().begin(async (tx) => {
+      await tx`update bookings set tee_time = ${time}, start_tee = ${tee} where id = ${id} and club_id = ${club.id}`;
+      // Tell the members in the group, and offer the freed time to anyone waiting for it.
+      const moved = b.players.filter((p) => p.member_id).map((p) => p.member_id!);
+      await notify(
+        moved.map((m) => ({
+          clubId: club.id,
+          memberId: m,
+          kind: "booking_moved",
+          body: `${club.name}: the desk moved your tee time on ${when(b.play_date, b.tee_time)} to ${formatTime(time)}${club.rules.startTees.length > 1 ? `, hole ${tee}` : ""}.`,
+        })),
+        tx,
+      );
+      await refreshWaitlist(tx, club, { date: b.play_date, time: b.tee_time, tee: b.start_tee });
+    });
   } catch (e) {
     if ((e as { code?: string }).code === "23505") return { error: "That tee time is already booked." };
     throw e;
@@ -337,6 +354,9 @@ export async function addBlock(slug: string, _: FormState, form: FormData): Prom
   const tee = String(form.get("tee") || "") || null;
   const reason = String(form.get("reason") || "").trim();
   if (!reason) return { error: "Add a reason, for example Tournament or Maintenance." };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(start) || !/^\d{2}:\d{2}$/.test(end))
+    return { error: "Choose the day and the start and end times." };
+  if (tee && !club.rules.startTees.includes(tee)) return { error: "Choose a starting hole." };
   if (end <= start) return { error: "The end time must be after the start time." };
   const closure = form.get("closure") === "on";
   await db()`insert into blocks (club_id, play_date, start_time, end_time, start_tee, reason, closure)
@@ -405,6 +425,15 @@ export async function saveClub(slug: string, _: FormState, form: FormData): Prom
     ) ||
     !rules.startTees.length;
   if (bad) return { error: "Please check the numbers: they must be whole numbers (use 0 for no limit)." };
+  const hhmm = (t: string) => /^([01]\d|2[0-3]):[0-5]\d$/.test(t);
+  if (![rules.releaseTime, rules.weekday.first, rules.weekday.last, rules.weekend.first, rules.weekend.last].every(hhmm))
+    return { error: "Please check the times: use the 24 hour clock, for example 05:30 or 18:30." };
+  if (rules.weekday.first >= rules.weekday.last || rules.weekend.first >= rules.weekend.last)
+    return { error: "The last tee time must be later than the first." };
+  if (rules.intervalMin > 60 || rules.maxPlayers > 8 || new Set(rules.startTees).size !== rules.startTees.length)
+    return { error: "Please check the tee time gap (at most 60 minutes), group size (at most 8) and starting holes (each once)." };
+  if (![rules.guestFeeWeekday, rules.guestFeeWeekend].every((n) => Number.isFinite(n) && n >= 0))
+    return { error: "Guest fees must be 0 or more." };
   const color = /^#[0-9a-fA-F]{6}$/.test(str("brandColor")) ? str("brandColor") : club.brand_color;
   await db()`update clubs set name = ${str("name") || club.name}, brand_color = ${color},
     desk_phone = ${str("deskPhone") || null}, rules = ${db().json(rules as never)} where id = ${club.id}`;
@@ -424,36 +453,46 @@ export async function setConsentRequired(slug: string, form: FormData) {
  * Existing numbers are updated, new ones added. Nobody is deleted.
  */
 export async function importMembers(slug: string, _: FormState, form: FormData): Promise<FormState> {
-  const { club } = await requireMember(slug, ["admin"]);
+  const { club, member } = await requireMember(slug, ["admin"]);
   const lines = String(form.get("list") ?? "")
     .split(/\r?\n/)
     .map((l) => l.trim())
     .filter(Boolean);
-  type Row = { name: string; phone: string; category: string; role: string; familyOf: string; joined: string | null };
+  // Blank optional columns keep what the person already has, so pasting a plain "Name, Mobile, Category"
+  // list never turns staff or the secretary back into ordinary members, or unlinks families.
+  type Row = { name: string; phone: string; category: string | null; role: string | null; familyOf: string; joined: string | null };
   const rows: Row[] = [];
   const problems: string[] = [];
   for (const [i, line] of lines.entries()) {
     const [name, phoneRaw, category, roleRaw, familyRaw, joinedRaw] = line.split(/\t|,/).map((s) => s?.trim() ?? "");
     if (/^name$/i.test(name)) continue; // header row
     const phone = await cleanPhone(phoneRaw ?? "");
-    const role = (roleRaw || "member").toLowerCase();
+    const role = roleRaw ? roleRaw.toLowerCase() : null;
     const familyOf = familyRaw ? await cleanPhone(familyRaw) : "";
     const joined = parseDate(joinedRaw ?? "");
     if (
       !name ||
       phone.length !== 10 ||
-      !["member", "staff", "admin"].includes(role) ||
+      (role && !["member", "staff", "admin"].includes(role)) ||
       (familyRaw && (familyOf.length !== 10 || familyOf === phone)) ||
       (joinedRaw && !joined)
     ) {
       problems.push(`line ${i + 1}`);
       continue;
     }
-    rows.push({ name, phone, category: category || "Member", role, familyOf, joined });
+    rows.push({ name, phone, category: category || null, role, familyOf, joined });
   }
   if (!rows.length) return { error: "No valid rows found. Use: Name, Mobile, Category" };
+  // The secretary can't take away their own access here, and the club always keeps a secretary.
+  const [me] = await db()`select phone from members where id = ${member.id}`;
+  const mine = rows.find((r) => r.phone === me.phone);
+  if (mine && mine.role && mine.role !== "admin") mine.role = null;
+  const [{ admins }] = await db()`select count(*)::int as admins from members where club_id = ${club.id} and role = 'admin' and active
+    and phone not in ${db()(rows.filter((r) => r.role && r.role !== "admin").map((r) => r.phone).concat(["-"]))}`;
+  if (admins < 1) return { error: "This list would leave the club without a secretary. Nothing was saved." };
   // Family heads first, so family members can be linked to them.
   rows.sort((a, b) => Number(!!a.familyOf) - Number(!!b.familyOf));
+  let saved = 0;
   for (const r of rows) {
     let head: string | null = null;
     if (r.familyOf) {
@@ -464,15 +503,21 @@ export async function importMembers(slug: string, _: FormState, form: FormData):
       }
       head = h.id;
     }
-    await db()`insert into members (club_id, name, phone, category, role, family_of, joined_on)
-      values (${club.id}, ${r.name}, ${r.phone}, ${r.category}, ${r.role}, ${head}, ${r.joined ?? db()`current_date`})
-      on conflict (club_id, phone) do update set name = excluded.name, category = excluded.category,
-        role = excluded.role, family_of = excluded.family_of, active = true
+    const role = r.role ?? "member";
+    // New staff start with the tee sheet only; the secretary ticks more under Title and access.
+    const perms = role === "staff" ? ["teesheet"] : [];
+    await db()`insert into members (club_id, name, phone, category, role, permissions, family_of, joined_on)
+      values (${club.id}, ${r.name}, ${r.phone}, ${r.category ?? "Member"}, ${role}, ${perms}, ${head}, ${r.joined ?? db()`current_date`})
+      on conflict (club_id, phone) do update set name = excluded.name, active = true
+        ${r.category ? db()`, category = excluded.category` : db()``}
+        ${r.role ? db()`, role = excluded.role, permissions = case when members.role = excluded.role then members.permissions else excluded.permissions end` : db()``}
+        ${r.familyOf ? db()`, family_of = excluded.family_of` : db()``}
         ${r.joined ? db()`, joined_on = excluded.joined_on` : db()``}`;
+    saved++;
   }
   revalidatePath(`/${slug}/admin`);
   return {
-    ok: `${rows.length} members saved.` + (problems.length ? ` Skipped ${problems.join(", ")} (check name and mobile).` : ""),
+    ok: `${saved} members saved.` + (problems.length ? ` Skipped ${problems.join(", ")} (check name and mobile).` : ""),
   };
 }
 

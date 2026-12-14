@@ -121,7 +121,7 @@ export default function PlayerPicker({
             />
           </div>
           )}
-          <p className="text-xs text-neutral-500">{left} more {left === 1 ? "player" : "players"} can join.</p>
+          {slotsLeft <= 8 && <p className="text-xs text-neutral-500">{left} more {left === 1 ? "player" : "players"} can join.</p>}
         </div>
       )}
     </div>
