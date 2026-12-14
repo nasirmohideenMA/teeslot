@@ -12,6 +12,12 @@ const paths = {
       <path d="M4 21h12" />
     </>
   ),
+  play: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M10 8.5v7l5.5-3.5z" fill="currentColor" />
+    </>
+  ),
   club: (
     <>
       <path d="M3 10.5 12 4l9 6.5" />

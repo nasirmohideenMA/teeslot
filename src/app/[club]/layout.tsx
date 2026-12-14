@@ -52,7 +52,8 @@ export default async function ClubLayout({
   const tabs: Tab[] = member
     ? [
         { href: "", label: "Book", icon: "book", match: ["", "/book", "/slot", "/checkin"] },
-        { href: "/bookings", label: "My golf", icon: "golf", match: ["/bookings", "/scores", "/competitions", "/course", "/players"] },
+        { href: "/golf", label: "My golf", icon: "golf", match: ["/golf", "/bookings", "/scores", "/competitions", "/course", "/players", "/bag"] },
+        { href: "/play", label: "Play", icon: "play", match: ["/play"], primary: true },
         { href: "/club", label: "Club", icon: "club", match: ["/club", "/events", "/games", "/leagues", "/directory"] },
         { href: "/me", label: "Me", icon: "me", match: ["/me", "/account", "/profile", "/invoices", "/groups", "/privacy", "/sponsor"] },
         ...(manage
@@ -97,7 +98,7 @@ export default async function ClubLayout({
           <SubTabs
             slug={slug}
             items={[
-              { href: "/bookings", label: "Bookings" },
+              { href: "/golf", label: "Summary" },
               { href: "/scores", label: "Scores" },
               { href: "/competitions", label: "Competitions" },
               { href: "/course", label: "Course" },

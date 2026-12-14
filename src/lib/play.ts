@@ -1,0 +1,97 @@
+// A round being played on the phone: how it was set up and the order holes come in. Pure, unit tested.
+// The card lives in the phone's storage until it is sent; nothing here touches the server.
+
+export type Person = { id: string; name: string };
+
+/** What the player chose on the Play screen. */
+export type PlaySetup = {
+  tee: string; // tee set id
+  holes: 9 | 18;
+  nine: 1 | 10; // for 9 holes: front (1) or back (10)
+  start: number; // first hole played, e.g. 1 or 3 at Pilikula
+  players: Person[]; // the others in the group (members), in the order chosen
+  bookingId?: string;
+};
+
+/**
+ * The phone's card. Strokes and putts are kept per hole number, for the player only for now;
+ * `others` is where partners' strokes go if the club later lets one player score the group.
+ */
+export type PlayCard = {
+  date: string;
+  scores: Record<string, number>;
+  putts?: Record<string, number>;
+  setup?: PlaySetup;
+  others?: Record<string, Record<string, number>>;
+};
+
+/** Holes in the order they're played: round the 18 (or the chosen nine) from the starting hole. */
+export function playOrder(s: Pick<PlaySetup, "holes" | "nine" | "start">): number[] {
+  const first = s.holes === 18 ? 1 : s.nine;
+  const count = s.holes;
+  const holes = Array.from({ length: count }, (_, i) => first + i);
+  const at = holes.indexOf(s.start);
+  return at <= 0 ? holes : [...holes.slice(at), ...holes.slice(0, at)];
+}
+
+/** The hole after this one in the round, or null after the last. */
+export function nextInRound(s: PlaySetup, hole: number): number | null {
+  const order = playOrder(s);
+  const i = order.indexOf(hole);
+  return i >= 0 && i < order.length - 1 ? order[i + 1] : null;
+}
+
+export const isLastHole = (s: PlaySetup, hole: number) => {
+  const o = playOrder(s);
+  return o[o.length - 1] === hole;
+};
+
+/** Starting holes to offer: the club's starting tees, moved into the back nine when playing it. */
+export function startChoices(startTees: string[], holes: 9 | 18, nine: 1 | 10): number[] {
+  const tees = startTees.map(Number).filter((n) => Number.isInteger(n) && n >= 1 && n <= 18);
+  const base = tees.length ? tees : [1];
+  if (holes === 18) return [...new Set(base)];
+  const inNine = base.map((n) => (nine === 10 ? (n > 9 ? n : n + 9) : n > 9 ? n - 9 : n)).filter((n) => n >= nine && n < nine + 9);
+  return [...new Set(inNine.length ? inNine : [nine])];
+}
+
+/** Running score: strokes so far, par for those holes, and how many holes are in. */
+export function running(card: Pick<PlayCard, "scores">, par: number[] | null) {
+  const holes = Object.keys(card.scores).map(Number).filter((h) => card.scores[h] >= 1);
+  const strokes = holes.reduce((n, h) => n + card.scores[h], 0);
+  const parSoFar = par ? holes.reduce((n, h) => n + (par[h - 1] ?? 0), 0) : null;
+  return { thru: holes.length, strokes, toPar: parSoFar == null ? null : strokes - parSoFar };
+}
+
+export const toParText = (n: number | null) => (n == null ? "" : n === 0 ? "E" : n > 0 ? `+${n}` : String(n));
+
+/** Is every hole of the round in? Old cards (no setup) finish on the front 9, back 9 or all 18. */
+export function cardComplete(card: PlayCard): { holes: 9 | 18; start: 1 | 10 } | null {
+  const has = (h: number) => Number(card.scores[h]) >= 1;
+  if (card.setup) {
+    const ok = playOrder(card.setup).every(has);
+    return ok ? { holes: card.setup.holes, start: card.setup.holes === 18 ? 1 : card.setup.nine } : null;
+  }
+  const front = Array.from({ length: 9 }, (_, i) => i + 1).every(has);
+  const back = Array.from({ length: 9 }, (_, i) => i + 10).every(has);
+  if (front && back) return { holes: 18, start: 1 };
+  if (front) return { holes: 9, start: 1 };
+  if (back) return { holes: 9, start: 10 };
+  return null;
+}
+
+/** Putts for the holes of a round in hole order, only when every hole has them. */
+export function puttsFor(card: PlayCard, holes: 9 | 18, start: 1 | 10): number[] | null {
+  const first = holes === 18 ? 1 : start;
+  const list = Array.from({ length: holes }, (_, i) => card.putts?.[first + i]);
+  return list.every((p) => p != null && p >= 0) ? (list as number[]) : null;
+}
+
+/** Handicap trend from the index after each round, oldest first: "down" means getting better. */
+export function trend(indexes: (number | null)[]): "up" | "down" | "same" | null {
+  const known = indexes.filter((i): i is number => i != null);
+  if (known.length < 2) return null;
+  const now = known[known.length - 1];
+  const before = known[Math.max(0, known.length - 6)]; // compared with about five rounds ago
+  return now < before ? "down" : now > before ? "up" : "same";
+}

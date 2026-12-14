@@ -1,11 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { startTransition, useActionState, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type * as Leaflet from "leaflet";
 import {
   bearing,
-  cardRound,
   formatDistance,
   greenMiddle,
   haversine,
@@ -15,16 +14,14 @@ import {
   clubFromBag,
   playsLike,
   type BagClub,
-  type Card,
   type HeightGrid,
   type HoleMap,
   type LatLng,
   type Unit,
 } from "@/lib/course";
 import { postPosition, setDistanceUnit, setShareLocation } from "@/lib/course-actions";
-import { submitRound } from "@/lib/score-actions";
 import type { TeeSet } from "@/lib/handicap";
-import { Message } from "../Message";
+import ScoreBar from "../play/ScoreBar";
 import { ShotBar, useShots, type Mark } from "./ShotMarker";
 import { dot, esc, GREEN_COLOUR, HAZARD_COLOURS, ll, pointUp, TEE_COLOUR, useLeafletMap } from "./leaflet";
 
@@ -35,6 +32,7 @@ const POST_EVERY_MS = 30_000;
 export default function HoleGps({
   slug,
   memberId,
+  memberName,
   hole,
   holes,
   par,
@@ -49,6 +47,7 @@ export default function HoleGps({
 }: {
   slug: string;
   memberId: string;
+  memberName: string;
   hole: HoleMap;
   holes: HoleMap[];
   par: number | null;
@@ -226,17 +225,6 @@ export default function HoleGps({
           </section>
         )}
 
-        <Scorecard
-          slug={slug}
-          memberId={memberId}
-          hole={n}
-          par={par}
-          today={today}
-          tees={tees}
-          partners={partners}
-          members={members}
-          bookingId={bookingId}
-        />
 
         <section className="card space-y-3 p-4 text-sm">
           <div className="flex items-center justify-between gap-3">
@@ -295,6 +283,17 @@ export default function HoleGps({
           </Link>
         </p>
       </div>
+      <ScoreBar
+        slug={slug}
+        memberId={memberId}
+        memberName={memberName}
+        hole={n}
+        today={today}
+        tees={tees}
+        partners={partners}
+        members={members}
+        bookingId={bookingId}
+      />
     </div>
   );
 }
@@ -397,194 +396,5 @@ function HoleMapView({
 
   return (
     <div ref={el} className="relative z-0 h-[52dvh] min-h-72 w-full bg-neutral-800" data-testid="hole-map" aria-label={`Map of hole ${hole.hole}`} />
-  );
-}
-
-// ---------- scoring on the hole screen ----------
-
-const cardKey = (slug: string, memberId: string) => `teeslot:card:${slug}:${memberId}`;
-
-function readCard(key: string): Card | null {
-  try {
-    const c = JSON.parse(localStorage.getItem(key) ?? "null");
-    return c && typeof c.date === "string" && c.scores && typeof c.scores === "object" ? (c as Card) : null;
-  } catch {
-    return null;
-  }
-}
-
-function Scorecard({
-  slug,
-  memberId,
-  hole,
-  par,
-  today,
-  tees,
-  partners,
-  members,
-  bookingId,
-}: {
-  slug: string;
-  memberId: string;
-  hole: number;
-  par: number | null;
-  today: string;
-  tees: TeeSet[];
-  partners: Person[];
-  members: Person[];
-  bookingId?: string;
-}) {
-  const key = cardKey(slug, memberId);
-  const [card, setCard] = useState<Card | null>(null);
-  const [loaded, setLoaded] = useState(false);
-  const [finishing, setFinishing] = useState(false);
-  const [state, action, pending] = useActionState(submitRound.bind(null, slug), undefined);
-
-  useEffect(() => {
-    setCard(readCard(key));
-    setLoaded(true);
-  }, [key]);
-  // Keep the card on the phone so a reload or a lost signal doesn't lose it.
-  useEffect(() => {
-    if (!loaded) return;
-    if (card && Object.keys(card.scores).length) localStorage.setItem(key, JSON.stringify(card));
-    else localStorage.removeItem(key);
-  }, [card, key, loaded]);
-  // If sending failed, the card was not saved: it is still in memory and goes back on the phone.
-  useEffect(() => {
-    if (state?.error && card) localStorage.setItem(key, JSON.stringify(card));
-  }, [state, card, key]);
-
-  const scores = card?.scores ?? {};
-  const mine = scores[hole];
-  const set = (v: number | null) => {
-    const base: Card = card ?? { date: today, scores: {} };
-    const s = { ...base.scores };
-    if (v == null) delete s[hole];
-    else s[hole] = Math.max(1, Math.min(20, v));
-    setCard({ ...base, scores: s });
-  };
-  const entered = Object.keys(scores).map(Number).sort((a, b) => a - b);
-  const total = entered.reduce((n, h) => n + scores[h], 0);
-  const round = card ? cardRound(card) : null;
-  const others = members.filter((m) => !partners.some((p) => p.id === m.id));
-
-  return (
-    <section className="card p-4" data-testid="scorecard">
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <h2 className="font-semibold">Your score on hole {hole}</h2>
-          <p className="text-xs text-neutral-500">
-            {entered.length ? `${entered.length} ${entered.length === 1 ? "hole" : "holes"} entered · total ${total}` : "Tap + to enter your strokes."}
-            {card && card.date !== today ? ` · card from ${card.date}` : ""}
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <button type="button" aria-label="One less" className="btn-quiet h-11 w-11 text-xl" onClick={() => set(mine ? (mine > 1 ? mine - 1 : null) : null)}>
-            −
-          </button>
-          <span className={`w-8 text-center text-2xl font-semibold ${mine ? "" : "text-neutral-300"}`} data-testid="hole-score">
-            {mine ?? "?"}
-          </span>
-          <button type="button" aria-label="One more" className="btn-quiet h-11 w-11 text-xl" onClick={() => set(mine ? mine + 1 : (par ?? 4))}>
-            +
-          </button>
-        </div>
-      </div>
-
-      {entered.length > 0 && (
-        <div className="mt-3 grid grid-cols-9 gap-px overflow-hidden rounded-lg bg-neutral-200 text-center text-xs">
-          {Array.from({ length: 18 }, (_, i) => i + 1).map((h) => (
-            <Link key={h} href={`/${slug}/course/${h}`} className={`bg-white py-1 ${h === hole ? "font-bold text-brand" : ""}`}>
-              <span className="block text-[10px] text-neutral-400">{h}</span>
-              {scores[h] ?? "·"}
-            </Link>
-          ))}
-        </div>
-      )}
-
-      {entered.length > 0 && !finishing && (
-        <div className="mt-3 flex gap-2">
-          <button type="button" className="btn flex-1" disabled={!round} onClick={() => setFinishing(true)}>
-            Finish round
-          </button>
-          <button
-            type="button"
-            className="btn-quiet"
-            onClick={() => {
-              if (confirm("Throw away this card?")) setCard(null);
-            }}
-          >
-            New card
-          </button>
-        </div>
-      )}
-      {entered.length > 0 && !round && (
-        <p className="mt-1 text-xs text-neutral-500">Finish after the front 9, back 9 or all 18 holes.</p>
-      )}
-
-      {finishing && round && card && (
-        tees.length === 0 ? (
-          <p className="mt-3 text-sm text-neutral-600">Score entry opens once the club adds its course rating and scorecard.</p>
-        ) : (
-          <form
-            className="mt-4 space-y-3 border-t border-neutral-100 pt-3"
-            onSubmit={(e) => {
-              e.preventDefault();
-              const data = new FormData(e.currentTarget);
-              const first = round.start === 10 ? 10 : 1;
-              for (let i = 0; i < round.holes; i++) data.set(`h${first + i}`, String(card.scores[first + i]));
-              // Once it's sent the card is done; if the server says something is wrong, it is put back.
-              localStorage.removeItem(key);
-              startTransition(() => action(data));
-            }}
-          >
-            <p className="text-sm">
-              {round.holes === 18 ? "18 holes" : round.start === 10 ? "Back 9" : "Front 9"} · total{" "}
-              <strong>
-                {Array.from({ length: round.holes }, (_, i) => card.scores[round.start + i]).reduce((a, b) => a + b, 0)}
-              </strong>
-            </p>
-            <input type="hidden" name="holes" value={round.holes} />
-            <input type="hidden" name="start" value={round.start} />
-            <input type="hidden" name="date" value={card.date} />
-            {bookingId && card.date === today && <input type="hidden" name="booking" value={bookingId} />}
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="label" htmlFor="tee">Tees</label>
-                <select id="tee" name="tee" className="input">
-                  {tees.map((t) => (
-                    <option key={t.id} value={t.id}>{t.name}</option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="label" htmlFor="marker">Partner to confirm</label>
-                <select id="marker" name="marker" className="input" defaultValue={partners[0]?.id ?? ""} required>
-                  <option value="">Choose…</option>
-                  {partners.length > 0 && (
-                    <optgroup label="Played with you">
-                      {partners.map((p) => (
-                        <option key={p.id} value={p.id}>{p.name}</option>
-                      ))}
-                    </optgroup>
-                  )}
-                  <optgroup label="All members">
-                    {others.map((p) => (
-                      <option key={p.id} value={p.id}>{p.name}</option>
-                    ))}
-                  </optgroup>
-                </select>
-              </div>
-            </div>
-            <Message state={state} />
-            <div className="flex gap-2">
-              <button className="btn flex-1" disabled={pending}>{pending ? "Sending…" : "Send for confirmation"}</button>
-              <button type="button" className="btn-quiet" onClick={() => setFinishing(false)}>Back</button>
-            </div>
-          </form>
-        )
-      )}
-    </section>
   );
 }

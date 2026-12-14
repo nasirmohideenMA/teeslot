@@ -10,6 +10,7 @@ export type Round = RoundIn & {
   tee_name: string;
   status: "pending" | "confirmed" | "rejected";
   booking_id: string | null;
+  putts: number[] | null;
 };
 
 export async function teeSets(clubId: string, all = false): Promise<TeeSet[]> {
@@ -26,7 +27,7 @@ export async function teeMap(clubId: string) {
 const roundSelect = (where: ReturnType<ReturnType<typeof db>>) => db()`
   select r.id, to_char(r.played_on, 'YYYY-MM-DD') as played_on, r.created_at::text as created_at, r.holes, r.start_hole,
          r.scores, r.tee_set_id, r.member_id, m.name as member_name, r.marker_id, k.name as marker_name,
-         t.name as tee_name, r.status, r.booking_id
+         t.name as tee_name, r.status, r.booking_id, r.putts
   from rounds r join members m on m.id = r.member_id join members k on k.id = r.marker_id join tee_sets t on t.id = r.tee_set_id
   where ${where}
   order by r.played_on desc, r.created_at desc`;
