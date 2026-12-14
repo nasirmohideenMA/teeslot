@@ -74,9 +74,9 @@ test("score history counts 9 and 18 hole rounds towards the index", () => {
     tees,
   );
   assert.deepEqual(rounds.map((r) => r.id), ["b", "c", "a", "d"]);
-  assert.equal(rounds[1].differential, 38); // no index yet: the 9-hole differential (54 - 35 = 19) doubled
+  assert.equal(rounds[1].differential, null); // no index yet: a nine waits for a second nine
   assert.equal(rounds[0].toPar, 18);
-  assert.equal(index, 19); // 4 rounds (20, 38, 20, 20): lowest 1, minus 1
+  assert.equal(index, 18); // three 18-hole differentials (54 holes): lowest 20, minus 2
   const st = stats(rounds, tees);
   assert.equal(st.rounds, 4);
   assert.equal(st.average18, 90);
@@ -96,4 +96,46 @@ test("a 9-hole round adds the expected nine from the index", () => {
   const nine = nineHoleDifferential(40, tee, 10); // 40 - 35 = 5, plus 10 * 0.52 + 1.2 = 6.4
   assert.equal(nine, 11.4);
   assert.equal(nineHoleDifferential(40, tee, null), 10);
+});
+
+const mk = (id: string, day: string, holes: number, scores: number[] | number) => ({
+  id, played_on: day, holes, start_hole: 1, tee_set_id: "t1", scores: Array.isArray(scores) ? scores : Array(holes).fill(scores),
+});
+const day = (n: number) => new Date(Date.UTC(2025, 0, 1) + n * 864e5).toISOString().slice(0, 10);
+
+test("54 holes for a first index: two nines make one 18-hole differential", () => {
+  const nines = Array.from({ length: 5 }, (_, i) => mk(`n${i}`, day(i), 9, 5)); // 45 on 35 -> 10 each
+  const five = scoreHistory(nines, tees);
+  assert.deepEqual(five.rounds.map((r) => r.differential), [null, 20, null, 20, null]);
+  assert.equal(five.index, null); // 45 holes: no index yet
+  const six = scoreHistory([...nines, mk("n5", day(5), 9, 5)], tees);
+  assert.equal(six.index, 18); // 54 holes: three differentials of 20, lowest minus 2
+  // With an index, a nine uses the expected nine at once.
+  const seven = scoreHistory([...nines, mk("n5", day(5), 9, 5), mk("n6", day(6), 9, 5)], tees);
+  assert.equal(seven.rounds[6].differential, round1(10 + 18 * 0.52 + 1.2));
+});
+const round1 = (n: number) => Math.round(n * 10) / 10;
+
+test("exceptional score reduction takes 1 or 2 off the last 20 differentials", () => {
+  const base = Array.from({ length: 5 }, (_, i) => mk(`b${i}`, day(i), 18, 5)); // differential 20 each -> index 20
+  const before = scoreHistory(base, tees).index; // 5 rounds: lowest 1, no adjustment
+  assert.equal(before, 20);
+  // 82 -> differential 10, ten below 20: cut of 2 for everything, so the lowest becomes 8.
+  const great = [...Array(10).fill(4), ...Array(8).fill(4)];
+  great[0] = 14; great[1] = 6; // 82 gross, but hole 1 capped at net double bogey
+  const r = scoreHistory([...base, mk("x", day(6), 18, great)], tees);
+  const d = r.rounds[5].differential!;
+  assert.ok(20 - d >= 10, `differential ${d}`);
+  assert.equal(d, 7); // hole 1 capped at 7 (net double bogey with one stroke): 77 on 70
+  assert.equal(r.index, 10.5); // all six cut by 2 (18 x5, 5): 6 rounds -> lowest 2 averaged (11.5), minus 1
+});
+
+test("soft and hard caps hold back a fast rise after 20 rounds", () => {
+  const good = Array.from({ length: 20 }, (_, i) => mk(`g${i}`, day(i), 18, 4)); // 72 on 70: differential 2
+  const g = scoreHistory(good, tees);
+  assert.equal(g.index, 2);
+  const bad = Array.from({ length: 20 }, (_, i) => mk(`w${i}`, day(30 + i), 18, 6)); // differential 38
+  const r = scoreHistory([...good, ...bad], tees);
+  assert.equal(r.low, 0); // the lowest index in the past year came after the first 3 rounds (2 - 2)
+  assert.equal(r.index, 5); // differentials of 38 would give 38: hard cap at low + 5
 });

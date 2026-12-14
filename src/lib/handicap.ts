@@ -1,7 +1,8 @@
 // Club handicaps, worked out the World Handicap System way. Pure functions only.
-// Simplified for a club handicap: 9 and 18 hole rounds count towards the index, with no
-// playing-conditions adjustment and no soft or hard cap. A 9-hole round becomes an 18-hole
-// differential the WHS way: its 9-hole differential plus the expected one for the other nine.
+// Follows the Rules of Handicapping: net double bogey, 54 holes for a first index (9-hole rounds
+// paired until then), the expected nine for 9-hole rounds once there is an index, exceptional score
+// reduction, and the soft and hard caps from the Low Handicap Index. Not done: the daily playing
+// conditions calculation (PCC), which needs every score of the day across the club.
 
 export type TeeSet = { id: string; name: string; rating: number; slope: number; par: number[]; stroke_index: number[] };
 export type RoundIn = { id: string; played_on: string; created_at?: string; holes: number; start_hole: number; scores: number[]; tee_set_id: string };
@@ -64,42 +65,81 @@ export function handicapIndex(diffs: number[]): number | null {
 /** WHS expected score differential for nine holes, from the player's index. */
 export const expectedNine = (index: number) => index * 0.52 + 1.2;
 
-/** 18-hole differential for a 9-hole round. With no index yet the nine is simply doubled. */
+/** 18-hole differential for a 9-hole round, once the player has an index: the nine plus the expected nine. */
 export function nineHoleDifferential(ags: number, tee: TeeSet, index: number | null): number {
-  const nine = (113 / tee.slope) * (ags - tee.rating / 2);
-  return Math.round((index == null ? nine * 2 : nine + expectedNine(index)) * 10) / 10;
+  const nine = nineOnly(ags, tee);
+  return round1(index == null ? nine * 2 : nine + expectedNine(index));
 }
+
+/** The 9-hole score differential on its own. */
+export const nineOnly = (ags: number, tee: TeeSet) => (113 / tee.slope) * (ags - tee.rating / 2);
+
+const round1 = (n: number) => Math.round(n * 10) / 10;
 
 export type ScoredRound = RoundIn & {
   gross: number;
   toPar: number;
   adjusted: number | null;
-  differential: number | null; // 18-hole equivalent
+  differential: number | null; // 18-hole equivalent; null for a nine waiting for its partner nine
   indexAfter: number | null;
 };
 
-/** Walk a player's confirmed rounds in date order, working out each differential and the index after it. */
-export function scoreHistory(rounds: RoundIn[], tees: Map<string, TeeSet>): { rounds: ScoredRound[]; index: number | null } {
+/** Days between two YYYY-MM-DD dates. */
+const daysBetween = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
+
+/**
+ * Walk a player's confirmed rounds in date order, working out each differential and the index after it.
+ * - Before a first index, 9-hole rounds are paired into 18-hole differentials (so 54 holes are needed).
+ * - Exceptional score: a differential 7.0 or more below the index takes 1 (10.0 or more: 2) off it
+ *   and off the 19 before it.
+ * - Caps: once there are 20 differentials, a rise of more than 3.0 over the lowest index of the past
+ *   365 days is halved, and the index never goes more than 5.0 above it.
+ */
+export function scoreHistory(rounds: RoundIn[], tees: Map<string, TeeSet>): { rounds: ScoredRound[]; index: number | null; low: number | null } {
   const ordered = [...rounds].sort((a, b) =>
     a.played_on === b.played_on ? String(a.created_at ?? "").localeCompare(String(b.created_at ?? "")) : a.played_on.localeCompare(b.played_on),
   );
-  const diffs: number[] = [];
+  const diffs: { value: number; esr: number }[] = [];
+  const history: { date: string; index: number }[] = [];
   let index: number | null = null;
+  let low: number | null = null;
+  let waiting: number | null = null; // a 9-hole differential waiting for a second nine
   const out: ScoredRound[] = [];
   for (const r of ordered) {
     const tee = tees.get(r.tee_set_id);
     if (!tee) continue;
     const par = sum(holeIndexes(r).map((h) => tee.par[h]));
     const gross = sum(r.scores);
-    let adjusted: number | null = null;
-    let diff: number | null = null;
-    adjusted = adjustedGross(r, tee, index);
-    diff = r.holes === 18 ? differential(adjusted, tee) : nineHoleDifferential(adjusted, tee, index);
-    diffs.push(diff);
-    index = handicapIndex(diffs);
+    const adjusted = adjustedGross(r, tee, index);
+    let diff: number | null;
+    if (r.holes === 18) diff = differential(adjusted, tee);
+    else if (index != null) diff = nineHoleDifferential(adjusted, tee, index);
+    else if (waiting == null) {
+      waiting = nineOnly(adjusted, tee);
+      diff = null;
+    } else {
+      diff = round1(waiting + nineOnly(adjusted, tee));
+      waiting = null;
+    }
+    if (diff != null) {
+      diffs.push({ value: diff, esr: 0 });
+      if (index != null && index - diff >= 7) {
+        const cut = index - diff >= 10 ? 2 : 1;
+        for (const d of diffs.slice(-20)) d.esr += cut;
+      }
+      let next = handicapIndex(diffs.map((d) => round1(d.value - d.esr)));
+      // The Low Handicap Index: lowest index in the 365 days before this round, once 20 scores are in.
+      const year = history.filter((h) => daysBetween(h.date, r.played_on) <= 365);
+      low = diffs.length >= 20 && year.length ? Math.min(...year.map((h) => h.index)) : null;
+      if (next != null && low != null && next - low > 3) {
+        next = round1(Math.min(low + 3 + (next - low - 3) / 2, low + 5));
+      }
+      index = next;
+      if (index != null) history.push({ date: r.played_on, index });
+    }
     out.push({ ...r, gross, toPar: gross - par, adjusted, differential: diff, indexAfter: index });
   }
-  return { rounds: out, index };
+  return { rounds: out, index, low };
 }
 
 export type Stats = {

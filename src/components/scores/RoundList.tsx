@@ -30,7 +30,7 @@ export default function RoundList({ rounds, tees, slug }: { rounds: ScoredRound[
               <td className="p-2 text-right">
                 {r.gross} <span className="text-neutral-500">({toPar(r.toPar)})</span>
               </td>
-              <td className="p-2 text-right">{r.differential ?? "–"}</td>
+              <td className="p-2 text-right">{r.differential == null ? (r.holes === 9 ? "with next 9" : "–") : r.differential.toFixed(1)}</td>
               <td className="p-2 text-right">{formatIndex(r.indexAfter)}</td>
             </tr>
           ))}
