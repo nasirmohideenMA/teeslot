@@ -42,16 +42,16 @@ export default function SheetBooking({
         ? { label: `${arrived} of ${b.players.length} in`, tone: "part" as const }
         : { label: "Booked", tone: "booked" as const };
   const tone = {
-    done: { bar: "before:bg-green-600", pill: "bg-green-50 text-green-800" },
-    part: { bar: "before:bg-brand/50", pill: "bg-brand-soft text-brand" },
+    done: { bar: "before:bg-brand", pill: "bg-brand-soft text-brand" },
+    part: { bar: "before:bg-brand-tint", pill: "bg-sunken text-ink-soft" },
     late: { bar: "before:bg-amber-500", pill: "bg-amber-50 text-amber-800" },
-    booked: { bar: "before:bg-neutral-300", pill: "bg-neutral-100 text-neutral-600" },
+    booked: { bar: "before:bg-line-strong", pill: "bg-sunken text-muted" },
   }[status.tone];
 
   return (
     <div
       className={`relative overflow-hidden rounded-[var(--radius-control)] border bg-white pl-1 transition-shadow before:absolute before:inset-y-0 before:left-0 before:w-1 ${tone.bar} ${
-        open ? "border-neutral-300 shadow-sm" : "border-line hover:border-neutral-300"
+        open ? "border-line-strong shadow-[var(--shadow-raised)]" : "border-line/70 shadow-[var(--shadow-card)] hover:border-line-strong"
       }`}
     >
       <button className="block w-full px-3 py-2.5 text-left" onClick={() => setOpen(!open)} aria-expanded={open}>
@@ -62,13 +62,13 @@ export default function SheetBooking({
               <span key={p.id} className="flex min-w-0 items-center gap-1" title={p.name}>
                 <span
                   className={`truncate ${
-                    p.no_show ? "text-red-700 line-through" : p.arrived ? "font-medium text-ink" : "font-medium text-neutral-600"
+                    p.no_show ? "text-red-700 line-through" : p.arrived ? "font-medium text-ink" : "font-medium text-ink-soft"
                   }`}
                 >
                   {p.name}
                 </span>
                 {p.is_guest && (
-                  <span className="shrink-0 rounded bg-neutral-100 px-1 py-px text-[10px] font-semibold text-neutral-500" title="Guest">
+                  <span className="shrink-0 rounded bg-sunken px-1 py-px text-[10px] font-semibold text-muted" title="Guest">
                     G
                   </span>
                 )}
@@ -80,7 +80,7 @@ export default function SheetBooking({
           </span>
         </div>
         <div className="mt-1 text-xs text-muted">
-          <span className={`md:hidden ${status.tone === "late" ? "font-medium text-amber-800" : status.tone === "done" ? "font-medium text-green-800" : ""}`}>
+          <span className={`md:hidden ${status.tone === "late" ? "font-medium text-amber-800" : status.tone === "done" ? "font-medium text-brand" : ""}`}>
             {status.label} ·{" "}
           </span>
           {b.players.length} {b.players.length === 1 ? "player" : "players"} · {extras.join(" · ")}
@@ -105,8 +105,8 @@ export default function SheetBooking({
                   <button
                     className={`min-h-10 rounded-[var(--radius-control)] border px-3 text-xs font-medium transition-colors ${
                       p.arrived
-                        ? "border-green-600 bg-green-600 text-white hover:bg-green-700"
-                        : "border-line bg-white text-ink hover:bg-neutral-50"
+                        ? "border-brand bg-brand text-white hover:bg-brand-dark"
+                        : "border-line-strong bg-white text-ink hover:bg-canvas"
                     }`}
                     disabled={busy}
                     aria-pressed={p.arrived}
@@ -117,7 +117,7 @@ export default function SheetBooking({
                   {p.member_id && (
                     <button
                       className={`min-h-10 rounded-[var(--radius-control)] border px-3 text-xs font-medium transition-colors ${
-                        p.no_show ? "border-red-600 bg-red-600 text-white hover:bg-red-700" : "border-line bg-white text-red-700 hover:bg-red-50"
+                        p.no_show ? "border-red-600 bg-red-600 text-white hover:bg-red-700" : "border-line-strong bg-white text-red-700 hover:bg-red-50"
                       }`}
                       disabled={busy}
                       aria-pressed={p.no_show}
@@ -135,15 +135,15 @@ export default function SheetBooking({
           </ul>
           <div className="flex flex-wrap gap-2">
             <button
-              className={checkedIn ? "btn-quiet" : "btn min-h-10 px-4 text-sm"}
+              className={checkedIn ? "btn-quiet btn-sm min-h-10" : "btn btn-sm min-h-10"}
               disabled={busy}
               onClick={() => start(() => setCheckedIn(slug, b.id, !checkedIn))}
             >
               {checkedIn ? "Undo check-in" : "Check in group"}
             </button>
-            <Link className="btn-quiet min-h-10" href={`/${slug}/bookings/${b.id}`}>Players</Link>
+            <Link className="btn-quiet btn-sm min-h-10" href={`/${slug}/bookings/${b.id}`}>Players</Link>
             <button
-              className="btn-quiet min-h-10 ml-auto text-red-700"
+              className="btn-quiet btn-sm min-h-10 ml-auto text-red-700"
               disabled={busy}
               onClick={() => {
                 if (confirm("Cancel this booking?")) start(async () => void (await cancelBooking(slug, b.id)));
@@ -165,7 +165,7 @@ export default function SheetBooking({
                 );
               })}
             </select>
-            <button className="btn-quiet min-h-10" disabled={moving}>Move</button>
+            <button className="btn-quiet btn-sm min-h-10" disabled={moving}>Move</button>
           </form>
           <Message state={moveState} />
         </div>

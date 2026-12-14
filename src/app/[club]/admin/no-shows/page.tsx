@@ -29,14 +29,14 @@ export default async function NoShows({ params }: { params: Promise<{ club: stri
       <h1 className="mt-2">No-shows</h1>
       <p className="muted mt-1">Last 90 days, since {formatDate(since)}. Nobody is blocked.</p>
       {all.length === 0 ? (
-        <p className="card mt-5 p-5 text-neutral-600">No no-shows in the last 90 days.</p>
+        <p className="empty mt-5">No no-shows in the last 90 days.</p>
       ) : (
         <>
-          <dl className="card mt-5 grid grid-cols-3 divide-x divide-line">
+          <div className="card mt-5 grid grid-cols-3 divide-x divide-line">
             <Stat label="No-shows" value={total} />
             <Stat label="Members" value={all.length} />
             <Stat label="Repeat" value={repeat.length} strong={repeat.length > 0} />
-          </dl>
+          </div>
 
           {repeat.length > 0 && (
             <section>
@@ -71,9 +71,9 @@ export default async function NoShows({ params }: { params: Promise<{ club: stri
 
 function Stat({ label, value, strong }: { label: string; value: number; strong?: boolean }) {
   return (
-    <div className="px-4 py-3">
-      <dt className="text-xs font-medium text-muted">{label}</dt>
-      <dd className={`mt-0.5 text-xl font-semibold tabular-nums ${strong ? "text-red-700" : ""}`}>{value}</dd>
+    <div className="stat">
+      <b className={strong ? "text-red-700" : ""}>{value}</b>
+      <span>{label}</span>
     </div>
   );
 }
@@ -83,10 +83,10 @@ function NoShowRow({ r }: { r: { name: string; phone: string; n: number; dates: 
   const [last, ...rest] = r.dates;
   return (
     <details className="group">
-      <summary className="row cursor-pointer list-none hover:bg-neutral-50 [&::-webkit-details-marker]:hidden">
+      <summary className="row cursor-pointer list-none hover:bg-canvas/70 [&::-webkit-details-marker]:hidden">
         <span
-          className={`flex size-9 shrink-0 items-center justify-center rounded-full text-sm font-semibold tabular-nums ${
-            r.n > 1 ? "bg-red-50 text-red-700" : "bg-neutral-100 text-neutral-600"
+          className={`flex size-9 shrink-0 items-center justify-center num rounded-full text-sm font-semibold ${
+            r.n > 1 ? "bg-red-50 text-red-700" : "bg-sunken text-muted"
           }`}
           aria-label={`${r.n} no-shows`}
         >
@@ -98,10 +98,10 @@ function NoShowRow({ r }: { r: { name: string; phone: string; n: number; dates: 
             Last {formatDate(last.date)}, {formatTime(last.time)}
           </span>
         </span>
-        <a href={`tel:${r.phone}`} className="btn-quiet min-h-10 px-3">Call</a>
+        <a href={`tel:${r.phone}`} className="btn-quiet btn-sm">Call</a>
       </summary>
       {rest.length > 0 && (
-        <ul className="bg-neutral-50 px-4 py-2 pl-16 text-sm text-neutral-600">
+        <ul className="bg-canvas px-4 py-2 pl-16 text-sm text-muted">
           {rest.map((d) => (
             <li key={d.date + d.time} className="py-1">
               {formatDate(d.date)}, {formatTime(d.time)}

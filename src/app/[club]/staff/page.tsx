@@ -75,17 +75,17 @@ export default async function TeeSheet({
           <h1 className="mt-0.5">{formatDate(date, "long")}</h1>
         </div>
         <div className="flex items-center gap-2">
-          <nav className="flex h-11 items-stretch overflow-hidden rounded-[var(--radius-control)] border border-line bg-white text-sm font-medium" aria-label="Day">
-            <Link className="flex w-11 items-center justify-center hover:bg-neutral-50" href={link(addDays(date, -1))} aria-label="Previous day">
+          <nav className="flex h-11 items-stretch overflow-hidden rounded-[var(--radius-control)] border border-line-strong bg-white text-sm font-medium" aria-label="Day">
+            <Link className="flex w-11 items-center justify-center hover:bg-canvas" href={link(addDays(date, -1))} aria-label="Previous day">
               <Icon name="chevron" className="size-4 rotate-180" />
             </Link>
             <Link
-              className={`flex items-center border-x border-line px-4 hover:bg-neutral-50 ${isToday ? "text-brand" : ""}`}
+              className={`flex items-center border-x border-line-strong px-4 hover:bg-canvas ${isToday ? "text-brand" : ""}`}
               href={link(now.date)}
             >
               Today
             </Link>
-            <Link className="flex w-11 items-center justify-center hover:bg-neutral-50" href={link(addDays(date, 1))} aria-label="Next day">
+            <Link className="flex w-11 items-center justify-center hover:bg-canvas" href={link(addDays(date, 1))} aria-label="Next day">
               <Icon name="chevron" className="size-4" />
             </Link>
           </nav>
@@ -95,17 +95,17 @@ export default async function TeeSheet({
       {isToday && <AutoRefresh seconds={30} />}
 
       <div className="card mt-5 flex flex-wrap items-stretch">
-        <dl className="flex w-full divide-x divide-line overflow-x-auto sm:w-auto sm:flex-1">
+        <div className="grid w-full auto-cols-fr grid-flow-col divide-x divide-line sm:w-auto sm:flex-1">
           {stats.map((s) => (
-            <div key={s.label} className="min-w-[4.5rem] flex-1 px-3 py-3 sm:px-5">
-              <dt className="text-xs font-medium text-muted">{s.label}</dt>
-              <dd className="mt-0.5 text-lg font-semibold tabular-nums sm:text-xl">
+            <div key={s.label} className="stat">
+              <b>
                 {s.value}
-                {"of" in s && <span className="hidden text-sm font-normal text-muted sm:inline"> / {s.of}</span>}
-              </dd>
+                {"of" in s && <small className="hidden text-sm font-normal text-muted sm:inline"> / {s.of}</small>}
+              </b>
+              <span>{s.label}</span>
             </div>
           ))}
-        </dl>
+        </div>
         <div className="flex w-full items-center justify-around gap-1 border-t border-line px-2 py-1.5 sm:w-auto sm:justify-end sm:border-t-0 sm:border-l">
           <ToolLink href={`/${slug}/staff/print?date=${date}`} icon="doc" label="Print" />
           <ToolLink href={`/${slug}/staff/export?date=${date}`} icon="list" label="CSV" plain />
@@ -143,8 +143,8 @@ export default async function TeeSheet({
                 <tr key={t}>
                   <td className="px-1 pt-3 align-top sm:px-2">
                     <span
-                      className={`whitespace-nowrap text-xs font-semibold tabular-nums sm:text-sm ${
-                        isNext ? "rounded-full bg-brand px-2 py-1 text-white" : past ? "text-neutral-400" : "text-ink"
+                      className={`num whitespace-nowrap text-xs font-semibold sm:text-sm ${
+                        isNext ? "rounded-full bg-brand px-2 py-1 text-white shadow-[var(--shadow-brand)]" : past ? "text-faint" : "text-ink"
                       }`}
                     >
                       {formatTime(t)}
@@ -162,7 +162,7 @@ export default async function TeeSheet({
                         {b ? (
                           <SheetBooking slug={slug} booking={b} freeSlots={free} late={isToday && isLate(rules, now, date, t)} />
                         ) : block ? (
-                          <div className="flex h-full min-h-11 flex-col rounded-[var(--radius-control)] bg-[repeating-linear-gradient(135deg,#f0f1f0_0,#f0f1f0_8px,#e9ebe9_8px,#e9ebe9_16px)] px-3 py-2 text-neutral-600">
+                          <div className="flex h-full min-h-11 flex-col rounded-[var(--radius-control)] bg-[repeating-linear-gradient(135deg,var(--color-sunken)_0,var(--color-sunken)_8px,var(--color-canvas)_8px,var(--color-canvas)_16px)] px-3 py-2 text-muted">
                             <span className="font-medium text-ink">{block.reason}</span>
                             {span > 1 && (
                               <span className="text-xs">
@@ -173,8 +173,8 @@ export default async function TeeSheet({
                         ) : (
                           <Link
                             href={`/${slug}/book?date=${date}&time=${t}&tee=${tee2}&staff=1`}
-                            className={`flex min-h-11 items-center gap-1.5 rounded-[var(--radius-control)] border border-dashed px-3 text-neutral-400 transition-colors hover:border-brand hover:bg-brand-soft hover:text-brand ${
-                              past ? "border-neutral-200" : "border-neutral-300"
+                            className={`flex min-h-11 items-center gap-1.5 rounded-[var(--radius-control)] border border-dashed px-3 text-faint transition-colors hover:border-brand hover:bg-brand-soft hover:text-brand ${
+                              past ? "border-line" : "border-line-strong"
                             }`}
                           >
                             <Icon name="plus" className="size-4" />
@@ -206,7 +206,7 @@ export default async function TeeSheet({
                       {formatTime(g.time)} · on {g.host}&apos;s bill
                     </div>
                   </div>
-                  <div className="shrink-0 text-right font-medium tabular-nums">
+                  <div className="num shrink-0 text-right font-medium">
                     ₹{(g.guest_fee ?? 0).toLocaleString("en-IN")}
                     <div className="text-xs font-normal text-muted">+ GST</div>
                   </div>
@@ -250,7 +250,7 @@ export default async function TeeSheet({
 
 function ToolLink({ href, icon, label, plain }: { href: string; icon: IconName; label: string; plain?: boolean }) {
   const cls =
-    "inline-flex min-h-10 items-center gap-1.5 rounded-[var(--radius-control)] px-3 text-sm font-medium text-neutral-700 hover:bg-neutral-100";
+    "inline-flex min-h-10 items-center gap-1.5 rounded-[var(--radius-control)] px-3 text-sm font-medium text-ink-soft hover:bg-canvas";
   const body = (
     <>
       <Icon name={icon} className="size-4 text-muted" />

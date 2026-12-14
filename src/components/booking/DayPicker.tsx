@@ -8,7 +8,7 @@ import Icon from "@/components/ui/Icon";
 export default function DayPicker({ date, base }: { date: string; base: string }) {
   const router = useRouter();
   return (
-    <label className="relative inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-[var(--radius-control)] border border-line bg-white text-ink hover:bg-neutral-50">
+    <label className="relative inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-[var(--radius-control)] border border-line-strong bg-white text-ink hover:bg-canvas">
       <Icon name="calendar" className="size-5" />
       <span className="sr-only">Pick a day</span>
       <input
