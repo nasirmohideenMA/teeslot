@@ -69,6 +69,7 @@ export default async function HolePage({ params }: { params: Promise<{ club: str
       holes={ready}
       teeName={tee?.name ?? null}
       par={tee?.par[n - 1] ?? null}
+      yards={tee?.yards?.[n - 1] ?? null}
       prefs={prefs}
       today={now.date}
       card={card}
