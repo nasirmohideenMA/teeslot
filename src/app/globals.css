@@ -1,38 +1,64 @@
 @import "tailwindcss";
 
 /*
- * Design tokens. Everything is derived from the club's brand colour (--brand, set per club in the club layout),
- * one font (Inter), one radius scale and one spacing rhythm. Light theme only.
+ * TeeSlot design foundation, shared by every screen (member app, Play, desk, Manage, competitions, TV).
+ * Everything is derived from the club's brand colour (--brand, set per club in the club layout), one font (Inter),
+ * one radius scale, one shadow scale and an 4 px spacing rhythm. Light theme only. Premium = restraint: generous
+ * space, clear type hierarchy, soft depth, the same few components everywhere. Guide: docs/design.md.
  */
 @theme inline {
   --color-brand: var(--brand, #1f6f43);
-  --color-brand-soft: color-mix(in srgb, var(--brand, #1f6f43) 9%, white);
-  --color-brand-dark: color-mix(in srgb, var(--brand, #1f6f43) 80%, black);
-  --color-ink: #1c1f1d;
-  --color-muted: #6b716d;
-  --color-line: #e6e8e6;
+  --color-brand-soft: color-mix(in srgb, var(--brand, #1f6f43) 8%, white);
+  --color-brand-tint: color-mix(in srgb, var(--brand, #1f6f43) 16%, white);
+  --color-brand-dark: color-mix(in srgb, var(--brand, #1f6f43) 78%, black);
+  --color-brand-deep: color-mix(in srgb, var(--brand, #1f6f43) 55%, black);
+  --color-ink: #16201b;
+  --color-ink-soft: #3d4742;
+  --color-muted: #68716c;
+  --color-faint: #9aa29d;
+  --color-line: #e5e9e6;
+  --color-line-strong: #d3d9d5;
   --color-surface: #ffffff;
-  --color-canvas: #f5f6f5;
+  --color-canvas: #f4f6f4;
+  --color-sunken: #eaeeeb;
   --font-sans: var(--font-inter), system-ui, sans-serif;
-  --radius-card: 1rem;
-  --radius-control: 0.75rem;
+  --radius-card: 1.25rem;
+  --radius-control: 0.875rem;
+  --radius-chip: 0.625rem;
+  --shadow-card: 0 1px 2px rgb(16 32 24 / 0.04), 0 2px 10px -2px rgb(16 32 24 / 0.05);
+  --shadow-raised: 0 2px 4px rgb(16 32 24 / 0.05), 0 12px 28px -10px rgb(16 32 24 / 0.22);
+  --shadow-brand: 0 6px 18px -6px color-mix(in srgb, var(--brand, #1f6f43) 55%, transparent);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 :root {
   color-scheme: light;
   --tap: 2.75rem; /* 44 px: the smallest tap target */
-  --nav-h: 4rem; /* bottom tab bar height on phones */
+  --nav-h: 4.25rem; /* bottom tab bar height on phones */
 }
 
 body {
   background: var(--color-canvas);
   color: var(--color-ink);
   -webkit-tap-highlight-color: transparent;
+  font-feature-settings: "cv11", "ss01";
+  text-rendering: optimizeLegibility;
 }
 
 @layer base {
+  /* Type scale: h1 page title, h2 section/card title, h3 small heading. Body 16, small 14, caption 12. */
   h1 {
-    @apply text-2xl font-semibold tracking-tight;
+    @apply text-[1.625rem] leading-tight font-semibold tracking-[-0.02em] text-ink;
+  }
+  h2 {
+    @apply tracking-[-0.01em];
+  }
+  ::placeholder {
+    color: var(--color-faint);
+  }
+  :focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--brand, #1f6f43) 55%, transparent);
+    outline-offset: 2px;
   }
   /* Grid columns may shrink below their content, so a wide table scrolls inside its card instead of
      pushing the whole page sideways on a phone. */
@@ -43,44 +69,107 @@ body {
 
 @layer components {
 
+/* Buttons: .btn main action (one per screen), .btn-quiet secondary, .btn-ghost text-only; add .btn-sm for compact. */
 .btn {
-  @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-[var(--radius-control)] bg-brand px-5 py-2.5 font-medium text-white transition-colors hover:bg-brand-dark disabled:opacity-50;
+  @apply inline-flex min-h-12 items-center justify-center gap-2 rounded-[var(--radius-control)] bg-brand px-5 py-2.5 font-semibold text-white shadow-[var(--shadow-brand)] transition duration-150 ease-[var(--ease-out)] select-none hover:bg-brand-dark active:scale-[0.98] disabled:opacity-50 disabled:shadow-none disabled:active:scale-100;
 }
 .btn-quiet {
-  @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-[var(--radius-control)] border border-line bg-white px-4 py-2 text-sm font-medium text-ink transition-colors hover:border-neutral-300 hover:bg-neutral-50 disabled:opacity-50;
+  @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-[var(--radius-control)] border border-line-strong bg-white px-4 py-2 text-sm font-medium text-ink transition duration-150 ease-[var(--ease-out)] select-none hover:bg-canvas active:scale-[0.98] disabled:opacity-50;
+}
+.btn-ghost {
+  @apply inline-flex min-h-11 items-center justify-center gap-1.5 rounded-[var(--radius-control)] px-3 text-sm font-semibold text-brand transition-colors hover:bg-brand-soft disabled:opacity-50;
+}
+.btn-sm {
+  @apply min-h-9 px-3.5 py-1.5 text-sm;
 }
 .input {
-  @apply min-h-11 w-full rounded-[var(--radius-control)] border border-neutral-300 bg-white px-3 py-2.5 outline-none focus:border-brand focus:ring-2 focus:ring-brand/15;
-}
-.card {
-  @apply rounded-[var(--radius-card)] border border-line bg-white;
+  @apply min-h-12 w-full rounded-[var(--radius-control)] border border-line-strong bg-white px-3.5 py-2.5 text-base text-ink transition-[border-color,box-shadow] duration-150 outline-none focus:border-brand focus:ring-4 focus:ring-brand/10;
 }
 .label {
-  @apply mb-1.5 block text-sm font-medium text-neutral-700;
+  @apply mb-1.5 block text-sm font-medium text-ink-soft;
+}
+
+/* Surfaces: .card a white panel; .card-hero the one branded highlight on a screen. */
+.card {
+  @apply rounded-[var(--radius-card)] border border-line/70 bg-white shadow-[var(--shadow-card)];
+}
+.card-hero {
+  @apply rounded-[var(--radius-card)] bg-brand text-white shadow-[var(--shadow-raised)];
+  background-image: radial-gradient(120% 140% at 100% 0%, rgb(255 255 255 / 0.14), transparent 55%),
+    linear-gradient(160deg, var(--color-brand), var(--color-brand-dark));
 }
 
 /* A list of rows that each open something: one key fact per row, big tap area. */
 .list {
-  @apply divide-y divide-line overflow-hidden rounded-[var(--radius-card)] border border-line bg-white;
+  @apply divide-y divide-line/80 overflow-hidden rounded-[var(--radius-card)] border border-line/70 bg-white shadow-[var(--shadow-card)];
 }
 .row {
   @apply flex min-h-14 items-center gap-3 px-4 py-3;
 }
 a.row,
 button.row {
-  @apply w-full text-left transition-colors hover:bg-neutral-50 active:bg-neutral-100;
+  @apply w-full text-left transition-colors hover:bg-canvas/70 active:bg-sunken/70;
 }
 .chev {
-  @apply ml-auto shrink-0 text-neutral-300;
+  @apply ml-auto shrink-0 text-faint;
 }
 .section-title {
-  @apply mt-8 mb-2 px-1 text-xs font-semibold tracking-wide text-muted uppercase;
+  @apply mt-8 mb-2.5 px-1 text-[0.6875rem] font-semibold tracking-[0.08em] text-muted uppercase;
+}
+/* Small caps label above a value ("Next round", "Amount due"). */
+.eyebrow {
+  @apply text-[0.6875rem] font-semibold tracking-[0.08em] uppercase;
 }
 .muted {
   @apply text-sm text-muted;
 }
+/* Figures that line up (times, scores, money). */
+.num {
+  font-variant-numeric: tabular-nums;
+}
 .pill {
-  @apply inline-flex items-center rounded-full bg-brand-soft px-2.5 py-0.5 text-xs font-medium text-brand;
+  @apply inline-flex items-center rounded-full bg-brand-soft px-2.5 py-0.5 text-xs font-semibold text-brand;
+}
+/* Choice chip (dates, filters). Mark the chosen one with aria-pressed, aria-current or data-on. */
+.chip {
+  @apply inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-[var(--radius-chip)] border border-line-strong bg-white px-3.5 text-sm font-medium text-ink-soft transition duration-150 ease-[var(--ease-out)] active:scale-[0.97];
+}
+.chip[aria-pressed="true"],
+.chip[aria-current="page"],
+.chip[aria-current="date"],
+.chip[data-on] {
+  @apply border-brand bg-brand text-white shadow-[var(--shadow-brand)];
+}
+/* A big number with its caption, for summary strips. */
+.stat {
+  @apply flex flex-col items-center justify-center gap-0.5 px-2 py-3.5 text-center;
+}
+.stat > b {
+  @apply text-2xl tabular-nums leading-none font-semibold tracking-tight text-ink;
+}
+.stat > span {
+  @apply text-xs text-muted;
+}
+/* Nothing here yet: a quiet centred note with an optional action. */
+.empty {
+  @apply flex flex-col items-center gap-2 rounded-[var(--radius-card)] border border-dashed border-line-strong px-6 py-10 text-center text-sm text-muted;
+}
+/* Loading placeholder blocks. */
+.skeleton {
+  @apply animate-pulse rounded-[var(--radius-chip)] bg-sunken;
+}
+/* Notes: .note (neutral), .note-ok, .note-warn, .note-error. */
+.note {
+  @apply rounded-[var(--radius-control)] bg-sunken/70 px-3.5 py-2.5 text-sm text-ink-soft;
+}
+.note-ok {
+  @apply rounded-[var(--radius-control)] bg-brand-soft px-3.5 py-2.5 text-sm text-brand-dark;
+}
+.note-warn {
+  @apply rounded-[var(--radius-control)] bg-amber-50 px-3.5 py-2.5 text-sm text-amber-900;
+}
+.note-error {
+  @apply rounded-[var(--radius-control)] bg-red-50 px-3.5 py-2.5 text-sm text-red-700;
 }
 
 /* Collapsible sections ("More", settings groups) */
@@ -92,7 +181,7 @@ details.fold > summary::-webkit-details-marker {
 }
 details.fold > summary::after {
   content: "";
-  @apply size-2 shrink-0 rotate-45 border-r-2 border-b-2 border-neutral-400 transition-transform;
+  @apply size-2 shrink-0 rotate-45 border-r-2 border-b-2 border-faint transition-transform duration-200;
 }
 details.fold[open] > summary::after {
   @apply -rotate-135;
@@ -100,12 +189,28 @@ details.fold[open] > summary::after {
 
 /* Segmented control (sub-tabs) */
 .seg {
-  @apply flex gap-1 overflow-x-auto rounded-[var(--radius-control)] bg-neutral-200/60 p-1 text-sm;
+  @apply flex gap-1 overflow-x-auto rounded-[var(--radius-control)] bg-sunken p-1 text-sm;
+  scrollbar-width: none;
 }
-.seg > a {
-  @apply flex min-h-10 flex-1 items-center justify-center rounded-[calc(var(--radius-control)-0.25rem)] px-3 font-medium whitespace-nowrap text-neutral-600;
+.seg > a,
+.seg > button {
+  @apply flex min-h-10 flex-1 items-center justify-center rounded-[calc(var(--radius-control)-0.25rem)] px-3 font-medium whitespace-nowrap text-muted transition-colors;
 }
-.seg > a[aria-current="page"] {
-  @apply bg-white text-ink shadow-sm;
+.seg > a[aria-current="page"],
+.seg > button[aria-pressed="true"] {
+  @apply bg-white font-semibold text-ink shadow-[var(--shadow-card)];
 }
+}
+
+/* A gentle fade-up for page content. Respect reduced motion. */
+@keyframes rise {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+.rise {
+  animation: rise 0.32s var(--ease-out) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .rise { animation: none; }
+  .btn, .btn-quiet, .chip { transition: none; }
 }

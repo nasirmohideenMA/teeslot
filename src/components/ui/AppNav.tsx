@@ -25,7 +25,7 @@ export function AppNav({ slug, tabs, place }: { slug: string; tabs: Tab[]; place
             key={t.href}
             href={`/${slug}${t.href}`}
             aria-current={on === t.href ? "page" : undefined}
-            className={`flex min-h-11 items-center gap-2 rounded-xl px-3 text-sm font-medium ${on === t.href ? "bg-white/20 text-white" : "text-white/80 hover:bg-white/10 hover:text-white"}`}
+            className={`flex min-h-10 items-center gap-2 rounded-full px-3.5 text-sm font-medium transition-colors ${on === t.href ? "bg-white/18 text-white" : "text-white/75 hover:bg-white/10 hover:text-white"}`}
           >
             <Icon name={t.icon} className="size-5" />
             {t.label}
@@ -36,7 +36,7 @@ export function AppNav({ slug, tabs, place }: { slug: string; tabs: Tab[]; place
   return (
     <nav
       aria-label="Main"
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden print:hidden"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-line/80 bg-white/90 pb-[env(safe-area-inset-bottom)] shadow-[0_-8px_24px_-16px_rgb(16_32_24/0.18)] backdrop-blur-xl backdrop-saturate-150 md:hidden print:hidden"
     >
       <ul className="mx-auto flex h-[var(--nav-h)] max-w-lg">
         {tabs.map((t) => {
@@ -47,10 +47,10 @@ export function AppNav({ slug, tabs, place }: { slug: string; tabs: Tab[]; place
                 <Link
                   href={`/${slug}${t.href}`}
                   aria-current={active ? "page" : undefined}
-                  className="-mt-5 flex flex-col items-center gap-0.5 text-[11px] font-semibold text-brand"
+                  className="-mt-6 flex flex-col items-center gap-1 text-[11px] font-semibold tracking-wide text-brand transition-transform active:scale-95"
                   data-testid="play-tab"
                 >
-                  <span className="flex size-14 items-center justify-center rounded-full bg-brand text-white shadow-lg ring-4 ring-white">
+                  <span className="flex size-14 items-center justify-center rounded-full bg-gradient-to-b from-brand to-brand-dark text-white shadow-[var(--shadow-brand)] ring-[5px] ring-white">
                     <Icon name={t.icon} className="size-7" />
                   </span>
                   {t.label}
@@ -62,9 +62,11 @@ export function AppNav({ slug, tabs, place }: { slug: string; tabs: Tab[]; place
               <Link
                 href={`/${slug}${t.href}`}
                 aria-current={active ? "page" : undefined}
-                className={`flex h-full flex-col items-center justify-center gap-0.5 text-[11px] font-medium ${active ? "text-brand" : "text-neutral-500"}`}
+                className={`flex h-full flex-col items-center justify-center gap-1 text-[11px] tracking-wide transition-colors ${active ? "font-semibold text-brand" : "font-medium text-muted"}`}
               >
-                <Icon name={t.icon} className="size-6" />
+                <span className={`flex h-7 w-14 items-center justify-center rounded-full transition-colors duration-200 ${active ? "bg-brand-tint/70" : ""}`}>
+                  <Icon name={t.icon} className="size-[1.375rem]" />
+                </span>
                 {t.label}
               </Link>
             </li>
