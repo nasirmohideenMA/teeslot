@@ -35,3 +35,10 @@ test("long lists show 20 rows unless more are asked for", () => {
   assert.equal(shownCount("abc"), 20);
   assert.equal(shownCount("999999"), 2000);
 });
+
+test("daysBetween counts whole days", async () => {
+  const { daysBetween } = await import("../src/lib/time");
+  assert.equal(daysBetween("2026-12-11", "2026-12-14"), 3);
+  assert.equal(daysBetween("2026-12-14", "2026-12-14"), 0);
+  assert.equal(daysBetween("2026-02-27", "2026-03-01"), 2);
+});

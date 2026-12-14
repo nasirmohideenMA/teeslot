@@ -50,6 +50,7 @@ export default async function MePage({ params }: { params: Promise<{ club: strin
           <LinkRow href={`${c}/account`} icon="pay" title="My bill" fact={bill} />
           <LinkRow href={`${c}/profile`} icon="user" title="Profile and photo" />
           <LinkRow href={`${c}/groups`} icon="people" title="My groups" />
+          <LinkRow href={`${c}/bag`} icon="golf" title="My bag" />
           {toSign > 0 && <LinkRow href={`${c}/sponsor`} icon="doc" title="Applications to sign" badge={toSign} />}
         </RowGroup>
 

@@ -46,7 +46,7 @@ export default async function SlotPage({
 
   return (
     <div className="mx-auto max-w-lg">
-      <Link href={`/${slug}?date=${date}&tee=${tee}`} className="-ml-1 inline-flex min-h-11 items-center gap-1 text-sm text-muted hover:text-ink"><Icon name="back" className="size-4" />Back</Link>
+      <Link href={`/${slug}/tee-times?date=${date}&tee=${tee}`} className="-ml-1 inline-flex min-h-11 items-center gap-1 text-sm text-muted hover:text-ink"><Icon name="back" className="size-4" />Back</Link>
       <div className="card mt-3 p-4">
         <div className="text-sm text-muted">{formatDate(date, "long")}</div>
         <div className="text-2xl font-semibold">{formatTime(time)}</div>
