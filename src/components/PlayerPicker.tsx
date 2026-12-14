@@ -56,6 +56,13 @@ export default function PlayerPicker({
         </Row>
       ))}
 
+      {/* A guest name typed without tapping Add still joins the booking, so it is never lost. */}
+      {left > 0 && guests.length < maxGuests && guestName.trim() && (
+        <>
+          <input type="hidden" name="guest" value={guestName.trim()} />
+          <input type="hidden" name="guestPhone" value={guestPhone.replace(/\D/g, "").slice(-10)} />
+        </>
+      )}
       {left > 0 && (
         <div className="card space-y-3 p-3">
           <div>
@@ -121,7 +128,7 @@ export default function PlayerPicker({
             />
           </div>
           )}
-          <p className="text-xs text-neutral-500">{left} more {left === 1 ? "player" : "players"} can join.</p>
+          {slotsLeft <= 8 && <p className="text-xs text-neutral-500">{left} more {left === 1 ? "player" : "players"} can join.</p>}
         </div>
       )}
     </div>

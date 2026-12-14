@@ -58,9 +58,10 @@ export default async function BookingPage({
             </li>
           ))}
         </ul>
-        {guests.length > 0 && fee > 0 && (
+        {guests.length > 0 && fee > 0 && owner && (
           <p className="mt-3 text-sm text-neutral-600">
-            Guest fees: ₹{(guests.length * fee).toLocaleString("en-IN")} + GST, added to your club account.
+            Guest fees: ₹{(guests.length * fee).toLocaleString("en-IN")} + GST, added to{" "}
+            {b.booked_by === member.id ? "your club account" : `${b.booked_by_name}'s club account`}.
           </p>
         )}
       </div>

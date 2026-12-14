@@ -69,7 +69,7 @@ export default function SheetBooking({
                 </span>
                 <span className="flex gap-1">
                   <button
-                    className="rounded border border-neutral-300 px-2 py-0.5 text-xs"
+                    className="min-h-9 rounded border border-neutral-300 px-3 text-xs"
                     disabled={busy}
                     onClick={() => start(() => setPlayerArrived(slug, p.id, !p.arrived))}
                   >
@@ -77,7 +77,7 @@ export default function SheetBooking({
                   </button>
                   {p.member_id && (
                     <button
-                      className="rounded border border-red-200 px-2 py-0.5 text-xs text-red-700"
+                      className="min-h-9 rounded border border-red-200 px-3 text-xs text-red-700"
                       disabled={busy}
                       onClick={() => {
                         if (p.no_show || confirm(`Mark ${p.name} as a no-show? They get a WhatsApp warning.`))
