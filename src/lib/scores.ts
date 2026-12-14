@@ -32,7 +32,7 @@ export async function teeMap(clubId: string) {
 
 const roundSelect = (where: ReturnType<ReturnType<typeof db>>) => db()`
   select r.id, to_char(r.played_on, 'YYYY-MM-DD') as played_on, r.created_at::text as created_at, r.holes, r.start_hole,
-         r.scores, r.tee_set_id, r.member_id, m.name as member_name, r.marker_id, k.name as marker_name,
+         r.scores, r.tee_set_id, r.member_id, m.name as member_name, m.lady as member_lady, r.marker_id, k.name as marker_name,
          t.name as tee_name, r.status, r.booking_id, r.putts, r.play_group_id, r.reminded_at::text as reminded_at, r.attested_at::text as attested_at, r.disputed_at::text as disputed_at,
          a.name as approved_by_name, e.name as edited_by_name
   from rounds r join members m on m.id = r.member_id left join members k on k.id = r.marker_id join tee_sets t on t.id = r.tee_set_id
@@ -119,7 +119,7 @@ export async function roundsForApproval(clubId: string): Promise<Round[]> {
   )) as unknown as Round[];
 }
 
-export type PlayingIndex = { index: number; from: "ghin" | "club" };
+export type PlayingIndex = { index: number; from: "ghin" | "club"; lady: boolean };
 
 /**
  * The index each member plays off for net scores, points and competitions: their official GHIN index
@@ -127,10 +127,11 @@ export type PlayingIndex = { index: number; from: "ghin" | "club" };
  */
 export async function playingIndexes(clubId: string, source: "ghin" | "club"): Promise<Map<string, PlayingIndex>> {
   const out = new Map<string, PlayingIndex>();
-  for (const [id, h] of await clubIndexes(clubId)) if (h.index != null) out.set(id, { index: h.index, from: "club" });
+  const ladies = new Set((await db()`select id from members where club_id = ${clubId} and lady`).map((r) => r.id as string));
+  for (const [id, h] of await clubIndexes(clubId)) if (h.index != null) out.set(id, { index: h.index, from: "club", lady: ladies.has(id) });
   if (source === "ghin") {
     const rows = await db()`select id, official_index::float8 as v from members where club_id = ${clubId} and official_index is not null`;
-    for (const r of rows) out.set(r.id as string, { index: r.v as number, from: "ghin" });
+    for (const r of rows) out.set(r.id as string, { index: r.v as number, from: "ghin", lady: ladies.has(r.id as string) });
   }
   return out;
 }

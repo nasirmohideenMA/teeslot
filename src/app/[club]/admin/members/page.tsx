@@ -96,6 +96,10 @@ export default async function MembersAdmin({
                         className="input"
                       />
                     </div>
+                    <label className="col-span-2 flex min-h-11 items-center gap-2">
+                      <input type="checkbox" name="lady" className="size-5 accent-brand" defaultChecked={!!m.lady} />
+                      Lady (plays off the ladies&apos; course rating)
+                    </label>
                     {m.role === "staff" && (
                       <>
                         <input type="hidden" name="access" value="1" />

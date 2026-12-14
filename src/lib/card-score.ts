@@ -1,6 +1,6 @@
 // Gross, net and Stableford totals for a card, using the club's handicap and competition rules. Pure.
 import { scoreCard } from "./tournament";
-import { courseHandicap, holeIndexes, type TeeSet } from "./handicap";
+import { courseHandicap, forPlayer, holeIndexes, type TeeSet } from "./handicap";
 
 export type CardTotals = { thru: number; gross: number; grossToPar: number; net: number | null; netToPar: number | null; points: number | null };
 
@@ -27,11 +27,12 @@ export function cardTotals(strokes: Record<number, number>, par: number[], si: n
  * (their current one when the round doesn't count yet). History is the player's confirmed rounds, oldest first.
  */
 export function roundTotals(
-  r: { id: string; holes: number; start_hole: number; scores: number[] },
-  tee: TeeSet,
+  r: { id: string; holes: number; start_hole: number; scores: number[]; member_lady?: boolean },
+  teeSet: TeeSet,
   history: { rounds: { id: string; indexAfter: number | null }[]; index: number | null },
   official: number | null = null, // the club plays off the GHIN index and one is entered: it wins
 ): CardTotals & { hcp: number | null } {
+  const tee = forPlayer(teeSet, r.member_lady);
   const at = history.rounds.findIndex((x) => x.id === r.id);
   const index = official ?? (at > 0 ? history.rounds[at - 1].indexAfter : at === 0 ? null : history.index);
   const hcp = index != null ? courseHandicap(index, tee) : null;

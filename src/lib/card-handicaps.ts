@@ -1,5 +1,5 @@
 import { playingIndexes } from "./scores";
-import { courseHandicap, type TeeSet } from "./handicap";
+import { courseHandicap, forPlayer, type TeeSet } from "./handicap";
 
 /**
  * Course handicap on these tees for each member in a group (by member id), off the index the club plays off
@@ -14,7 +14,7 @@ export async function courseHandicaps(clubId: string, memberIds: string[], tee: 
   for (const id of new Set(memberIds)) {
     const p = all.get(id);
     if (!p) continue;
-    hcps[id] = courseHandicap(p.index, tee);
+    hcps[id] = courseHandicap(p.index, forPlayer(tee, p.lady));
     from[id] = p.from;
   }
   return { hcps, from };

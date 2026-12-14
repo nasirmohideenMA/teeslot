@@ -1,5 +1,5 @@
 // Competition scoring, draws and brackets. Pure functions only, so they are easy to test.
-import { courseHandicap, strokesOnHole, sum, type TeeSet } from "./handicap";
+import { courseHandicap, forPlayer, strokesOnHole, sum, type TeeSet } from "./handicap";
 
 export type Format = "individual" | "fourball" | "scramble" | "matchplay";
 export type Scoring = "stroke" | "stableford";
@@ -394,7 +394,7 @@ export function awardPrizes(
 
 // ---------- the field as competitors (players, or teams in team formats) ----------
 
-export type EntryIn = { id: string; name: string; index: number | null; team_no: number | null };
+export type EntryIn = { id: string; name: string; index: number | null; team_no: number | null; lady?: boolean };
 export type CompIn = { format: Format; scoring: Scoring; allowance: number; team_allowances: number[]; divisions: Division[] };
 export type TeeIn = Hole & { rating: number; slope: number };
 
@@ -412,12 +412,12 @@ export type Competitor = {
 export const indexOf = (e: { declared_index: number | string | null; index_override: number | string | null }) =>
   e.index_override != null ? Number(e.index_override) : e.declared_index != null ? Number(e.declared_index) : null;
 
-const courseHcp = (index: number | null, tee: TeeIn) => (index == null ? 0 : courseHandicap(index, tee as TeeSet));
+const courseHcp = (index: number | null, tee: TeeIn, lady?: boolean) => (index == null ? 0 : courseHandicap(index, forPlayer(tee as TeeSet, lady)));
 
 /** Work out every competitor's handicap and card. cards holds each entry's strokes (a scramble's on every team member). */
 export function competitors(comp: CompIn, tee: TeeIn, entries: EntryIn[], cards: Map<string, Card>): Competitor[] {
   const empty: Card = Array(18).fill(null);
-  const ch = (e: EntryIn) => courseHcp(e.index, tee);
+  const ch = (e: EntryIn) => courseHcp(e.index, tee, e.lady);
   if (comp.format === "individual" || comp.format === "matchplay") {
     return entries.map((e) => {
       const hcp = playingHandicap(ch(e), comp.allowance);

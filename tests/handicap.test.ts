@@ -4,6 +4,7 @@ import {
   adjustedGross,
   courseHandicap,
   differential,
+  forPlayer,
   formatIndex,
   handicapIndex,
   holeIndexes,
@@ -138,4 +139,19 @@ test("soft and hard caps hold back a fast rise after 20 rounds", () => {
   const r = scoreHistory([...good, ...bad], tees);
   assert.equal(r.low, 0); // the lowest index in the past year came after the first 3 rounds (2 - 2)
   assert.equal(r.index, 5); // differentials of 38 would give 38: hard cap at low + 5
+});
+
+test("lady members play off the ladies' rating and slope where the tees have them", () => {
+  const blue: TeeSet = { ...tee, id: "b", rating: 71.9, slope: 128, ladies_rating: 78.2, ladies_slope: 136 };
+  assert.equal(forPlayer(blue, false).rating, 71.9);
+  assert.equal(forPlayer(blue, true).rating, 78.2);
+  assert.equal(forPlayer(blue, true).slope, 136);
+  assert.equal(forPlayer(tee, true), tee); // no ladies' figures: unchanged
+  // Index 18.0: men 18*128/113 + (71.9-72) = 20.29 -> 20; ladies 18*136/113 + (78.2-72) = 27.86 -> 28.
+  assert.equal(courseHandicap(18, forPlayer(blue, false)), 20);
+  assert.equal(courseHandicap(18, forPlayer(blue, true)), 28);
+  // The same 90 is a lower differential for a lady: (113/136)*(90-78.2) = 9.8 vs (113/128)*(90-71.9) = 16.0.
+  const r = { id: "r", played_on: "2026-12-10", holes: 18, start_hole: 1, scores: Array(18).fill(5), tee_set_id: "b" };
+  const m = new Map([["b", blue]]);
+  assert.ok(scoreHistory([{ ...r, member_lady: true }], m).rounds[0].differential! < scoreHistory([r], m).rounds[0].differential!);
 });

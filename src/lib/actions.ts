@@ -554,11 +554,11 @@ export async function setMemberActive(slug: string, memberId: string, active: bo
   revalidatePath(`/${slug}/admin`);
 }
 
-/** Secretary sets a person's club title (Captain, Treasurer…) and, for staff, ticks what they may do. */
+/** Secretary sets a person's club title (Captain, Treasurer…), the Lady tick (ladies' ratings) and, for staff, ticks what they may do. */
 export async function setPermissions(slug: string, memberId: string, form: FormData) {
   const { club } = await requireMember(slug, ["admin"]);
   const title = String(form.get("clubRole") ?? "").trim().slice(0, 40) || null;
-  await db()`update members set club_role = ${title} where id = ${memberId} and club_id = ${club.id}`;
+  await db()`update members set club_role = ${title}, lady = ${form.get("lady") === "on"} where id = ${memberId} and club_id = ${club.id}`;
   if (form.get("access") === "1") {
     const perms = Object.keys(PERMISSIONS).filter((p) => form.get(p) === "on");
     // Nothing ticked would mean "every area" (the default for new staff), so keep at least view-only reports.

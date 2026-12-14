@@ -55,6 +55,7 @@ export type Entry = {
   phone: string | null;
   home_club: string | null;
   visitor: boolean;
+  lady: boolean;
   declared_index: number | null;
   index_override: number | null;
   hcp_confirmed: boolean;
@@ -98,7 +99,7 @@ export async function getCompetition(clubId: string, id: string, sql = db()): Pr
 export async function compEntries(compId: string, all = false): Promise<Entry[]> {
   return (await db()`
     select e.id, e.member_id, coalesce(m.name, e.name) as name, coalesce(m.phone, e.phone) as phone, e.home_club,
-           e.member_id is null as visitor, e.declared_index::float8 as declared_index, e.index_override::float8 as index_override,
+           e.member_id is null as visitor, coalesce(m.lady, false) as lady, e.declared_index::float8 as declared_index, e.index_override::float8 as index_override,
            e.hcp_confirmed, e.status, e.charge_id, e.paid, e.paid_method, e.group_no, e.team_no, e.round_id,
            e.card_confirmed_by, k.name as card_confirmed_name
     from comp_entries e left join members m on m.id = e.member_id left join members k on k.id = e.card_confirmed_by
@@ -144,7 +145,7 @@ export async function compBoard(c: Competition): Promise<{ tee: TeeSet | null; f
   const field = competitors(
     c,
     tee,
-    playing.map((e) => ({ id: e.id, name: e.name, index: indexOf(e), team_no: e.team_no })),
+    playing.map((e) => ({ id: e.id, name: e.name, index: indexOf(e), team_no: e.team_no, lady: e.lady })),
     cards,
   );
   return { tee, field, entries };

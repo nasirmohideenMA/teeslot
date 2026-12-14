@@ -29,6 +29,8 @@ export type Member = {
   name: string;
   phone: string;
   category: string;
+  /** Plays off the ladies' course rating and slope. */
+  lady?: boolean;
   role: "member" | "staff" | "admin";
   active: boolean;
   family_of: string | null;

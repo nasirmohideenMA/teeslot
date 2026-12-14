@@ -16,7 +16,24 @@ export type TeeSet = {
   ladies_rating?: number | null;
   ladies_slope?: number | null;
 };
-export type RoundIn = { id: string; played_on: string; created_at?: string; holes: number; start_hole: number; scores: number[]; tee_set_id: string };
+export type RoundIn = {
+  id: string;
+  played_on: string;
+  created_at?: string;
+  holes: number;
+  start_hole: number;
+  scores: number[];
+  tee_set_id: string;
+  /** The player is a lady member: the ladies' rating and slope apply. */
+  member_lady?: boolean;
+};
+
+/** The tees as a player sees them: lady members get the ladies' rating and slope where the club has entered them. */
+export function forPlayer<T extends TeeSet>(tee: T, lady: boolean | null | undefined): T {
+  return lady && tee.ladies_rating != null && tee.ladies_slope != null
+    ? { ...tee, rating: Number(tee.ladies_rating), slope: tee.ladies_slope }
+    : tee;
+}
 
 export const MAX_INDEX = 54;
 
@@ -117,8 +134,9 @@ export function scoreHistory(rounds: RoundIn[], tees: Map<string, TeeSet>): { ro
   let waiting: number | null = null; // a 9-hole differential waiting for a second nine
   const out: ScoredRound[] = [];
   for (const r of ordered) {
-    const tee = tees.get(r.tee_set_id);
-    if (!tee) continue;
+    const set = tees.get(r.tee_set_id);
+    if (!set) continue;
+    const tee = forPlayer(set, r.member_lady);
     const par = sum(holeIndexes(r).map((h) => tee.par[h]));
     const gross = sum(r.scores);
     const adjusted = adjustedGross(r, tee, index);
