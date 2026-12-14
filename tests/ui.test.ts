@@ -64,7 +64,7 @@ test("weather helpers read MET Norway answers", async () => {
       ],
     },
   });
-  assert.deepEqual(w, { temp: 26, humidity: 78, windKmh: 11, windFrom: "NW", sky: "Fair", symbol: "fair_night", at: "2026-12-14T18:00:00Z" });
+  assert.deepEqual(w, { temp: 26, humidity: 78, windKmh: 11, windFrom: "NW", windDeg: 300, sky: "Fair", symbol: "fair_night", at: "2026-12-14T18:00:00Z" });
   assert.equal(parseMet({}), null);
   assert.deepEqual(gridCentre({ west: 74.89, north: 12.93, step: 0.0002777778, cols: 33, rows: 33 }), { lat: 12.9254, lng: 74.8946 });
 });
@@ -87,7 +87,7 @@ test("weather series keeps hourly and six-hourly steps", async () => {
 });
 
 test("handicap trail ends with the GHIN index when it is in play", async () => {
-  const { handicapTrail } = await import("../src/lib/handicap.ts");
+  const { handicapTrail } = await import("../src/lib/handicap");
   const rounds = [
     { played_on: "2026-05-02", indexAfter: null },
     { played_on: "2026-05-10", indexAfter: 13.7 },
@@ -97,4 +97,11 @@ test("handicap trail ends with the GHIN index when it is in play", async () => {
   assert.deepEqual(handicapTrail(rounds, null).map((p) => p.v), [13.7, 13.1, 12.4]);
   assert.deepEqual(handicapTrail(rounds, { v: 12.9, on: "2026-09-01" }).map((p) => p.v), [13.7, 13.1, 12.9]);
   assert.equal(handicapTrail(rounds, null, 2)[0].v, 13.1);
+});
+
+test("wind for the hole map: degrees, or the compass point from an older cached reading", async () => {
+  const { windOf } = await import("../src/lib/weather");
+  assert.deepEqual(windOf({ windKmh: 11, windFrom: "NW", windDeg: 300 }), { kmh: 11, fromDeg: 300 });
+  assert.deepEqual(windOf({ windKmh: 11, windFrom: "NW" }), { kmh: 11, fromDeg: 315 });
+  assert.equal(windOf(null), null);
 });

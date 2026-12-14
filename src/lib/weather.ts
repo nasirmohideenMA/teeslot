@@ -5,12 +5,21 @@ export type Weather = {
   humidity: number; // %
   windKmh: number;
   windFrom: string; // compass point the wind blows from, e.g. "NW"
+  windDeg?: number; // the same in degrees (readings cached before it was kept have only the compass point)
   sky: string; // plain words, e.g. "Partly cloudy"
   symbol: string; // MET symbol code, e.g. "partlycloudy_day"
   at: string; // forecast time (ISO)
 };
 
 const COMPASS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+
+/** Wind for the hole map: speed and the direction it blows from in degrees (from the compass point if that's all we have). */
+export function windOf(w: Pick<Weather, "windKmh" | "windFrom" | "windDeg"> | null | undefined): { kmh: number; fromDeg: number } | null {
+  if (!w || !Number.isFinite(w.windKmh)) return null;
+  const i = COMPASS.indexOf(w.windFrom);
+  const deg = typeof w.windDeg === "number" && Number.isFinite(w.windDeg) ? w.windDeg : i >= 0 ? i * 45 : null;
+  return deg == null ? null : { kmh: w.windKmh, fromDeg: deg };
+}
 
 /** The compass point for a wind direction in degrees. */
 export function compass(deg: number): string {
@@ -56,6 +65,7 @@ export function parseMet(json: unknown): Weather | null {
     humidity: Math.round(d.relative_humidity ?? 0),
     windKmh: Math.round((d.wind_speed ?? 0) * 3.6),
     windFrom: compass(d.wind_from_direction ?? 0),
+    windDeg: Math.round(d.wind_from_direction ?? 0),
     sky: symbol ? skyWords(symbol) : "",
     symbol,
     at: first.time,
