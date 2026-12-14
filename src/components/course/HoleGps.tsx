@@ -197,8 +197,22 @@ export default function HoleGps({
       localStorage.setItem(LAYERS_KEY, JSON.stringify(next));
     } catch {}
   };
-  // Keep the screen awake while the hole map is open (where the phone allows it; nothing happens otherwise).
+  // Keep the screen awake: only when the player turns it on under More (for a phone on a buggy or trolley holder;
+  // in a pocket an awake screen takes stray touches). Where the phone can't, nothing happens.
+  const [awake, setAwake] = useState(false);
   useEffect(() => {
+    try {
+      setAwake(localStorage.getItem(AWAKE_KEY) === "1");
+    } catch {}
+  }, []);
+  const toggleAwake = (on: boolean) => {
+    setAwake(on);
+    try {
+      localStorage.setItem(AWAKE_KEY, on ? "1" : "0");
+    } catch {}
+  };
+  useEffect(() => {
+    if (!awake) return;
     type Lock = { release: () => Promise<void> };
     const nav = navigator as Navigator & { wakeLock?: { request: (t: "screen") => Promise<Lock> } };
     if (!nav.wakeLock) return;
@@ -220,7 +234,7 @@ export default function HoleGps({
       document.removeEventListener("visibilitychange", get);
       lock?.release().catch(() => {});
     };
-  }, []);
+  }, [awake]);
   // Rain in the next hour or so, from the cached forecast. Worked out after the page loads so the time is the phone's.
   const [rainAt, setRainAt] = useState<string | null>(null);
   useEffect(() => {
@@ -392,7 +406,7 @@ export default function HoleGps({
               wind && hole.tees[0] && middle ? windText(wind, temp, hole.tees[0], middle) : ""
             ) : (
               <span className="block space-y-1">
-                <LayerSwitch on={layers.rings} onChange={() => toggleLayer("rings")} label={`${unit === "yd" ? "100 and 150 yd" : "100 and 150 m"} rings round the green`} />
+                <LayerSwitch on={layers.rings} onChange={() => toggleLayer("rings")} label={`${unit === "yd" ? "50, 100 and 150 yd" : "50, 100 and 150 m"} from the green`} />
                 <LayerSwitch on={layers.reach} onChange={() => toggleLayer("reach")} label="How far my clubs go from here" />
               </span>
             )}
@@ -482,6 +496,20 @@ export default function HoleGps({
                   }
                   setShareLocation(slug, on).catch(() => {});
                 }}
+              />
+            </label>
+            <label className="flex items-start justify-between gap-3">
+              <span>
+                Keep screen awake
+                <span className="block text-xs text-muted">For a phone on a buggy or trolley holder. Off, the phone locks as usual.</span>
+              </span>
+              <input
+                type="checkbox"
+                role="switch"
+                className="mt-1 h-5 w-5 accent-[var(--brand)]"
+                checked={awake}
+                onChange={(e) => toggleAwake(e.target.checked)}
+                data-testid="awake"
               />
             </label>
             {share && (
@@ -719,10 +747,16 @@ function HoleMapView({
       const mid = greenMiddle(hole);
       const per = unit === "yd" ? 0.9144 : 1;
       if (rings && mid) {
-        for (const n of [100, 150]) {
-          L.circle(ll(mid), { radius: n * per, color: "#fff", weight: 1.5, opacity: 0.8, dashArray: "2 6", fill: false, interactive: false }).addTo(g);
-          const side = (origin ? bearing(mid, origin) : 180) - 35; // right of the line; club names sit on the left
-          L.marker(ll(offset(mid, side, n * per)), { icon: tag(L, String(n), "#fff"), interactive: false, keyboard: false }).addTo(g);
+        // Arcs of a third of a circle on the fairway side only (facing back down the hole), none behind the green.
+        const corners = hole.hazards.filter((z) => z.type === "dogleg");
+        const back = corners.length ? corners.sort((a, b) => haversine(a, mid) - haversine(b, mid))[0] : hole.tees[0];
+        const facing = back ? bearing(mid, back) : 180;
+        for (const n of [50, 100, 150]) {
+          const arc: [number, number][] = [];
+          for (let d = -60; d <= 60; d += 3) arc.push(ll(offset(mid, facing + d, n * per)));
+          L.polyline(arc, { color: "#fff", weight: 1.5, opacity: 0.85, dashArray: "2 6", interactive: false }).addTo(g);
+          // Number at the right-hand end; club names sit on the left.
+          L.marker(ll(offset(mid, facing - 64, n * per)), { icon: tag(L, String(n), "#fff"), interactive: false, keyboard: false }).addTo(g);
         }
       }
       if (reach?.length && origin && mid) {
@@ -887,6 +921,7 @@ function playsParts(p: { rise: number; wind: number }, unit: Unit): string {
 
 type Layers = { rings: boolean; reach: boolean };
 const LAYERS_KEY = "teeslot:map-layers";
+const AWAKE_KEY = "teeslot:keep-awake";
 function readLayers(): Layers {
   try {
     const v = JSON.parse(localStorage.getItem(LAYERS_KEY) ?? "null") as Partial<Layers> | null;
