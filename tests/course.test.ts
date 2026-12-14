@@ -11,6 +11,8 @@ import {
   bagCount,
   MAX_CLUBS,
   playsLike,
+  windEffect,
+  windWord,
   suggestClub,
   cardRound,
   distanceToSegment,
@@ -251,6 +253,24 @@ test("plays like: uphill longer, downhill shorter", () => {
   near(playsLike(150, e, w, g)!.rise, -20, 0.01);
   assert.equal(playsLike(150, w, { lat: 12.9985, lng: 74.0006 }, g), null); // under 2 m: no change
   assert.equal(playsLike(150, w, e, null), null);
+});
+
+test("plays like: wind along the shot, head costs more than tail gives, across does nothing, capped", () => {
+  const a = { lat: 12.9, lng: 74.9 };
+  const n = { lat: 12.91, lng: 74.9 }; // due north
+  const mph10 = { kmh: 16.09, fromDeg: 0 };
+  near(windEffect(150, a, n, mph10), 15, 0.1); // into: +1% per mph
+  near(windEffect(150, a, n, { ...mph10, fromDeg: 180 }), -7.5, 0.1); // helping: -0.5% per mph
+  near(windEffect(150, a, n, { ...mph10, fromDeg: 90 }), 0, 0.01); // straight across
+  near(windEffect(150, a, n, { kmh: 500, fromDeg: 0 }), 30, 0.01); // silly value capped at 20%
+  assert.equal(windEffect(150, a, n, null), 0);
+  const p = playsLike(150, a, n, null, mph10)!;
+  near(p.metres, 165, 0.1);
+  assert.equal(p.rise, 0);
+  assert.equal(windWord(mph10, a, n), "Into");
+  assert.equal(windWord({ ...mph10, fromDeg: 180 }, a, n), "Helping");
+  assert.equal(windWord({ ...mph10, fromDeg: 90 }, a, n), "From the right");
+  assert.equal(windWord({ kmh: 3, fromDeg: 0 }, a, n), "Calm");
 });
 
 test("recording the green middle on a walk moves front and back with it", () => {

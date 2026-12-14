@@ -6,6 +6,8 @@ import { holeReady } from "@/lib/course";
 import { activeGroupId, liveCard } from "@/lib/play-data";
 import HoleGps, { HoleArrow } from "@/components/course/HoleGps";
 import ScoreBar from "@/components/play/ScoreBar";
+import { courseWeather } from "@/lib/weather-data";
+import { windOf } from "@/lib/weather";
 import { courseHandicaps, handicapNote } from "@/lib/card-handicaps";
 
 export default async function HolePage({ params }: { params: Promise<{ club: string; hole: string }> }) {
@@ -20,7 +22,12 @@ export default async function HolePage({ params }: { params: Promise<{ club: str
     courseHeights(club.id),
     activeGroupId(club.id, member.id, now.date),
   ]);
-  const card = groupId ? await liveCard(club.id, groupId) : null;
+  // Forecast wind for the course (cached per club); the hole screen works the same without it.
+  const [card, weather] = await Promise.all([
+    groupId ? liveCard(club.id, groupId) : null,
+    courseWeather(club.id, heights).catch(() => null),
+  ]);
+  const wind = windOf(weather?.now);
   // Par and stroke index from the tees the group is playing (the first tees otherwise).
   const tee = tees.find((t) => t.id === card?.teeId) ?? tees[0];
   // Each member's strokes on these tees, for net scores and Stableford points on the card.
@@ -69,6 +76,8 @@ export default async function HolePage({ params }: { params: Promise<{ club: str
       scoreSi={tee?.stroke_index ?? null}
       bag={bag}
       heights={heights}
+      wind={wind}
+      temp={weather?.now.temp ?? null}
       hcps={hcps}
       hcpNote={hcpNote}
     />

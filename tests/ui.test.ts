@@ -64,7 +64,7 @@ test("weather helpers read MET Norway answers", async () => {
       ],
     },
   });
-  assert.deepEqual(w, { temp: 26, humidity: 78, windKmh: 11, windFrom: "NW", sky: "Fair", symbol: "fair_night", at: "2026-12-14T18:00:00Z" });
+  assert.deepEqual(w, { temp: 26, humidity: 78, windKmh: 11, windFrom: "NW", windDeg: 300, sky: "Fair", symbol: "fair_night", at: "2026-12-14T18:00:00Z" });
   assert.equal(parseMet({}), null);
   assert.deepEqual(gridCentre({ west: 74.89, north: 12.93, step: 0.0002777778, cols: 33, rows: 33 }), { lat: 12.9254, lng: 74.8946 });
 });
@@ -84,4 +84,11 @@ test("weather series keeps hourly and six-hourly steps", async () => {
   assert.equal(s[0].rainMm, 0.4);
   assert.equal(s[1].hours, 6);
   assert.equal(s[1].windFrom, "E");
+});
+
+test("wind for the hole map: degrees, or the compass point from an older cached reading", async () => {
+  const { windOf } = await import("../src/lib/weather");
+  assert.deepEqual(windOf({ windKmh: 11, windFrom: "NW", windDeg: 300 }), { kmh: 11, fromDeg: 300 });
+  assert.deepEqual(windOf({ windKmh: 11, windFrom: "NW" }), { kmh: 11, fromDeg: 315 });
+  assert.equal(windOf(null), null);
 });

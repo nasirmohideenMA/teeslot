@@ -349,17 +349,56 @@ export function heightAt(g: HeightGrid | null | undefined, p: LatLng | null | un
   return (v(x0, y0) * (1 - fx) + v(x0 + 1, y0) * fx) * (1 - fy) + (v(x0, y0 + 1) * (1 - fx) + v(x0 + 1, y0 + 1) * fx) * fy;
 }
 
+/** Forecast wind for the course: speed in km/h and the compass direction it blows FROM, in degrees. */
+export type Wind = { kmh: number; fromDeg: number };
+
+/** Wind over this many km/h is taken as a bad forecast value and capped. */
+const WIND_CAP_KMH = 50;
+
 /**
- * "Plays like" distance: a shot to a target higher than you plays longer by about the rise, and downhill shorter.
- * Returns null when heights are unknown or the slope is too small to matter (under 2 m).
+ * How much the wind changes a shot, in metres (+ plays longer). Rule of thumb used by fitters and caddies:
+ * a headwind adds about 1% of the distance per mph, a tailwind takes off about 0.5% per mph (it helps less than
+ * it hurts), and wind straight across doesn't change the distance. Only the part along the shot counts. Capped at
+ * 50 km/h and at 20% of the shot, so a bad forecast value can't give a silly number.
  */
-export function playsLike(metres: number | null, from: LatLng | null, to: LatLng | null, g: HeightGrid | null | undefined) {
+export function windEffect(metres: number, from: LatLng, to: LatLng, wind: Wind | null | undefined): number {
+  if (!wind || !Number.isFinite(wind.kmh) || !Number.isFinite(wind.fromDeg) || wind.kmh <= 0 || metres <= 0) return 0;
+  const mph = Math.min(wind.kmh, WIND_CAP_KMH) / 1.609;
+  // Positive when the wind comes from where the ball is going (into the player).
+  const head = mph * Math.cos(rad(wind.fromDeg - bearing(from, to)));
+  const pct = head > 0 ? head * 1 : head * 0.5;
+  return Math.max(-0.2, Math.min(0.2, pct / 100)) * metres;
+}
+
+/**
+ * "Plays like" distance: a shot to a target higher than you plays longer by about the rise, and downhill shorter;
+ * forecast wind along the shot adds or takes off (see windEffect). Returns null when neither changes it by 2 m or more.
+ * `rise` and `wind` are the two parts in metres, for showing what made up the number.
+ */
+export function playsLike(
+  metres: number | null,
+  from: LatLng | null,
+  to: LatLng | null,
+  g: HeightGrid | null | undefined,
+  wind?: Wind | null,
+): { metres: number; rise: number; wind: number } | null {
   if (metres == null) return null;
   const a = heightAt(g, from), b = heightAt(g, to);
-  if (a == null || b == null) return null;
-  const rise = b - a;
-  if (Math.abs(rise) < 2) return null;
-  return { metres: Math.max(0, metres + rise), rise };
+  const rise = a != null && b != null && Math.abs(b - a) >= 2 ? b - a : 0;
+  const w = from && to ? windEffect(metres, from, to, wind) : 0;
+  const windPart = Math.abs(w) >= 2 ? w : 0;
+  if (!rise && !windPart) return null;
+  return { metres: Math.max(0, metres + rise + windPart), rise, wind: windPart };
+}
+
+/** How the wind meets a hole played from `from` to `to`: into, helping, or across from the left or right. */
+export function windWord(wind: Wind, from: LatLng, to: LatLng): string {
+  if (wind.kmh < 5) return "Calm";
+  const a = ((wind.fromDeg - bearing(from, to) + 540) % 360) - 180; // -180..180, 0 = straight into
+  if (Math.abs(a) <= 30) return "Into";
+  if (Math.abs(a) >= 150) return "Helping";
+  const side = a > 0 ? "right" : "left";
+  return Math.abs(a) < 60 ? `Into, from the ${side}` : Math.abs(a) > 120 ? `Helping, from the ${side}` : `From the ${side}`;
 }
 
 // ---------- reading and checking map data (editor, import) ----------
