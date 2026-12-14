@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   along,
   bearing,
+  greenEdges,
   greenFromMiddle,
   clubFromBag,
   defaultBag,
@@ -299,4 +300,42 @@ test("course walk: weak or far-away readings are not saved", () => {
   assert.match(walkProblem(5, P(0, 2500), course)!, /2\.\d km from the course/);
   // A new course with nothing on it yet: anywhere is fine.
   assert.equal(walkProblem(5, { lat: 12.97, lng: 77.59 }, []), null);
+});
+
+test("front and back follow the player round the green", () => {
+  const h = course[0]; // green along north: front 335, middle 350, back 365 (30 m long, so 22.5 m wide)
+  // From the fairway: the same as the dots.
+  const fair = greenEdges(h, P(0, 200))!;
+  near(fair.front, 135, 0.5);
+  near(fair.back, 165, 0.5);
+  // Slightly off line: still close to the dots.
+  const off = greenEdges(h, P(20, 200))!;
+  near(off.front, 136, 1.5);
+  near(off.back, 166, 1.5);
+  // From the right of the green, 40 m out: near and far edge across the green (11.25 m half width).
+  const side = greenEdges(h, P(40, 350))!;
+  near(side.front, 28.75, 0.5);
+  near(side.back, 51.25, 0.5);
+  // From behind the green: back is now the far (front) edge, not swapped.
+  const behind = greenEdges(h, P(0, 400))!;
+  near(behind.front, 35, 0.5);
+  near(behind.back, 65, 0.5);
+  assert.ok(behind.front < behind.back);
+  // On the green: front is 0.
+  assert.equal(greenEdges(h, P(0, 352))!.front, 0);
+  // Missing dot: no edges, the screen falls back to the dots it has.
+  assert.equal(greenEdges({ ...h, green: { ...h.green, back: null } }, P(0, 200)), null);
+  const d = holeDistances(h, P(0, 400), course);
+  near(d.front!, 35, 0.5);
+  near(d.back!, 65, 0.5);
+});
+
+test("front and back: green with a short front half", () => {
+  const h: HoleMap = { ...course[0], green: { front: P(0, 340), middle: P(0, 350), back: P(0, 370) } };
+  const fair = greenEdges(h, P(0, 200))!;
+  near(fair.front, 140, 0.5);
+  near(fair.back, 170, 0.5);
+  const behind = greenEdges(h, P(0, 420))!;
+  near(behind.front, 50, 0.5);
+  near(behind.back, 80, 0.5);
 });

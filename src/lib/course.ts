@@ -131,14 +131,55 @@ export function holeDistances(h: HoleMap, player: LatLng | null, allHoles: HoleM
   const far = !player || distanceToCourse(allHoles, player) > OFF_COURSE_METRES;
   const origin = far ? (h.tees[0] ?? null) : player;
   const d = (q: LatLng | null) => (origin && q ? haversine(origin, q) : null);
+  const edges = origin ? greenEdges(h, origin) : null;
   return {
     fromTee: far,
     origin,
-    front: d(h.green.front),
+    front: edges ? edges.front : d(h.green.front),
     middle: d(greenMiddle(h)),
-    back: d(h.green.back),
+    back: edges ? edges.back : d(h.green.back),
     hazards: h.hazards.map((z) => ({ ...z, distance: origin ? haversine(origin, z) : NaN })),
   };
+}
+
+/** How wide a green is taken to be, against its front-to-back length, until its outline is traced. */
+export const GREEN_WIDTH_RATIO = 0.75;
+
+/**
+ * Front and back of the green as seen from where the player stands: the near and far edge of the green along
+ * the player's line to the middle. Until a green's outline is traced, the green is taken to be an oval drawn
+ * from its three dots: front to back is its length (the front and back halves can differ), and it is
+ * GREEN_WIDTH_RATIO as wide. From the fairway this gives the same numbers as the front and back dots; from the
+ * side or from behind the green it still gives the near and far edge. Null when the green lacks a dot.
+ * Standing on the green, front is 0.
+ */
+export function greenEdges(h: HoleMap, from: LatLng): { front: number; back: number } | null {
+  const { front, middle, back } = h.green;
+  if (!front || !middle || !back) return null;
+  // Flat metres around the middle of the green: x east, y north.
+  const k = 111_320 * Math.cos(rad(middle.lat));
+  const xy = (q: LatLng) => ({ x: (q.lng - middle.lng) * k, y: (q.lat - middle.lat) * 111_320 });
+  const F = xy(front);
+  const B = xy(back);
+  const P = xy(from);
+  const toFront = Math.hypot(F.x, F.y);
+  const toBack = Math.hypot(B.x, B.y);
+  const length = toFront + toBack;
+  const dist = Math.hypot(P.x, P.y);
+  if (length < 1 || dist < 0.01) return null;
+  // The green's long axis, pointing from front to back.
+  const ax = { x: (B.x - F.x) / Math.hypot(B.x - F.x, B.y - F.y), y: (B.y - F.y) / Math.hypot(B.x - F.x, B.y - F.y) };
+  const halfWidth = Math.max(3, (GREEN_WIDTH_RATIO * length) / 2);
+  // Distance from the middle to the oval's edge in a direction (unit vector).
+  const edge = (dx: number, dy: number) => {
+    const along = dx * ax.x + dy * ax.y;
+    const across = -dx * ax.y + dy * ax.x;
+    const half = Math.max(1, along >= 0 ? toBack : toFront);
+    return 1 / Math.sqrt((along / half) ** 2 + (across / halfWidth) ** 2);
+  };
+  const ux = -P.x / dist; // from the player towards the middle
+  const uy = -P.y / dist;
+  return { front: Math.max(0, dist - edge(-ux, -uy)), back: dist + edge(ux, uy) };
 }
 
 /** Hole order for a group that starts on a given tee, e.g. start 10 -> 10..18, 1..9. */
