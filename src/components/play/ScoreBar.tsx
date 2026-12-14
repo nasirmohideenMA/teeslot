@@ -359,9 +359,10 @@ function Bar({ children }: { children: React.ReactNode }) {
   return (
     <>
       <div className="h-24" aria-hidden />
-      {/* Floats just above the tab bar, clear of the round Play button, so nothing sits under it. */}
+      {/* Floats just above the tab bar, clear of the round Play button, so nothing sits under it.
+          The full-screen hole map has no tab bar and sets --bar-lift to sit it at the bottom. */}
       <div
-        className="pointer-events-none fixed inset-x-0 bottom-[calc(var(--nav-h)+env(safe-area-inset-bottom)+2.25rem)] z-30 px-3 md:bottom-4 print:hidden"
+        className="pointer-events-none fixed inset-x-0 bottom-[calc(var(--bar-lift,calc(var(--nav-h)+2.25rem))+env(safe-area-inset-bottom))] z-30 px-3 md:bottom-4 print:hidden"
         data-testid="score-bar"
       >
         <div className="pointer-events-auto mx-auto flex max-w-2xl items-center justify-between gap-3 rounded-[var(--radius-card)] border border-line/70 bg-white/95 p-2 shadow-[var(--shadow-raised)] backdrop-blur-xl">
