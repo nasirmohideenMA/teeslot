@@ -11,6 +11,7 @@ export type LivePlayer = {
   roundId: string | null;
   roundStatus: "pending" | "confirmed" | "rejected" | null;
   markerId: string | null;
+  accepted: boolean; // the player accepted their own score
 };
 
 /** The group's shared card, as every phone in the group sees it. */
@@ -48,7 +49,7 @@ export async function liveCard(clubId: string, groupId: string): Promise<LiveCar
   if (!g) return null;
   const players = await sql`
     select p.id, p.member_id, coalesce(m.name, p.guest_name) as name, p.member_id is null as guest, p.round_id,
-           r.status as round_status, r.marker_id
+           r.status as round_status, r.marker_id, r.attested_at is not null as accepted
     from play_players p left join members m on m.id = p.member_id left join rounds r on r.id = p.round_id
     where p.group_id = ${groupId} order by p.position, p.id`;
   const scores = await sql`
@@ -80,6 +81,7 @@ export async function liveCard(clubId: string, groupId: string): Promise<LiveCar
       roundId: p.round_id,
       roundStatus: p.round_status ?? null,
       markerId: p.marker_id ?? null,
+      accepted: !!p.accepted,
       holes: Object.fromEntries(
         Array.from({ length: 18 }, (_, i) => i + 1).map((h) => [h, resolveHole(byKey.get(`${p.id}:${h}`) ?? [])]),
       ),
