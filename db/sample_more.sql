@@ -28,9 +28,10 @@ create temp table ts as select id,par,rating::float8 rating,slope from tee_sets,
 update rounds set attested_at=coalesce(confirmed_at,created_at)from k where club_id=cid and attested_at is null and disputed_at is null;
 
 -- People who run the club and also play: the secretary(s) first, then office-bearers and staff with a title.
-create temp table p as select id,name,coalesce(family_of,id)acc,category cat,joined_on jo,role='admin'adm,
-  row_number()over(order by role='admin'desc,created_at)::int j from members,k
-  where club_id=cid and active and family_of is null and(role<>'member'or club_role is not null);
+create temp table p as select id,name,coalesce(family_of,id)acc,category cat,joined_on jo,role='admin'or name=any('{Abdul Saleem}')adm,
+  row_number()over(order by role='admin'desc,name=any('{Abdul Saleem}')desc,created_at)::int j from members,k
+  where club_id=cid and active and family_of is null and(role<>'member'or club_role is not null
+    or name=any('{Abdul Saleem}'));  -- members the secretary tests with: as full as the office-bearers
 alter table p add sk float8;
 update p set sk=case when adm then 13+j else 8+floor(pg_temp.r(id||'psk')*16)end;
 -- regular members, for partners
@@ -91,6 +92,19 @@ insert into rounds(club_id,member_id,tee_set_id,played_on,holes,scores,marker_id
     case when v.kind in('remind','nomark')then pg_temp.c(t-v.ago,'13:10')end,case when v.kind='dispute'then pg_temp.c(t-v.ago,'18:00')end,
     case when v.kind='remind'then pg_temp.c(t-v.ago+2,'09:00')end
   from k,ts,(values(1,'dispute',2),(2,'remind',4),(3,'remind',5),(4,'nomark',3))v(n,kind,ago)join m on m.id=pg_temp.mm(300+v.n);
+
+-- Every member gets rounds and a handicap: their last five rounds played (from the tee sheet) and three older cards.
+create temp table nr as select m.id,9+floor(pg_temp.r(m.id||'sk')*22)::int sk from members m,k where m.club_id=cid and m.active and m.family_of is null
+  and not exists(select from rounds r where r.member_id=m.id and r.status='confirmed');
+create temp table nrr as select pg_temp.u()id,nr.id mid,nr.sk,b.id bid,b.play_date d,(select x.member_id from booking_players x where x.booking_id=b.id and x.member_id is not null and x.member_id<>nr.id order by x.id limit 1)mk
+  from nr,k,lateral(select b.* from bookings b join booking_players x on x.booking_id=b.id and x.member_id=nr.id where b.club_id=cid and b.status='checked_in'and b.play_date<t
+    and not exists(select from rounds r where r.booking_id=b.id and r.member_id=nr.id)order by b.play_date desc limit 5)b
+  union all select pg_temp.u(),nr.id,nr.sk,null,t-o,(select x.id from members x where x.club_id=cid and x.role='member'and x.active and x.family_of is null and x.id<>nr.id order by pg_temp.r(x.id||''||nr.id||o)limit 1)
+  from nr,k,unnest('{70,95,120}'::int[])o;
+delete from nrr where mk is null;
+insert into rounds(id,club_id,member_id,tee_set_id,played_on,holes,scores,marker_id,status,booking_id,confirmed_at,created_at,attested_at)
+  select nrr.id,cid,mid,ts.id,d,18,array(select pg_temp.st(par[h],sk,nrr.id||''||h)from generate_series(1,18)h order by h),mk,'confirmed',bid,d+1+time'09:00',pg_temp.c(d,'13:00'),pg_temp.c(d,'13:05')
+  from nrr,k,ts;
 
 -- Competitions: the secretaries and committee enter today's, the finished medal and the Open; a drawn one in four days.
 create temp table cs as select id,name,play_date d from competitions,k where club_id=cid;
