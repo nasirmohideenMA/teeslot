@@ -7,7 +7,7 @@ import { removeBlock } from "@/lib/actions";
 import SheetBooking from "@/components/SheetBooking";
 import BlockForm from "@/components/BlockForm";
 import AutoRefresh from "@/components/booking/AutoRefresh";
-import DayPicker from "@/components/booking/DayPicker";
+import DayNav from "@/components/booking/DayNav";
 import Icon, { type IconName } from "@/components/ui/Icon";
 import { reservedAt, reservedTimes } from "@/lib/booking-data";
 import { isLate, weekdayOf } from "@/lib/booking";
@@ -74,23 +74,14 @@ export default async function TeeSheet({
           <p className="text-sm font-medium text-muted">Tee sheet{isToday ? " · Today" : ""}</p>
           <h1 className="mt-0.5">{formatDate(date, "long")}</h1>
         </div>
-        <div className="flex items-center gap-2">
-          <nav className="flex h-11 items-stretch overflow-hidden rounded-[var(--radius-control)] border border-line-strong bg-white text-sm font-medium" aria-label="Day">
-            <Link className="flex w-11 items-center justify-center hover:bg-canvas" href={link(addDays(date, -1))} aria-label="Previous day">
-              <Icon name="chevron" className="size-4 rotate-180" />
-            </Link>
-            <Link
-              className={`flex items-center border-x border-line-strong px-4 hover:bg-canvas ${isToday ? "text-brand" : ""}`}
-              href={link(now.date)}
-            >
-              Today
-            </Link>
-            <Link className="flex w-11 items-center justify-center hover:bg-canvas" href={link(addDays(date, 1))} aria-label="Next day">
-              <Icon name="chevron" className="size-4" />
-            </Link>
-          </nav>
-          <DayPicker date={date} base={`/${slug}/staff?${tee !== rules.startTees[0] ? `tee=${tee}&` : ""}date=`} />
-        </div>
+        <DayNav
+          date={date}
+          today={now.date}
+          prev={link(addDays(date, -1))}
+          next={link(addDays(date, 1))}
+          todayHref={link(now.date)}
+          base={`/${slug}/staff?${tee !== rules.startTees[0] ? `tee=${tee}&` : ""}date=`}
+        />
       </div>
       {isToday && <AutoRefresh seconds={30} />}
 

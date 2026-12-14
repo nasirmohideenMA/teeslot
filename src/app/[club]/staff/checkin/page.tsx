@@ -16,18 +16,20 @@ export default async function CheckinQr({ params }: { params: Promise<{ club: st
         <Link href={`/${slug}/staff`} className="inline-flex min-h-11 items-center text-sm text-muted">← Tee sheet</Link>
         <PrintButton />
       </div>
-      <h1 className="text-2xl font-semibold">{club.name}</h1>
-      <p className="mt-1 text-lg">Check in for your tee time</p>
-      <p className="text-sm text-neutral-600">{formatDate(now.date, "long")} only. A new code is made each day.</p>
-      <div className="mt-4 flex justify-center">
-        <QrCode text={url} label="Check-in QR code" />
+      <div className="card px-6 py-8 print:border-0 print:shadow-none">
+        <p className="eyebrow text-brand">{club.name}</p>
+        <h1 className="mt-2">Check in for your tee time</h1>
+        <p className="muted mt-1">{formatDate(now.date, "long")} only. A new code is made each day.</p>
+        <div className="mt-6 flex justify-center">
+          <QrCode text={url} label="Check-in QR code" />
+        </div>
+        <ol className="mx-auto mt-6 max-w-xs list-decimal space-y-1.5 pl-5 text-left text-sm text-ink-soft marker:font-semibold marker:text-brand">
+          <li>Open your phone camera and point it at the code.</li>
+          <li>Sign in to the club app if asked.</li>
+          <li>Tap &quot;Check me in&quot;. You can check in up to {club.rules.checkinBeforeMin} minutes before your tee time.</li>
+        </ol>
       </div>
-      <ol className="mx-auto mt-4 max-w-xs list-decimal space-y-1 pl-5 text-left">
-        <li>Open your phone camera and point it at the code.</li>
-        <li>Sign in to the club app if asked.</li>
-        <li>Tap &quot;Check me in&quot;. You can check in up to {club.rules.checkinBeforeMin} minutes before your tee time.</li>
-      </ol>
-      <p className="mt-4 break-all text-xs text-neutral-400 print:hidden">{url}</p>
+      <p className="mt-4 break-all text-xs text-faint print:hidden">{url}</p>
     </div>
   );
 }

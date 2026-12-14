@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { db } from "@/lib/db";
 import { clubMembers, requirePermission } from "@/lib/data";
 import { addSlip, removeItem, saveItem, voidSlip } from "@/lib/extras-actions";
@@ -6,6 +5,8 @@ import { addDays } from "@/lib/extras";
 import { formatMoney } from "@/lib/billing";
 import { formatDate, isDay } from "@/lib/time";
 import { ActionButton, ActionForm, SlipForm } from "@/components/extras/forms";
+import DayNav from "@/components/booking/DayNav";
+import { PageHead } from "@/components/ui/Rows";
 
 /** Clubhouse charge slips: food, drinks and pro shop items put on a member's bill. */
 export default async function Charges({
@@ -37,29 +38,26 @@ export default async function Charges({
 
   return (
     <div className="grid gap-8 lg:grid-cols-[24rem_1fr]">
-      <section className="space-y-6">
-        <div>
-          <Link href={`/${slug}/manage`} className="inline-flex min-h-11 items-center text-sm text-muted">← Manage</Link>
-          <h1 className="mt-2">Clubhouse charges</h1>
-        </div>
+      <section className="space-y-5">
+        <PageHead back={{ href: `/${slug}/manage`, label: "Manage" }} title="Clubhouse charges" />
         <SlipForm
           action={addSlip.bind(null, slug)}
           members={members.map((m) => ({ id: m.id, name: m.name, phone: m.phone }))}
           items={list}
         />
-        <details className="card p-4">
-          <summary className="cursor-pointer font-semibold">Saved items and prices</summary>
-          <ul className="mt-2 divide-y divide-neutral-100 text-sm">
+        <details className="fold card px-4 pb-1">
+          <summary>Saved items and prices</summary>
+          <ul className="divide-y divide-line text-sm">
             {list.map((i) => (
-              <li key={i.id} className="flex items-center justify-between py-1.5">
+              <li key={i.id} className="flex items-center justify-between gap-2 py-1">
                 <span>
-                  {i.name} <span className="text-neutral-500">· {i.section} · {formatMoney(i.price)}</span>
+                  {i.name} <span className="text-muted">· {i.section} · {formatMoney(i.price)}</span>
                 </span>
-                <ActionButton action={removeItem.bind(null, slug, i.id)} label="Remove" className="text-xs text-red-700 underline" />
+                <ActionButton action={removeItem.bind(null, slug, i.id)} label="Remove" className="btn-ghost btn-sm text-red-700 hover:bg-red-50" />
               </li>
             ))}
           </ul>
-          <ActionForm action={saveItem.bind(null, slug)} submit="Save item" reset quiet className="mt-3 space-y-2">
+          <ActionForm action={saveItem.bind(null, slug)} submit="Save item" reset quiet className="mt-3 mb-3 space-y-2">
             <div className="grid grid-cols-[1fr_6rem] gap-2">
               <input name="name" aria-label="Item name" placeholder="Item, e.g. Lime soda" className="input" required />
               <input name="price" aria-label="Item price" placeholder="₹" inputMode="decimal" className="input" required />
@@ -69,60 +67,60 @@ export default async function Charges({
               <option>Drinks</option>
               <option>Pro shop</option>
             </select>
-            <p className="text-xs text-neutral-500">Prices before GST. Saving an existing name updates its price.</p>
+            <p className="text-xs text-muted">Prices before GST. Saving an existing name updates its price.</p>
           </ActionForm>
         </details>
       </section>
-      <section>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-lg font-semibold">Slips · {formatDate(date, "long")}</h2>
-          <div className="flex gap-2 text-sm">
-            <Link className="btn-quiet" href={`?date=${addDays(date, -1)}`}>← Previous day</Link>
-            {date !== now.date && <Link className="btn-quiet" href="?">Today</Link>}
-            {date < now.date && <Link className="btn-quiet" href={`?date=${addDays(date, 1)}`}>Next day →</Link>}
+      <section className="lg:pt-12">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <p className="text-sm font-medium text-muted">Slips{date === now.date ? " · Today" : ""}</p>
+            <h2 className="mt-0.5 text-lg font-semibold">{formatDate(date, "long")}</h2>
           </div>
+          <DayNav
+            date={date}
+            today={now.date}
+            prev={`?date=${addDays(date, -1)}`}
+            next={date < now.date ? `?date=${addDays(date, 1)}` : undefined}
+            todayHref="?"
+            base="?date="
+          />
         </div>
-        <p className="mt-1 text-sm text-neutral-600">
-          {live.length} {live.length === 1 ? "slip" : "slips"}, {formatMoney(total)} including GST.
-        </p>
-        <div className="card mt-3 overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-neutral-200 text-left text-neutral-500">
-                <th className="p-2">Time</th>
-                <th className="p-2">Member</th>
-                <th className="p-2">Item</th>
-                <th className="p-2 text-right">Total</th>
-                <th className="p-2">Invoice</th>
-                <th className="p-2" />
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-neutral-100">
-              {slips.map((s) => (
-                <tr key={s.id} className={s.cancelled ? "text-neutral-400 line-through" : ""}>
-                  <td className="p-2">{s.at}</td>
-                  <td className="p-2">{s.member}</td>
-                  <td className="p-2">
+        <div className="card mt-4 grid grid-cols-2 divide-x divide-line">
+          <div className="stat"><b>{live.length}</b><span>{live.length === 1 ? "Slip" : "Slips"}</span></div>
+          <div className="stat"><b>{formatMoney(total)}</b><span>Including GST</span></div>
+        </div>
+        {slips.length === 0 ? (
+          <p className="empty mt-3">No slips on this day.</p>
+        ) : (
+          <ul className="list mt-3">
+            {slips.map((s) => (
+              <li key={s.id} className={`row text-sm ${s.cancelled ? "text-faint" : ""}`}>
+                <span className="num w-11 shrink-0 text-xs font-semibold text-muted">{s.at}</span>
+                <div className="min-w-0 flex-1">
+                  <div className={`truncate font-medium ${s.cancelled ? "line-through" : ""}`}>{s.member}</div>
+                  <div className="truncate text-muted">
                     {s.item}
                     {s.quantity > 1 ? ` × ${s.quantity}` : ""}
-                  </td>
-                  <td className="p-2 text-right">{formatMoney(s.total)}</td>
-                  <td className="p-2 text-xs text-neutral-500">{s.doc_no}</td>
-                  <td className="p-2 text-right">
-                    {!s.cancelled && (
-                      <ActionButton action={voidSlip.bind(null, slug, s.id)} label="Cancel" confirm={`Cancel ${s.item} for ${s.member}? A credit note is issued.`} className="text-xs text-red-700 underline" />
-                    )}
-                  </td>
-                </tr>
-              ))}
-              {!slips.length && (
-                <tr>
-                  <td colSpan={6} className="p-3 text-neutral-500">No slips on this day.</td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
+                    {s.cancelled ? " · cancelled" : ""}
+                  </div>
+                </div>
+                <div className="shrink-0 text-right">
+                  <div className={`num font-semibold ${s.cancelled ? "line-through" : ""}`}>{formatMoney(s.total)}</div>
+                  <div className="num text-xs text-faint">{s.doc_no}</div>
+                </div>
+                {!s.cancelled && (
+                  <ActionButton
+                    action={voidSlip.bind(null, slug, s.id)}
+                    label="Cancel"
+                    confirm={`Cancel ${s.item} for ${s.member}? A credit note is issued.`}
+                    className="btn-ghost btn-sm -mr-2 text-red-700 hover:bg-red-50"
+                  />
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
     </div>
   );
