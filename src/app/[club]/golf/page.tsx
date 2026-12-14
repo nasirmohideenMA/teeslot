@@ -1,0 +1,164 @@
+import Link from "next/link";
+import { myBookings, requireMember } from "@/lib/data";
+import { minutesUntil } from "@/lib/rules";
+import { formatDate, formatTime } from "@/lib/time";
+import { handicapOf, roundsOf, roundsToConfirm, teeMap, teeSets } from "@/lib/scores";
+import { formatIndex, stats } from "@/lib/handicap";
+import { trend, toParText } from "@/lib/play";
+import { listCompetitions } from "@/lib/tournaments";
+import { accountOf, getAccount } from "@/lib/ledger";
+import { formatMoney } from "@/lib/billing";
+import { db } from "@/lib/db";
+import PlayHero from "@/components/play/PlayHero";
+
+/** My golf: a short summary of the member's golf, with Play at the top. */
+export default async function MyGolf({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ club: string }>;
+  searchParams: Promise<{ saved?: string }>;
+}) {
+  const slug = (await params).club;
+  const { saved } = await searchParams;
+  const { club, member, now } = await requireMember(slug);
+  const tees = await teeMap(club.id);
+  const [history, mine, toConfirm, bookings, comps, entries, account, active] = await Promise.all([
+    handicapOf(club.id, member.id, tees),
+    roundsOf(club.id, member.id),
+    roundsToConfirm(club.id, member.id),
+    myBookings(club.id, member.id, now.date),
+    listCompetitions(club.id),
+    db()`select competition_id, status from comp_entries where member_id = ${member.id} and status <> 'withdrawn'`,
+    getAccount(club, accountOf(member), now.date),
+    teeSets(club.id),
+  ]);
+  const st = stats(history.rounds, tees);
+  const way = trend(history.rounds.filter((r) => r.holes === 18).map((r) => r.indexAfter));
+  const upcoming = bookings.filter((b) => minutesUntil(now, b.play_date, b.tee_time) > -240);
+  const next = upcoming[0];
+  const last = mine[0];
+  const lastTee = last ? tees.get(last.tee_set_id) : undefined;
+  const lastPar = last && lastTee ? (last.holes === 18 ? lastTee.par : lastTee.par.slice(last.start_hole - 1, last.start_hole + 8)).reduce((a, b) => a + b, 0) : null;
+  const lastGross = last ? last.scores.reduce((a, b) => a + b, 0) : 0;
+  const myComp = new Map(entries.map((e) => [e.competition_id as string, e.status as string]));
+  const comp = comps.find((c) => !c.results_published && c.play_date >= now.date);
+  const compStatus = comp ? myComp.get(comp.id) : undefined;
+  const balance = account.status.balance;
+
+  return (
+    <div className="mx-auto max-w-lg space-y-4">
+      {saved && (
+        <p className="rounded-xl bg-green-50 p-3 text-sm text-green-800">Score sent. It counts once your partner confirms it.</p>
+      )}
+      <PlayHero slug={slug} memberId={member.id} par={active[0]?.par ?? null} />
+
+      {toConfirm.length > 0 && (
+        <Link href={`/${slug}/scores`} className="flex items-center justify-between rounded-xl bg-amber-50 p-3 text-sm text-amber-900" data-testid="to-confirm">
+          <span>
+            Confirm {toConfirm.length === 1 ? `${toConfirm[0].member_name}'s score` : `${toConfirm.length} partners' scores`}
+          </span>
+          <span aria-hidden>›</span>
+        </Link>
+      )}
+
+      <Link href={`/${slug}/scores`} className="card grid grid-cols-4 divide-x divide-line text-center" data-testid="golf-numbers">
+        <Number label="Handicap" value={formatIndex(history.index)} extra={way === "down" ? "↓" : way === "up" ? "↑" : undefined} good={way === "down"} />
+        <Number label="Rounds" value={String(st.rounds)} />
+        <Number label="Average" value={st.average18 != null ? String(Math.round(st.average18)) : "–"} />
+        <Number label="Best" value={st.best18 ? String(st.best18.gross) : "–"} />
+      </Link>
+
+      <section>
+        <h2 className="section-title !mt-2">Next tee time</h2>
+        {next ? (
+          <Link href={`/${slug}/bookings/${next.id}`} className="card flex items-center justify-between gap-3 p-4" data-testid="next-tee">
+            <span className="min-w-0">
+              <span className="block text-sm text-muted">{next.play_date === now.date ? "Today" : formatDate(next.play_date, "long")}</span>
+              <span className="block text-lg font-semibold">{formatTime(next.tee_time)} · Hole {next.start_tee}</span>
+              <span className="block truncate text-sm text-neutral-600">
+                {next.players.filter((p) => p.member_id !== member.id).map((p) => p.name).join(", ") || "Just you"}
+              </span>
+            </span>
+            <span className="text-neutral-300" aria-hidden>›</span>
+          </Link>
+        ) : (
+          <div className="card flex items-center justify-between gap-3 p-4">
+            <span className="text-neutral-600">No tee time booked</span>
+            <Link href={`/${slug}`} className="btn-quiet">Book</Link>
+          </div>
+        )}
+        {upcoming.length > 1 && (
+          <Link href={`/${slug}/bookings`} className="mt-1 block px-1 text-sm text-brand">
+            {upcoming.length - 1} more booked ›
+          </Link>
+        )}
+      </section>
+
+      <section>
+        <h2 className="section-title !mt-2">Last round</h2>
+        {last ? (
+          <Link href={`/${slug}/scores/${last.id}`} className="card flex items-center justify-between gap-3 p-4" data-testid="last-round">
+            <span className="min-w-0">
+              <span className="block text-sm text-muted">
+                {formatDate(last.played_on, "long")} · {last.holes === 18 ? "18 holes" : last.start_hole === 10 ? "Back 9" : "Front 9"}
+              </span>
+              <span className="block text-lg font-semibold">
+                {lastGross}
+                {lastPar != null && <span className="ml-1 text-base font-normal text-neutral-500">({toParText(lastGross - lastPar)})</span>}
+              </span>
+              {last.status !== "confirmed" && (
+                <span className="text-sm text-amber-700">{last.status === "pending" ? `Waiting for ${last.marker_name} to confirm` : "Not confirmed"}</span>
+              )}
+            </span>
+            <span className="text-sm text-brand">Card ›</span>
+          </Link>
+        ) : (
+          <p className="card p-4 text-neutral-600">No rounds yet. Tap Play when you&apos;re on the first tee.</p>
+        )}
+      </section>
+
+      <section>
+        <h2 className="section-title !mt-2">Next competition</h2>
+        {comp ? (
+          <Link href={`/${slug}/competitions/${comp.id}`} className="card flex items-center justify-between gap-3 p-4" data-testid="next-comp">
+            <span className="min-w-0">
+              <span className="block text-sm text-muted">{formatDate(comp.play_date, "long")}</span>
+              <span className="block truncate font-semibold">{comp.name}</span>
+            </span>
+            {compStatus === "entered" ? (
+              <span className="pill">Entered</span>
+            ) : compStatus === "waitlist" ? (
+              <span className="pill">Waiting list</span>
+            ) : comp.entries_open && !comp.draw_published ? (
+              <span className="btn shrink-0 py-2">Enter</span>
+            ) : (
+              <span className="text-neutral-300" aria-hidden>›</span>
+            )}
+          </Link>
+        ) : (
+          <p className="card p-4 text-neutral-600">None coming up.</p>
+        )}
+      </section>
+
+      <Link href={`/${slug}/account`} className="card flex items-center justify-between gap-3 p-4" data-testid="bill">
+        <span className="font-medium">My bill</span>
+        <span className={balance > 0 ? (account.status.overdueDues > 0 ? "font-semibold text-red-700" : "font-semibold") : "text-muted"}>
+          {balance > 0 ? `${formatMoney(balance)} due` : balance < 0 ? `${formatMoney(-balance)} credit` : "Paid up"} ›
+        </span>
+      </Link>
+    </div>
+  );
+}
+
+function Number({ label, value, extra, good }: { label: string; value: string; extra?: string; good?: boolean }) {
+  return (
+    <div className="px-1 py-3">
+      <div className="text-2xl font-semibold">
+        {value}
+        {extra && <span className={`ml-0.5 text-base ${good ? "text-green-700" : "text-red-600"}`}>{extra}</span>}
+      </div>
+      <div className="text-xs text-muted">{label}</div>
+    </div>
+  );
+}

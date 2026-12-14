@@ -65,6 +65,14 @@ export async function submitRound(slug: string, _: FormState, form: FormData): P
     if (!Number.isInteger(v) || v < 1 || v > 20) return { error: `Enter your strokes for hole ${first + i + 1}.` };
     scores.push(v);
   }
+  // Putts are optional: kept only when every hole has them and none is more than the strokes.
+  const putts: number[] = [];
+  for (let i = 0; i < holes; i++) {
+    const raw = form.get(`p${first + i + 1}`);
+    const v = raw == null || raw === "" ? NaN : Number(raw);
+    if (!Number.isInteger(v) || v < 0 || v > scores[i]) break;
+    putts.push(v);
+  }
 
   if (bookingId) {
     const [ok] = await sql`
@@ -75,14 +83,16 @@ export async function submitRound(slug: string, _: FormState, form: FormData): P
 
   try {
     await sql`
-      insert into rounds (club_id, member_id, tee_set_id, played_on, start_hole, holes, scores, marker_id, booking_id)
-      values (${club.id}, ${member.id}, ${teeId}, ${playedOn}, ${startHole}, ${holes}, ${scores}, ${markerId}, ${bookingId})`;
+      insert into rounds (club_id, member_id, tee_set_id, played_on, start_hole, holes, scores, putts, marker_id, booking_id)
+      values (${club.id}, ${member.id}, ${teeId}, ${playedOn}, ${startHole}, ${holes}, ${scores},
+        ${putts.length === holes ? putts : null}, ${markerId}, ${bookingId})`;
   } catch (e) {
     if ((e as { code?: string }).code === "23505") return { error: "You have already entered a score for this booking." };
     throw e;
   }
   revalidatePath(`/${slug}/scores`);
-  redirect(`/${slug}/scores?saved=1`);
+  revalidatePath(`/${slug}/golf`);
+  redirect(`/${slug}/${form.get("from") === "play" ? "golf" : "scores"}?saved=1`);
 }
 
 /** The marker confirms or turns down a partner's score. */

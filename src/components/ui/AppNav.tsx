@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import Icon, { type IconName } from "./Icon";
 import { activeTab } from "@/lib/nav";
 
-export type Tab = { href: string; label: string; icon: IconName; match: string[] };
+export type Tab = { href: string; label: string; icon: IconName; match: string[]; primary?: boolean };
 
 function useRest(slug: string) {
   const path = usePathname() ?? "";
@@ -41,6 +41,22 @@ export function AppNav({ slug, tabs, place }: { slug: string; tabs: Tab[]; place
       <ul className="mx-auto flex h-[var(--nav-h)] max-w-lg">
         {tabs.map((t) => {
           const active = on === t.href;
+          if (t.primary)
+            return (
+              <li key={t.href} className="flex flex-1 justify-center">
+                <Link
+                  href={`/${slug}${t.href}`}
+                  aria-current={active ? "page" : undefined}
+                  className="-mt-5 flex flex-col items-center gap-0.5 text-[11px] font-semibold text-brand"
+                  data-testid="play-tab"
+                >
+                  <span className="flex size-14 items-center justify-center rounded-full bg-brand text-white shadow-lg ring-4 ring-white">
+                    <Icon name={t.icon} className="size-7" />
+                  </span>
+                  {t.label}
+                </Link>
+              </li>
+            );
           return (
             <li key={t.href} className="flex-1">
               <Link

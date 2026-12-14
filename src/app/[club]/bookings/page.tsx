@@ -24,6 +24,7 @@ export default async function MyBookings({
     order by play_date, tee_time`;
   return (
     <div className="mx-auto max-w-lg">
+      <Link href={`/${slug}/golf`} className="inline-flex min-h-11 items-center text-sm text-muted">← My golf</Link>
       <h1>My bookings</h1>
       {dropped && (
         <p className="mt-3 rounded-lg bg-green-50 p-3 text-green-800">You&apos;ve dropped out. The member who booked has been told.</p>
