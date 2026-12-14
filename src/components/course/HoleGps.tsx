@@ -13,6 +13,7 @@ import {
   holeDistances,
   HAZARD_TYPES,
   clubFromBag,
+  clubShort,
   gpsBars,
   reachClubs,
   inReach,
@@ -407,7 +408,7 @@ export default function HoleGps({
             ) : (
               <span className="block space-y-1">
                 <LayerSwitch on={layers.rings} onChange={() => toggleLayer("rings")} label={`${unit === "yd" ? "50, 100 and 150 yd" : "50, 100 and 150 m"} from the green`} />
-                <LayerSwitch on={layers.reach} onChange={() => toggleLayer("reach")} label="How far my clubs go from here" />
+                <LayerSwitch on={layers.reach} onChange={() => toggleLayer("reach")} label="How far my clubs go from here (Dr, 3W, 5i, PW…)" />
               </span>
             )}
           </p>
@@ -743,6 +744,7 @@ function HoleMapView({
     if (!ready) return;
     const { L, map } = ready;
     const g = L.layerGroup().addTo(map);
+    const cleanups: (() => void)[] = [];
     try {
       const mid = greenMiddle(hole);
       const per = unit === "yd" ? 0.9144 : 1;
@@ -761,17 +763,46 @@ function HoleMapView({
       }
       if (reach?.length && origin && mid) {
         const b = bearing(origin, mid);
-        for (const c of reach) {
+        // A short club name (Dr, 3W, 5i, PW) at the left end of each arc, clear of the strip on the right. Neighbouring
+        // labels sit at two angles so arcs 10 yards apart never put one label on another.
+        reach.forEach((c) => {
           const arc: [number, number][] = [];
           for (let d = -26; d <= 26; d += 2) arc.push(ll(offset(origin, b + d, c.metres)));
           L.polyline(arc, { color: "#fde68a", weight: 2, opacity: 0.9, interactive: false }).addTo(g);
-          L.marker(ll(offset(origin, b - 29, c.metres)), { icon: tag(L, c.name, "#fde68a", "right"), interactive: false, keyboard: false }).addTo(g);
-        }
+        });
+        // Labels are placed by screen position, so they are placed again after every pan or zoom: the left end first,
+        // then the right end or nearer the middle, wherever the floating boxes and strip don't cover them.
+        const tags = L.layerGroup().addTo(g);
+        const place = () => {
+          try {
+            tags.clearLayers();
+            const size = map.getSize();
+            const covered = (q: LatLng) => {
+              const pt = map.latLngToContainerPoint(ll(q));
+              const underBox = pt.x < 150 && pt.y > size.y - 470;
+              const underStrip = pt.x > size.x - 90 && Math.abs(pt.y - size.y / 2) < 200;
+              return underBox || underStrip || pt.x < 12 || pt.x > size.x - 12 || pt.y < 130;
+            };
+            reach.forEach((c, i) => {
+              const spread = i % 2 ? 38 : 29;
+              const at =
+                [b - spread, b + spread, b - 14, b + 14].map((d) => offset(origin, d, c.metres)).find((q) => !covered(q)) ??
+                offset(origin, b - 6, c.metres);
+              L.marker(ll(at), { icon: clubTag(L, clubShort(c.name)), interactive: false, keyboard: false }).addTo(tags);
+            });
+          } catch {
+            tags.clearLayers();
+          }
+        };
+        place();
+        map.on("moveend", place);
+        cleanups.push(() => map.off("moveend", place));
       }
     } catch {
       g.clearLayers();
     }
     return () => {
+      cleanups.forEach((f) => f());
       g.remove();
     };
   }, [ready, hole, origin, rings, reach, unit]);
@@ -940,9 +971,16 @@ function LayerSwitch({ on, onChange, label }: { on: boolean; onChange: () => voi
 }
 
 /** A small text label on the map (ring yardage, club name), readable over grass and trees. */
-function tag(L: L, text: string, colour: string, align: "centre" | "right" | "below" = "centre") {
-  const x = align === "right" ? "-100%" : "-50%";
+function tag(L: L, text: string, colour: string, align: "centre" | "right" | "left" | "below" = "centre") {
+  // "right": the text ends at the point (sits to its left); "left": the text starts there.
+  const x = align === "right" ? "-100%" : align === "left" ? "0" : "-50%";
   const y = align === "below" ? "14px" : "-50%";
   const html = `<div style="position:absolute;left:0;top:0;transform:translate(${x},${y});white-space:nowrap;color:${colour};font:700 12px/1 system-ui;text-shadow:0 1px 2px rgba(0,0,0,.9),0 0 4px rgba(0,0,0,.6)">${esc(text)}</div>`;
+  return L.divIcon({ className: "", iconSize: [0, 0], iconAnchor: [0, 0], html });
+}
+
+/** A small dark tag with a short club name, for the end of a reach arc. */
+function clubTag(L: L, text: string) {
+  const html = `<div style="position:absolute;left:0;top:0;transform:translate(-50%,-50%);white-space:nowrap;background:rgba(17,24,20,.8);color:#fde68a;border:1px solid #fde68a;border-radius:999px;padding:1px 6px;font:700 11px/1.3 system-ui">${esc(text)}</div>`;
   return L.divIcon({ className: "", iconSize: [0, 0], iconAnchor: [0, 0], html });
 }

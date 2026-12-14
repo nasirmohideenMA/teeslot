@@ -10,6 +10,7 @@ import {
   inReach,
   greenFromMiddle,
   clubFromBag,
+  clubShort,
   defaultBag,
   heightAt,
   parseBag,
@@ -366,16 +367,30 @@ test("GPS bars from the phone's accuracy", () => {
   assert.equal(gpsBars(null), 0);
 });
 
-test("reach arcs: longest, middle and shortest club that land short of the green", () => {
+test("reach arcs follow the distance left: long clubs from the tee, short ones near the green", () => {
   const bag = [
     { name: "Driver", yards: 240, inBag: true, fav: false },
+    { name: "3 wood", yards: 220, inBag: true, fav: false },
+    { name: "4 hybrid", yards: 195, inBag: true, fav: false },
     { name: "5 iron", yards: 180, inBag: true, fav: false },
+    { name: "6 iron", yards: 165, inBag: true, fav: false },
     { name: "7 iron", yards: 150, inBag: true, fav: false },
+    { name: "8 iron", yards: 140, inBag: true, fav: false },
+    { name: "9 iron", yards: 130, inBag: true, fav: false },
     { name: "Pitching", yards: 120, inBag: true, fav: false },
+    { name: "Sand", yards: 90, inBag: true, fav: false },
+    { name: "Lob", yards: 70, inBag: true, fav: false },
+    { name: "Chipper", yards: 20, inBag: true, fav: false },
     { name: "Putter", yards: 0, inBag: true, fav: false },
+    { name: "2 iron", yards: 205, inBag: false, fav: false },
   ];
-  assert.deepEqual(reachClubs(bag, 400 * 0.9144).map((c) => c.name), ["Driver", "5 iron", "Pitching"]);
-  assert.deepEqual(reachClubs(bag, 170 * 0.9144).map((c) => c.name), ["Pitching"]);
+  const y = (n: number) => n * 0.9144;
+  // From the tee of a 400 yd hole: the six longest, as Nasir described.
+  assert.deepEqual(reachClubs(bag, y(400)).map((c) => c.name), ["Driver", "3 wood", "4 hybrid", "5 iron", "6 iron", "7 iron"]);
+  // 150 yd left: nothing that flies more than 10 yd past the green.
+  assert.deepEqual(reachClubs(bag, y(150)).map((c) => c.name), ["7 iron", "8 iron", "9 iron", "Pitching", "Sand", "Lob"]);
+  // 80 yd left: just the wedges that fit (the chipper is too short to draw).
+  assert.deepEqual(reachClubs(bag, y(80)).map((c) => c.name), ["Sand", "Lob"]);
   assert.deepEqual(reachClubs(bag, null), []);
 });
 
@@ -394,4 +409,11 @@ test("group ahead: nearer the green on my hole, or on the next hole; never my ow
   assert.equal(groupAhead(me, null, course, [on1]), null);
   // Hole 18's next hole is 1.
   assert.equal(groupAhead(P(0, 0), 18, course, [{ ...P(0, 200), hole: 1 }])!.hole, 1);
+});
+
+test("short club names for map labels", () => {
+  assert.deepEqual(
+    ["Driver", "3 wood", "4 hybrid", "5 iron", "Pitching wedge", "Gap wedge", "52° wedge", "Sand wedge", "Lob wedge", "Mini driver"].map(clubShort),
+    ["Dr", "3W", "4H", "5i", "PW", "GW", "52°", "SW", "LW", "MD"],
+  );
 });
