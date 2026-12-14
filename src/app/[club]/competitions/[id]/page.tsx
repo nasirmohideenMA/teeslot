@@ -46,7 +46,7 @@ export default async function CompetitionPage({ params }: { params: Promise<{ cl
 
       {(comp.sponsor_name || comp.has_logo) && <Sponsor base={base} name={comp.sponsor_name} logo={comp.has_logo} />}
 
-      <dl className="grid grid-cols-3 divide-x divide-line rounded-[var(--radius-card)] border border-line bg-white text-center">
+      <dl className="card grid grid-cols-3 divide-x divide-line text-center">
         <Fact label={comp.shotgun ? "Shotgun" : "First tee"} value={formatTime(comp.start_time)} />
         <Fact label="Entry" value={comp.entry_fee > 0 ? rupees(comp.entry_fee) : "Free"} />
         <Fact

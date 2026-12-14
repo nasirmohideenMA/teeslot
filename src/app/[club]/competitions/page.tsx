@@ -38,7 +38,7 @@ export default async function CompetitionsPage({ params }: { params: Promise<{ c
       {featured ? (
         <Featured slug={slug} c={featured} today={now.date} status={myStatus.get(featured.id)} />
       ) : (
-        <p className="card p-5 text-center text-sm text-muted">No competitions coming up yet.</p>
+        <p className="empty">No competitions coming up yet.</p>
       )}
       {later.length > 0 && (
         <ul className="list mt-3">
@@ -118,7 +118,7 @@ function Featured({ slug, c, today, status }: { slug: string; c: Competition; to
   return (
     <Link
       href={`/${slug}/competitions/${c.id}`}
-      className="block overflow-hidden rounded-[var(--radius-card)] bg-brand text-white shadow-lg shadow-brand/15 transition-transform active:scale-[0.99]"
+      className="card-hero block overflow-hidden transition-transform active:scale-[0.99]"
     >
       <div className="relative p-5">
         <Icon name="trophy" className="pointer-events-none absolute -top-3 -right-3 size-28 text-white/10" />

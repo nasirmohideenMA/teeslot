@@ -33,11 +33,11 @@ export default async function BracketPage({ params }: { params: Promise<{ club: 
     <div className="space-y-4">
       <Link href={base} className="inline-flex min-h-11 items-center text-sm text-muted">← {comp.name}</Link>
       <div>
-        <p className="text-xs font-semibold tracking-wide text-muted uppercase">Bracket</p>
+        <p className="eyebrow text-muted">Bracket</p>
         <h1>{comp.name}</h1>
       </div>
       {final?.winner && (
-        <div className="flex items-center gap-3 rounded-[var(--radius-card)] bg-brand p-4 text-white shadow-lg shadow-brand/15">
+        <div className="card-hero flex items-center gap-3 p-4">
           <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-white/15">
             <Icon name="trophy" className="size-6 text-amber-300" />
           </span>
@@ -58,7 +58,7 @@ export default async function BracketPage({ params }: { params: Promise<{ club: 
         />
       )}
       {!matches.length ? (
-        <p className="card p-5 text-center text-sm text-muted">The bracket is made once entries close ({comp.entered} entered so far). {comp.seeding === "random" ? "Random draw." : "Seeded by handicap."}</p>
+        <p className="empty">The bracket is made once entries close ({comp.entered} entered so far). {comp.seeding === "random" ? "Random draw." : "Seeded by handicap."}</p>
       ) : (
         <div className="-mx-4 flex gap-4 overflow-x-auto px-4 pb-2">
           {Array.from({ length: rounds }, (_, r) => r + 1).map((r) => (

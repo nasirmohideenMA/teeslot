@@ -25,7 +25,7 @@ export default async function LeaguesPage({
     return (
       <div className="mx-auto max-w-2xl">
         <h1>Order of merit</h1>
-        <p className="card mt-4 p-5 text-center text-sm text-muted">The club hasn&apos;t started a season yet.</p>
+        <p className="empty mt-4">The club hasn&apos;t started a season yet.</p>
         {staff && <Link href={`/${slug}/leagues/manage`} className="btn mt-4">Set up a season</Link>}
       </div>
     );
@@ -45,7 +45,7 @@ export default async function LeaguesPage({
     <div className="mx-auto max-w-2xl space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="text-xs font-semibold tracking-wide text-muted uppercase">Order of merit</p>
+          <p className="eyebrow text-muted">Order of merit</p>
           <h1>{season.name}</h1>
           <p className="text-sm text-muted">
             {formatDate(season.starts_on)} to {formatDate(season.ends_on)} · {events.length} {events.length === 1 ? "event" : "events"}
@@ -65,7 +65,7 @@ export default async function LeaguesPage({
       )}
 
       {me && (
-        <dl className="grid grid-cols-3 divide-x divide-line rounded-[var(--radius-card)] bg-brand text-center text-white shadow-lg shadow-brand/15">
+        <dl className="card-hero grid grid-cols-3 divide-x divide-white/15 text-center">
           <MeFact label="Your place" value={String(me.rank)} />
           <MeFact label="Points" value={String(me.points)} />
           <MeFact label="Events" value={String(me.events)} />
@@ -83,7 +83,7 @@ export default async function LeaguesPage({
           )}
         </div>
       ) : (
-        <p className="card p-5 text-center text-sm text-muted">No results yet this season.</p>
+        <p className="empty">No results yet this season.</p>
       )}
 
       {events.length > 0 && (
@@ -136,7 +136,7 @@ export default async function LeaguesPage({
               </details>
             </li>
           ))}
-          {!matches.length && <li className="card p-5 text-center text-sm text-muted">No matches this season yet.</li>}
+          {!matches.length && <li className="empty">No matches this season yet.</li>}
         </ul>
       </section>
     </div>

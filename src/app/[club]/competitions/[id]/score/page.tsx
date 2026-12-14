@@ -69,10 +69,10 @@ export default async function ScorePage({
               ))}
             </ul>
           ) : (
-            <p className="card p-5 text-center text-sm text-muted">Make the draw first.</p>
+            <p className="empty">Make the draw first.</p>
           )
         ) : (
-          <p className="card p-5 text-center text-sm text-muted">You are not in a group for this competition yet.</p>
+          <p className="empty">You are not in a group for this competition yet.</p>
         )}
       </div>
     );

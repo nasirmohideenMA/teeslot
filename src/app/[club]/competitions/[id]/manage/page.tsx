@@ -67,7 +67,7 @@ export default async function ManageCompetition({
       <Link href={base} className="inline-flex min-h-11 items-center text-sm text-muted">← {comp.name}</Link>
       <div>
         <div className="flex items-center gap-2">
-          <p className="text-xs font-semibold tracking-wide text-muted uppercase">Manage</p>
+          <p className="eyebrow text-muted">Manage</p>
           <span className="pill">
             {comp.results_published ? "Results published" : comp.draw_published ? "Draw published" : comp.entries_open ? "Entries open" : "Entries closed"}
           </span>
