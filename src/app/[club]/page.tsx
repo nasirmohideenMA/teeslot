@@ -4,8 +4,8 @@ import { myBookings, requireMember } from "@/lib/data";
 import { minutesUntil } from "@/lib/rules";
 import { daysBetween, formatDate, formatTime } from "@/lib/time";
 import { handicapOf, roundsOf, roundsToAccept, roundsToConfirm, teeMap, teeSets } from "@/lib/scores";
-import { formatIndex } from "@/lib/handicap";
-import { carryOn, trend, toParText } from "@/lib/play";
+import { formatIndex, handicapTrail, type TrailPoint } from "@/lib/handicap";
+import { carryOn, toParText } from "@/lib/play";
 import { roundTotals } from "@/lib/card-score";
 import { activeGroupId, liveCard } from "@/lib/play-data";
 import { listCompetitions } from "@/lib/tournaments";
@@ -62,8 +62,13 @@ export default async function Home({
   // Committee, staff and the secretary also play: their work screen is one tap away.
   const desk = member.role === "member" ? null : landingFor(member, { coach });
 
-  const indexes = history.rounds.map((r) => r.indexAfter);
-  const way = trend(indexes);
+  // The handicap in play: the official GHIN index when the club uses it and one is entered.
+  const [ghin] =
+    club.rules.handicapSource === "ghin"
+      ? await db()`select official_index::float8 as v, official_index_on::text as on from members where id = ${member.id} and official_index is not null`
+      : [];
+  const trail = handicapTrail(history.rounds, ghin ? { v: ghin.v as number, on: (ghin.on as string | null) ?? null } : null);
+  const playingIndex = ghin ? (ghin.v as number) : history.index;
   const upcoming = bookings.filter((b) => minutesUntil(now, b.play_date, b.tee_time) > -60);
   const next = upcoming[0];
   const last = mine[0];
@@ -121,7 +126,7 @@ export default async function Home({
           <span className="block text-sm text-muted">{greeting},</span>
           <span className="block truncate text-[1.375rem] leading-tight font-semibold tracking-[-0.02em]">{member.name}</span>
           <span className="num mt-0.5 block truncate text-sm text-muted">
-            {[memberNo && `No. ${memberNo}`, `Handicap ${formatIndex(history.index)}`].filter(Boolean).join(" · ")}
+            {[memberNo && `No. ${memberNo}`, `Handicap ${formatIndex(playingIndex)}`].filter(Boolean).join(" · ")}
             {member.club_role && <span className="pill ml-2 align-middle">{member.club_role}</span>}
           </span>
         </span>
@@ -194,12 +199,7 @@ export default async function Home({
       {/* The numbers, two by two. */}
       <div className="grid grid-cols-2 gap-3">
         <Tile href={`${c}/scores`} label="Handicap" testid="tile-handicap">
-          <span className="flex items-baseline gap-1">
-            <b className="num text-[1.75rem] leading-none font-semibold tracking-tight">{formatIndex(history.index)}</b>
-            {way === "down" && <span className="text-sm font-semibold text-brand">↓</span>}
-            {way === "up" && <span className="text-sm font-semibold text-red-600">↑</span>}
-          </span>
-          <Spark values={indexes.filter((i): i is number => i != null).slice(-10)} />
+          <HandicapTrail now={playingIndex} trail={trail} />
         </Tile>
         <Tile href={`${c}/scores`} label="Last played" testid="tile-since">
           <b className="num text-[1.75rem] leading-none font-semibold tracking-tight">
@@ -327,19 +327,60 @@ function DateBadge({ date }: { date: string }) {
   );
 }
 
-/** A tiny line of the last few handicap indexes (oldest left). Lower is better. */
-function Spark({ values }: { values: number[] }) {
-  if (values.length < 2) return <span className="text-sm text-muted">{values.length ? "1 round" : "No rounds yet"}</span>;
+/**
+ * The handicap now, the change over the updates shown, and one dot per update joined by a faint
+ * line (latest dot larger). Under it: where it started and where it is now. Lower is better.
+ */
+function HandicapTrail({ now, trail }: { now: number | null; trail: TrailPoint[] }) {
+  const first = trail[0];
+  const change = trail.length > 1 && now != null ? Math.round((now - first.v) * 10) / 10 : 0;
+  const figure = (
+    <span className="flex items-baseline gap-2">
+      <b className="num text-[1.75rem] leading-none font-semibold tracking-tight">{formatIndex(now)}</b>
+      {change !== 0 && (
+        <span className={`num text-sm font-semibold ${change < 0 ? "text-brand" : "text-red-600"}`}>
+          {change < 0 ? "↓" : "↑"} {Math.abs(change).toFixed(1)}
+        </span>
+      )}
+    </span>
+  );
+  if (trail.length < 2) {
+    return (
+      <>
+        {figure}
+        <span className="text-xs text-muted">{now == null ? "No rounds yet" : "Trend after your next round"}</span>
+      </>
+    );
+  }
   const w = 100;
-  const h = 22;
-  const lo = Math.min(...values);
-  const hi = Math.max(...values);
-  const span = hi - lo || 1;
-  const pts = values.map((v, i) => `${((i / (values.length - 1)) * w).toFixed(1)},${(2 + ((v - lo) / span) * (h - 4)).toFixed(1)}`);
+  const h = 26;
+  const vs = trail.map((p) => p.v);
+  const lo = Math.min(...vs);
+  const span = Math.max(...vs) - lo || 1;
+  const xy = vs.map((v, i) => [4 + (i / (vs.length - 1)) * (w - 8), 4 + ((Math.max(...vs) - v) / span) * (h - 8)] as const);
+  const month = new Date(`${first.on.slice(0, 10)}T00:00:00Z`).toLocaleString("en-IN", { month: "short", timeZone: "UTC" });
   return (
-    <svg viewBox={`0 0 ${w} ${h}`} className="h-[1.375rem] w-full text-brand" preserveAspectRatio="none" aria-label="Handicap trend">
-      <polyline points={pts.join(" ")} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
-    </svg>
+    <>
+      {figure}
+      <span className="relative block h-[1.625rem] w-full text-brand" role="img" aria-label="Handicap trend">
+        <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" className="absolute inset-0 size-full">
+          <polyline points={xy.map(([x, y]) => `${x},${y}`).join(" ")} fill="none" stroke="currentColor" strokeOpacity="0.3" strokeWidth="1" vectorEffect="non-scaling-stroke" />
+        </svg>
+        {xy.map(([x, y], i) => (
+          <span
+            key={i}
+            className={`absolute -translate-x-1/2 -translate-y-1/2 rounded-full bg-current ${i === xy.length - 1 ? "size-2.5" : "size-1.5 opacity-55"}`}
+            style={{ left: `${x}%`, top: `${(y / h) * 100}%` }}
+          />
+        ))}
+      </span>
+      <span className="num flex justify-between text-[0.6875rem] text-muted">
+        <span>
+          {formatIndex(first.v)} in {month}
+        </span>
+        <span>{formatIndex(now)} now</span>
+      </span>
+    </>
   );
 }
 

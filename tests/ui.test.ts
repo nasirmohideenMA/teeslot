@@ -85,3 +85,16 @@ test("weather series keeps hourly and six-hourly steps", async () => {
   assert.equal(s[1].hours, 6);
   assert.equal(s[1].windFrom, "E");
 });
+
+test("handicap trail ends with the GHIN index when it is in play", async () => {
+  const { handicapTrail } = await import("../src/lib/handicap.ts");
+  const rounds = [
+    { played_on: "2026-05-02", indexAfter: null },
+    { played_on: "2026-05-10", indexAfter: 13.7 },
+    { played_on: "2026-08-01", indexAfter: 13.1 },
+    { played_on: "2026-12-01", indexAfter: 12.4 },
+  ];
+  assert.deepEqual(handicapTrail(rounds, null).map((p) => p.v), [13.7, 13.1, 12.4]);
+  assert.deepEqual(handicapTrail(rounds, { v: 12.9, on: "2026-09-01" }).map((p) => p.v), [13.7, 13.1, 12.9]);
+  assert.equal(handicapTrail(rounds, null, 2)[0].v, 13.1);
+});
