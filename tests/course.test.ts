@@ -4,6 +4,7 @@ import {
   along,
   bearing,
   greenEdges,
+  inReach,
   greenFromMiddle,
   clubFromBag,
   defaultBag,
@@ -338,4 +339,17 @@ test("front and back: green with a short front half", () => {
   const behind = greenEdges(h, P(0, 420))!;
   near(behind.front, 50, 0.5);
   near(behind.back, 80, 0.5);
+});
+
+test("a club for the whole distance only when it can be reached", () => {
+  const bag = [
+    { name: "Driver", yards: 240, inBag: true, fav: false },
+    { name: "7 iron", yards: 150, inBag: true, fav: false },
+    { name: "Putter", yards: 0, inBag: true, fav: false },
+  ] as never;
+  assert.equal(inReach(240 * 0.9144, bag), true);
+  assert.equal(inReach(243 * 0.9144, bag), true); // a few yards' grace
+  assert.equal(inReach(429 * 0.9144, bag), false);
+  assert.equal(inReach(null, bag), false);
+  assert.equal(inReach(100, [] as never), false);
 });

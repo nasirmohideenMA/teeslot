@@ -15,7 +15,9 @@ export type CourseWeather = { now: Weather; series: ForecastPoint[] };
 export async function courseWeather(clubId: string, grid: Grid | null): Promise<CourseWeather | null> {
   if (!grid) return null;
   const [row] = await db()`select extras->'weather' as w from clubs where id = ${clubId}`;
-  const cached = row?.w as { fetched: number; data: Weather; series?: ForecastPoint[] } | null;
+  // Older saves stored the cache as a JSON string inside the jsonb, which was never read back as a cache.
+  const raw = typeof row?.w === "string" ? safeParse(row.w) : row?.w;
+  const cached = raw as { fetched: number; data: Weather; series?: ForecastPoint[] } | null;
   const fromCache = cached?.data ? { now: cached.data, series: cached.series ?? [] } : null;
   if (fromCache && Date.now() - cached!.fetched < FRESH_MS && cached!.series) return fromCache;
   try {
@@ -32,10 +34,18 @@ export async function courseWeather(clubId: string, grid: Grid | null): Promise<
     const data = parseMet(json);
     if (!data) return fromCache;
     const series = parseMetSeries(json);
-    await db()`update clubs set extras = jsonb_set(extras, '{weather}', ${JSON.stringify({ fetched: Date.now(), data, series })}::jsonb) where id = ${clubId}`;
+    await db()`update clubs set extras = jsonb_set(extras, '{weather}', ${db().json({ fetched: Date.now(), data, series } as never)}) where id = ${clubId}`;
     return { now: data, series };
   } catch (e) {
     console.warn("weather: MET Norway not reached", e instanceof Error ? e.message : e);
     return fromCache;
+  }
+}
+
+function safeParse(s: string): unknown {
+  try {
+    return JSON.parse(s);
+  } catch {
+    return null;
   }
 }
