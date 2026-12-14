@@ -139,6 +139,8 @@ export async function dayBookings(clubId: string, date: string): Promise<Booking
 }
 
 export async function getBooking(clubId: string, id: string): Promise<Booking | null> {
+  // A mistyped or old link is "not found", not an error page.
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return null;
   const [b] = await bookingSelect(db()`b.club_id = ${clubId} and b.id = ${id}`);
   return (b as unknown as Booking) ?? null;
 }
