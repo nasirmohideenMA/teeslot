@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { db } from "./db";
 import {
   canMemberCancel,
+  minutesUntil,
   normalizeRules,
   blockFor,
   checkBooking,
@@ -43,6 +44,9 @@ import {
   reservedTimes,
   when,
 } from "./booking-data";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const ids = (vals: FormDataEntryValue[]) => vals.map(String).filter((id) => UUID.test(id));
 
 export type FormState = { error?: string; ok?: string; step?: "code"; phone?: string; name?: string } | undefined;
 
@@ -106,13 +110,14 @@ export async function createBooking(slug: string, _: FormState, form: FormData):
 
   // Who the booking is for. Members always play in their own booking; staff pick the lead player.
   const bookerId = staffMode ? String(form.get("bookerId") || "") : member.id;
-  if (!bookerId) return { error: "Choose the member this booking is for." };
-  const memberIds = [...new Set([bookerId, ...form.getAll("memberId").map(String).filter(Boolean)])];
+  if (!UUID.test(bookerId)) return { error: "Choose the member this booking is for." };
+  const memberIds = [...new Set([bookerId, ...ids(form.getAll("memberId"))])];
   const guestPhones = form.getAll("guestPhone").map((g) => String(g).replace(/\D/g, "").slice(-10));
   const guests = form
     .getAll("guest")
     .map((g, i) => ({ name: String(g).trim(), phone: guestPhones[i] || null }))
     .filter((g) => g.name);
+  if (guests.some((g) => g.phone && g.phone.length !== 10)) return { error: "A guest's mobile number needs 10 digits, or leave it blank." };
 
   const players = await db()`
     select id, name, category, family_of from members where club_id = ${club.id} and active and id in ${db()(memberIds)}`;
@@ -229,13 +234,20 @@ export async function updatePlayers(slug: string, bookingId: string, _: FormStat
   if (!b || b.status === "cancelled") return { error: "Booking not found." };
   const staff = isStaff(member);
   if (!staff && b.booked_by !== member.id) return { error: "Only the member who made the booking can change it." };
+  if (!staff && minutesUntil(now, b.play_date, b.tee_time) <= 0) return { error: "This tee time has already passed." };
   const remove = form.getAll("remove").map(String).filter((id) => b.players.some((p) => p.id === id));
-  const addMembers = form.getAll("memberId").map(String).filter((id) => id && !b.players.some((p) => p.member_id === id));
+  const addMembers = [...new Set(ids(form.getAll("memberId")))].filter((id) => !b.players.some((p) => p.member_id === id));
+  if (addMembers.length) {
+    // Only active members of this club can be added.
+    const valid = await db()`select id from members where club_id = ${club.id} and active and id in ${db()(addMembers)}`;
+    if (valid.length !== addMembers.length) return { error: "One of the players is not an active member." };
+  }
   const guestPhones = form.getAll("guestPhone").map((g) => String(g).replace(/\D/g, "").slice(-10));
   const addGuests = form
     .getAll("guest")
     .map((g, i) => ({ name: String(g).trim(), phone: guestPhones[i] || null }))
     .filter((g) => g.name);
+  if (addGuests.some((g) => g.phone && g.phone.length !== 10)) return { error: "A guest's mobile number needs 10 digits, or leave it blank." };
   const remaining = b.players.filter((p) => !remove.includes(p.id));
   if (!remaining.some((p) => p.member_id === b.booked_by))
     return { error: "The member who made the booking has to stay in the group. Cancel the booking instead." };

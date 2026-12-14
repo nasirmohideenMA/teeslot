@@ -18,6 +18,7 @@ import {
   type HoleMap,
   type LatLng,
   type Unit,
+  WEAK_GPS_METRES,
 } from "@/lib/course";
 import { postPosition, setDistanceUnit, setShareLocation } from "@/lib/course-actions";
 import type { LiveCard } from "@/lib/play-data";
@@ -31,8 +32,9 @@ const POST_EVERY_MS = 30_000;
 export default function HoleGps({
   slug,
   memberId,
-  hole,
+  hole: mapHole,
   holes,
+  teeName,
   par,
   prefs,
   today,
@@ -45,6 +47,8 @@ export default function HoleGps({
   slug: string;
   memberId: string;
   hole: HoleMap;
+  /** The tees the player is playing (first tee otherwise): used for distances away from the course. */
+  teeName?: string | null;
   holes: HoleMap[];
   par: number | null;
   prefs: { unit: Unit; share: boolean };
@@ -61,6 +65,11 @@ export default function HoleGps({
   const [gpsError, setGpsError] = useState<string | null>(null);
   const [tapped, setTapped] = useState<LatLng | null>(null);
   const [onHole, setOnHole] = useState<number | null>(null);
+  // The player's own tee first, so "from the tee" and the hole length are from their tee.
+  const hole = useMemo(() => {
+    const i = teeName ? mapHole.tees.findIndex((t) => t.name.toLowerCase() === teeName.toLowerCase()) : -1;
+    return i > 0 ? { ...mapHole, tees: [mapHole.tees[i], ...mapHole.tees.filter((_, j) => j !== i)] } : mapHole;
+  }, [mapHole, teeName]);
 
   // ---- live position from the phone ----
   useEffect(() => {
@@ -106,7 +115,9 @@ export default function HoleGps({
     };
   }, [share, hasFix, slug]);
 
-  const dist = useMemo(() => holeDistances(hole, fix, holes), [hole, fix, holes]);
+  // A rough position (e.g. indoors, ±100 m) gives wrong numbers: measure from the tee until it improves.
+  const good = fix && fix.accuracy <= WEAK_GPS_METRES ? fix : null;
+  const dist = useMemo(() => holeDistances(hole, good, holes), [hole, good, holes]);
   const middle = greenMiddle(hole);
   const length = hole.tees[0] && middle ? haversine(hole.tees[0], middle) : null;
   const measure =
@@ -118,8 +129,8 @@ export default function HoleGps({
   const playsToPoint = measure && tapped ? playsLike(measure.toPoint, dist.origin, tapped, heights) : null;
   const clubToPoint = measure ? clubFromBag(playsToPoint?.metres ?? measure.toPoint, bag) : null;
   // Optional shot marking: only on the course with live GPS.
-  const live = !dist.fromTee && fix != null;
-  const shots = useShots(slug, memberId, hole, today, live ? fix : null);
+  const live = !dist.fromTee && good != null;
+  const shots = useShots(slug, memberId, hole, today, live ? good : null);
   const n = hole.hole;
   const prev = n > 1 ? n - 1 : 18;
   const next = n < 18 ? n + 1 : 1;
@@ -161,10 +172,12 @@ export default function HoleGps({
       )}
       <p className="bg-white px-4 pb-2 pt-1 text-center text-xs text-neutral-500" data-testid="gps-status">
         {dist.fromTee
-          ? fix
+          ? fix && !good
+            ? `GPS signal is weak (±${Math.round(fix.accuracy)} m), so distances are from the ${hole.tees[0]?.name ?? ""} tee for now.`
+            : fix
             ? `You're not at the course, so distances are from the ${hole.tees[0]?.name ?? ""} tee.`
             : (gpsError ?? "Finding your location… distances are from the tee for now.")
-          : `Live from your position · GPS ±${Math.round(fix!.accuracy)} m`}
+          : `Live from your position · GPS ±${Math.round(good!.accuracy)} m`}
       </p>
       {hole.source === "estimate" && (
         <p className="bg-amber-50 px-4 py-1.5 text-center text-xs text-amber-900" data-testid="estimate">
@@ -175,7 +188,7 @@ export default function HoleGps({
       <HoleMapView
         hole={hole}
         origin={dist.origin}
-        player={dist.fromTee ? null : fix}
+        player={dist.fromTee ? null : good}
         tapped={tapped}
         onTap={setTapped}
         marks={shots.marks}

@@ -23,7 +23,9 @@ export default async function BookPage({
   const { club, member, now } = await requireMember(slug);
   const { rules } = club;
   const dates = bookableDates(rules, now, member.category);
-  const date = sp.date && dates.includes(sp.date) ? sp.date : dates[0];
+  // After the last tee time of the day, open on tomorrow instead of an empty today.
+  const todayLeft = slotTimes(rules, dates[0]).some((t) => minutesUntil(now, dates[0], t) > 0);
+  const date = sp.date && dates.includes(sp.date) ? sp.date : (!todayLeft && dates[1]) || dates[0];
   const tee = sp.tee && rules.startTees.includes(sp.tee) ? sp.tee : rules.startTees[0];
 
   const [bookings, blocks, blocked, reserved, waits, allNotices, mine, coach] = await Promise.all([

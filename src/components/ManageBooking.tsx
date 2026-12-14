@@ -55,7 +55,7 @@ export default function ManageBooking({
             <label key={p.id} className="card flex items-center justify-between p-3">
               <span className={remove.includes(p.id) ? "text-neutral-400 line-through" : ""}>{p.name}</span>
               {p.locked ? (
-                <span className="text-xs text-neutral-500">Booked by</span>
+                <span className="text-xs text-neutral-500">Host</span>
               ) : (
                 <span className="flex items-center gap-2 text-sm text-red-600">
                   <input

@@ -65,7 +65,7 @@ export function useShots(slug: string, memberId: string, hole: HoleMap, today: s
     save({ ...s, marks: s.marks.slice(0, -1) });
     undoShot(slug, last.id).catch(() => {});
   }
-  return { marks: s.marks, tee: s.tee, last, busy, mark, setClub, undo };
+  return { marks: s.marks, tee: s.tee, last, busy, ready: fix != null, mark, setClub, undo };
 }
 
 /** The small bar under the map: a quiet "Mark ball" button, then the shot just marked with an optional club. */
@@ -78,7 +78,7 @@ export function ShotBar({
   bag: BagClub[];
   unit: Unit;
 }) {
-  const { marks, last, busy, mark, setClub, undo } = shots;
+  const { marks, last, busy, ready, mark, setClub, undo } = shots;
   const clubs = bag.filter((c) => c.inBag);
   return (
     <div className="border-t border-neutral-100 bg-white px-4 py-2 text-sm" data-testid="shot-bar">
@@ -105,8 +105,8 @@ export function ShotBar({
               Undo
             </button>
           )}
-          <button type="button" className="btn-quiet py-1" disabled={busy} onClick={mark} data-testid="mark-shot">
-            {busy ? "Marking…" : "Mark ball"}
+          <button type="button" className="btn-quiet py-1" disabled={busy || !ready} onClick={mark} data-testid="mark-shot">
+            {busy ? "Marking…" : ready ? "Mark ball" : "Waiting for GPS…"}
           </button>
         </span>
       </div>
