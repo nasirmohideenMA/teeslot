@@ -4,6 +4,8 @@ import {
   along,
   bearing,
   greenEdges,
+  gpsBars,
+  reachClubs,
   inReach,
   greenFromMiddle,
   clubFromBag,
@@ -352,4 +354,26 @@ test("a club for the whole distance only when it can be reached", () => {
   assert.equal(inReach(429 * 0.9144, bag), false);
   assert.equal(inReach(null, bag), false);
   assert.equal(inReach(100, [] as never), false);
+});
+
+test("GPS bars from the phone's accuracy", () => {
+  assert.equal(gpsBars(3), 4);
+  assert.equal(gpsBars(8), 3);
+  assert.equal(gpsBars(15), 2);
+  assert.equal(gpsBars(40), 1);
+  assert.equal(gpsBars(120), 0);
+  assert.equal(gpsBars(null), 0);
+});
+
+test("reach arcs: longest, middle and shortest club that land short of the green", () => {
+  const bag = [
+    { name: "Driver", yards: 240, inBag: true, fav: false },
+    { name: "5 iron", yards: 180, inBag: true, fav: false },
+    { name: "7 iron", yards: 150, inBag: true, fav: false },
+    { name: "Pitching", yards: 120, inBag: true, fav: false },
+    { name: "Putter", yards: 0, inBag: true, fav: false },
+  ];
+  assert.deepEqual(reachClubs(bag, 400 * 0.9144).map((c) => c.name), ["Driver", "5 iron", "Pitching"]);
+  assert.deepEqual(reachClubs(bag, 170 * 0.9144).map((c) => c.name), ["Pitching"]);
+  assert.deepEqual(reachClubs(bag, null), []);
 });

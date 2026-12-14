@@ -65,7 +65,7 @@ export function useShots(slug: string, memberId: string, hole: HoleMap, today: s
     save({ ...s, marks: s.marks.slice(0, -1) });
     undoShot(slug, last.id).catch(() => {});
   }
-  return { marks: s.marks, tee: s.tee, last, busy, ready: fix != null, mark, setClub, undo };
+  return { marks: s.marks, tee: s.tee, last, from, busy, ready: fix != null, mark, setClub, undo };
 }
 
 /** The small bar under the map: a quiet "Mark ball" button, then the shot just marked with an optional club. */
@@ -73,18 +73,27 @@ export function ShotBar({
   shots,
   bag,
   unit,
+  here = null,
 }: {
   shots: ReturnType<typeof useShots>;
   bag: BagClub[];
   unit: Unit;
+  /** Where the player stands now (live GPS): shows how far the last shot went before they mark it. */
+  here?: Fix | null;
 }) {
-  const { marks, last, busy, ready, mark, setClub, undo } = shots;
+  const { marks, last, busy, ready, mark, setClub, undo, from } = shots;
+  // Walking to the ball: the distance from where they last hit (tee or last mark) to here.
+  const walked = here && from ? shotMetres(from, here) : null;
   const clubs = bag.filter((c) => c.inBag && c.name !== "Putter");
   return (
     <div className="border-b border-line bg-white px-4 py-2.5 text-sm" data-testid="shot-bar">
       <div className="flex items-center justify-between gap-2">
         <span className="text-muted" data-testid="shot-info">
-          {last ? (
+          {walked != null ? (
+            <>
+              Last shot <strong className="text-base text-ink">{formatDistance(walked, unit)}</strong>
+            </>
+          ) : last ? (
             <>
               Shot {marks.length}
               {last.metres != null ? (

@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type * as Leaflet from "leaflet";
 import {
   bearing,
+  offset,
   formatDistance,
   greenMiddle,
   haversine,
@@ -12,6 +13,8 @@ import {
   holeDistances,
   HAZARD_TYPES,
   clubFromBag,
+  gpsBars,
+  reachClubs,
   inReach,
   playsLike,
   type BagClub,
@@ -23,6 +26,7 @@ import {
   WEAK_GPS_METRES,
   windWord,
 } from "@/lib/course";
+import { rainSoon, type ForecastPoint } from "@/lib/weather";
 import { postPosition, setDistanceUnit, setShareLocation } from "@/lib/course-actions";
 import type { LiveCard } from "@/lib/play-data";
 import ScoreBar from "../play/ScoreBar";
@@ -51,6 +55,7 @@ export default function HoleGps({
   hcpNote,
   wind = null,
   temp = null,
+  rain = [],
 }: {
   slug: string;
   memberId: string;
@@ -72,6 +77,8 @@ export default function HoleGps({
   /** Forecast wind for the course (null when the weather can't be had: plays-like then uses slope only). */
   wind?: Wind | null;
   temp?: number | null;
+  /** Hourly forecast steps (cached), for a rain warning. */
+  rain?: ForecastPoint[];
 }) {
   const [unit, setUnit] = useState<Unit>(prefs.unit);
   const [share, setShare] = useState(prefs.share);
@@ -173,7 +180,51 @@ export default function HoleGps({
   const next = n < 18 ? n + 1 : 1;
   const mapped = new Set(holes.map((h) => h.hole));
   const [more, setMore] = useState(false);
-  const [tip, setTip] = useState<"gps" | "wind" | null>(null);
+  const [tip, setTip] = useState<"gps" | "wind" | "layers" | null>(null);
+  // Map layers the player can turn on and off (kept on this phone): rings round the green, club reach arcs.
+  const [layers, setLayers] = useState<Layers>({ rings: true, reach: false });
+  useEffect(() => setLayers(readLayers()), []);
+  const toggleLayer = (k: keyof Layers) => {
+    const next = { ...layers, [k]: !layers[k] };
+    setLayers(next);
+    try {
+      localStorage.setItem(LAYERS_KEY, JSON.stringify(next));
+    } catch {}
+  };
+  // Keep the screen awake while the hole map is open (where the phone allows it; nothing happens otherwise).
+  useEffect(() => {
+    type Lock = { release: () => Promise<void> };
+    const nav = navigator as Navigator & { wakeLock?: { request: (t: "screen") => Promise<Lock> } };
+    if (!nav.wakeLock) return;
+    let lock: Lock | null = null;
+    let gone = false;
+    const get = () => {
+      if (gone || document.visibilityState !== "visible") return;
+      nav.wakeLock!.request("screen")
+        .then((l) => {
+          if (gone) l.release().catch(() => {});
+          else lock = l;
+        })
+        .catch(() => {});
+    };
+    get();
+    document.addEventListener("visibilitychange", get);
+    return () => {
+      gone = true;
+      document.removeEventListener("visibilitychange", get);
+      lock?.release().catch(() => {});
+    };
+  }, []);
+  // Rain in the next hour or so, from the cached forecast. Worked out after the page loads so the time is the phone's.
+  const [rainAt, setRainAt] = useState<string | null>(null);
+  useEffect(() => {
+    try {
+      const r = rainSoon(rain, Date.now());
+      setRainAt(r ? new Date(r.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : null);
+    } catch {
+      setRainAt(null);
+    }
+  }, [rain]);
   // The map fills the phone: nothing behind it should scroll while it is open.
   useEffect(() => {
     const html = document.documentElement;
@@ -196,9 +247,11 @@ export default function HoleGps({
         ? `You're not at the course, so distances are from the ${hole.tees[0]?.name ?? ""} tee.`
         : (gpsError ?? "Finding your location… distances are from the tee for now.")
     : `Live GPS ±${Math.round(good!.accuracy)} m`;
-  const gpsShort = dist.fromTee ? (gpsError?.startsWith("Location is blocked") ? "Off" : "Tee") : `±${Math.round(good!.accuracy)}m`;
+  const bars = gpsBars(fix?.accuracy);
+  const gpsShort = gpsError?.startsWith("Location is blocked") && !fix ? "Off" : fix ? (fix.accuracy > 20 ? "Weak" : `±${Math.round(fix.accuracy)}m`) : "…";
   const si = scoreSi?.[n - 1] ?? null;
   const showShots = live || shots.marks.length > 0;
+  const reachList = useMemo(() => (layers.reach && dist.origin ? reachClubs(bag, dist.middle) : null), [layers.reach, dist.origin, dist.middle, bag]);
   const hasBar = !!(scorePar && scoreSi);
   // Floating boxes sit above the score bar (and the shot bar when it shows).
   const above = showShots ? "bottom-[calc(env(safe-area-inset-bottom)+10.5rem)]" : hasBar ? "bottom-[calc(env(safe-area-inset-bottom)+6.25rem)]" : "bottom-[calc(env(safe-area-inset-bottom)+1rem)]";
@@ -218,6 +271,8 @@ export default function HoleGps({
         unit={unit}
         greenClub={club}
         toPoint={measure ? { metres: measure.toPoint, club: clubToPoint } : null}
+        rings={layers.rings}
+        reach={reachList}
       />
 
       {/* Top: leave, hole with previous/next, more. */}
@@ -240,6 +295,11 @@ export default function HoleGps({
           </div>
         </div>
         <div className="mt-2 flex flex-wrap justify-center gap-2">
+          {rainAt && (
+            <span className="pointer-events-auto rounded-full bg-sky-50/95 px-3 py-1 text-xs font-medium text-sky-900 shadow-sm" data-testid="rain">
+              Rain likely around {rainAt}
+            </span>
+          )}
           {hole.source === "estimate" && (
             <span className="pointer-events-auto rounded-full bg-amber-50/95 px-3 py-1 text-xs font-medium text-amber-900 shadow-sm" data-testid="estimate">
               Rough map: can be out by 20 to 30 yards
@@ -288,13 +348,20 @@ export default function HoleGps({
           {wind && hole.tees[0] && middle && (
             <WindItem wind={wind} from={hole.tees[0]} to={middle} onClick={() => setTip(tip === "wind" ? null : "wind")} open={tip === "wind"} />
           )}
-          <button type="button" className="rail-item" onClick={() => setTip(tip === "gps" ? null : "gps")} aria-expanded={tip === "gps"} aria-label={status} data-testid="gps-badge">
-            <svg viewBox="0 0 24 24" className={`size-6 ${dist.fromTee ? "text-amber-500" : "text-green-600"}`} fill="currentColor" aria-hidden>
-              <rect x="3" y="15" width="4" height="6" rx="1" />
-              <rect x="10" y="10" width="4" height="11" rx="1" opacity={dist.fromTee ? 0.3 : 1} />
-              <rect x="17" y="4" width="4" height="17" rx="1" opacity={dist.fromTee ? 0.3 : 1} />
+          <button type="button" className="rail-item" onClick={() => setTip(tip === "gps" ? null : "gps")} aria-expanded={tip === "gps"} aria-label={`GPS ${bars} of 4. ${status}`} data-testid="gps-badge">
+            <svg viewBox="0 0 24 24" className={`size-6 ${bars >= 3 ? "text-green-600" : bars === 2 ? "text-amber-500" : "text-red-500"}`} fill="currentColor" aria-hidden>
+              {[0, 1, 2, 3].map((i) => (
+                <rect key={i} x={2 + i * 5.5} y={17 - i * 4.5} width="4" height={4 + i * 4.5} rx="1" opacity={i < bars ? 1 : 0.22} />
+              ))}
             </svg>
             <span className="num">{gpsShort}</span>
+          </button>
+          <button type="button" className="rail-item" onClick={() => setTip(tip === "layers" ? null : "layers")} aria-expanded={tip === "layers"} aria-label="Map rings and club reach" data-testid="layers">
+            <svg viewBox="0 0 24 24" className={`size-6 ${layers.rings || layers.reach ? "text-brand" : ""}`} fill="none" stroke="currentColor" strokeWidth={1.8} aria-hidden>
+              <circle cx="12" cy="12" r="3" />
+              <circle cx="12" cy="12" r="8.5" strokeDasharray="3 2.5" />
+            </svg>
+            <span>Rings</span>
           </button>
           <button type="button" className="rail-item" aria-label="Plan, hazards and settings" onClick={() => setMore(true)} data-testid="hole-more">
             <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden>
@@ -306,17 +373,29 @@ export default function HoleGps({
         {tip && (
           <p
             className="pointer-events-auto absolute top-1/2 right-full mr-2 w-56 -translate-y-1/2 rounded-[var(--radius-control)] bg-neutral-900/90 p-3 text-sm leading-snug text-white shadow-lg"
-            data-testid={tip === "gps" ? "gps-status" : "wind-info"}
-            onClick={() => setTip(null)}
+            data-testid={tip === "gps" ? "gps-status" : tip === "wind" ? "wind-info" : "layers-panel"}
+            onClick={() => tip !== "layers" && setTip(null)}
           >
-            {tip === "gps" ? status : wind && hole.tees[0] && middle ? windText(wind, temp, hole.tees[0], middle) : ""}
+            {tip === "gps" ? (
+              <>
+                {fix ? `Signal ${["very weak", "weak", "fair", "good", "strong"][bars]} (±${Math.round(fix.accuracy)} m). ` : ""}
+                {status}
+              </>
+            ) : tip === "wind" ? (
+              wind && hole.tees[0] && middle ? windText(wind, temp, hole.tees[0], middle) : ""
+            ) : (
+              <span className="block space-y-1">
+                <LayerSwitch on={layers.rings} onChange={() => toggleLayer("rings")} label={`${unit === "yd" ? "100 and 150 yd" : "100 and 150 m"} rings round the green`} />
+                <LayerSwitch on={layers.reach} onChange={() => toggleLayer("reach")} label="How far my clubs go from here" />
+              </span>
+            )}
           </p>
         )}
       </div>
       {showShots && (
         <div className="absolute inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+5.5rem)] z-20">
           <div className="mx-auto max-w-2xl overflow-hidden rounded-[var(--radius-card)] shadow-[var(--shadow-raised)]">
-            <ShotBar shots={shots} bag={bag} unit={unit} />
+            <ShotBar shots={shots} bag={bag} unit={unit} here={live ? good : null} />
           </div>
         </div>
       )}
@@ -477,6 +556,8 @@ function HoleMapView({
   unit,
   greenClub,
   toPoint,
+  rings = false,
+  reach = null,
 }: {
   hole: HoleMap;
   origin: LatLng | null;
@@ -491,6 +572,10 @@ function HoleMapView({
   /** Club for the whole distance to the green (par 3s, or no plan). */
   greenClub: string | null;
   toPoint: { metres: number; club: string | null } | null;
+  /** 100 and 150 (yards or metres) round the middle of the green. */
+  rings?: boolean;
+  /** Clubs to draw as arcs from where the player stands. */
+  reach?: { name: string; metres: number }[] | null;
 }) {
   const moveRef = useRef(onMovePoint);
   moveRef.current = onMovePoint;
@@ -609,6 +694,51 @@ function HoleMapView({
     };
   }, [ready, plan, origin, hole, tapped, unit, greenClub]);
 
+  // Rings round the green and club reach arcs, each behind its own switch. Never let them break the map.
+  useEffect(() => {
+    if (!ready) return;
+    const { L, map } = ready;
+    const g = L.layerGroup().addTo(map);
+    try {
+      const mid = greenMiddle(hole);
+      const per = unit === "yd" ? 0.9144 : 1;
+      if (rings && mid) {
+        for (const n of [100, 150]) {
+          L.circle(ll(mid), { radius: n * per, color: "#fff", weight: 1.5, opacity: 0.8, dashArray: "2 6", fill: false, interactive: false }).addTo(g);
+          const side = (origin ? bearing(mid, origin) : 180) - 35; // right of the line; club names sit on the left
+          L.marker(ll(offset(mid, side, n * per)), { icon: tag(L, String(n), "#fff"), interactive: false, keyboard: false }).addTo(g);
+        }
+      }
+      if (reach?.length && origin && mid) {
+        const b = bearing(origin, mid);
+        for (const c of reach) {
+          const arc: [number, number][] = [];
+          for (let d = -26; d <= 26; d += 2) arc.push(ll(offset(origin, b + d, c.metres)));
+          L.polyline(arc, { color: "#fde68a", weight: 2, opacity: 0.9, interactive: false }).addTo(g);
+          L.marker(ll(offset(origin, b - 29, c.metres)), { icon: tag(L, c.name, "#fde68a", "right"), interactive: false, keyboard: false }).addTo(g);
+        }
+      }
+    } catch {
+      g.clearLayers();
+    }
+    return () => {
+      g.remove();
+    };
+  }, [ready, hole, origin, rings, reach, unit]);
+
+  // Close to the green (50 yards), zoom in on it once, so the player sees its shape and where they stand.
+  const closeUp = useRef<number | null>(null);
+  useEffect(() => {
+    if (!ready || !player) return;
+    try {
+      const mid = greenMiddle(hole);
+      if (!mid || closeUp.current === hole.hole || haversine(player, mid) > 50 * 0.9144) return;
+      closeUp.current = hole.hole;
+      const pts = [hole.green.front, hole.green.back, mid, player].filter(Boolean).map((p) => ll(p!));
+      ready.map.fitBounds(ready.L.latLngBounds(pts), { paddingTopLeft: [150, 150], paddingBottomRight: [90, 130], maxZoom: 20 });
+    } catch {}
+  }, [ready, player, hole]);
+
   return <div ref={el} className="hole-map absolute inset-0 z-0 bg-neutral-800" data-testid="hole-map" aria-label={`Map of hole ${hole.hole}`} />;
 }
 
@@ -720,4 +850,30 @@ function playsParts(p: { rise: number; wind: number }, unit: Unit): string {
   if (p.wind && n(p.wind)) parts.push(`wind ${sign(n(p.wind))}`);
   if (p.rise && n(p.rise)) parts.push(`${p.rise > 0 ? "uphill" : "downhill"} ${sign(n(p.rise))}`);
   return parts.join(", ");
+}
+
+type Layers = { rings: boolean; reach: boolean };
+const LAYERS_KEY = "teeslot:map-layers";
+function readLayers(): Layers {
+  try {
+    const v = JSON.parse(localStorage.getItem(LAYERS_KEY) ?? "null") as Partial<Layers> | null;
+    if (v && typeof v === "object") return { rings: v.rings !== false, reach: v.reach === true };
+  } catch {}
+  return { rings: true, reach: false };
+}
+
+function LayerSwitch({ on, onChange, label }: { on: boolean; onChange: () => void; label: string }) {
+  return (
+    <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3">
+      <span>{label}</span>
+      <input type="checkbox" role="switch" className="h-5 w-5 shrink-0 accent-[var(--brand)]" checked={on} onChange={onChange} />
+    </label>
+  );
+}
+
+/** A small text label on the map (ring yardage, club name), readable over grass and trees. */
+function tag(L: L, text: string, colour: string, align: "centre" | "right" = "centre") {
+  const x = align === "right" ? "-100%" : "-50%";
+  const html = `<div style="position:absolute;left:0;top:0;transform:translate(${x},-50%);white-space:nowrap;color:${colour};font:700 12px/1 system-ui;text-shadow:0 1px 2px rgba(0,0,0,.9),0 0 4px rgba(0,0,0,.6)">${esc(text)}</div>`;
+  return L.divIcon({ className: "", iconSize: [0, 0], iconAnchor: [0, 0], html });
 }
