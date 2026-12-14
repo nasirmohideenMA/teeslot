@@ -36,7 +36,7 @@ export default async function Directory({
             <Avatar name={m.name} photo={m.photo} />
             <div className="min-w-0 flex-1">
               <div className="truncate font-medium">{m.name}</div>
-              <div className="text-xs text-neutral-500">{m.category}</div>
+              <div className="text-xs text-muted">{m.category}</div>
             </div>
             {m.phone && (
               <a href={`tel:${m.phone}`} className="flex min-h-11 items-center text-sm text-brand underline">{m.phone}</a>

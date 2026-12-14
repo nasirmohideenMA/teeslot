@@ -1,3 +1,4 @@
+import Icon from "@/components/ui/Icon";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireMember } from "@/lib/data";
@@ -43,19 +44,19 @@ export default async function EventPage({
 
   return (
     <div className="mx-auto max-w-2xl">
-      <Link href={`/${slug}/events`} className="inline-flex min-h-11 items-center text-sm text-muted print:hidden">← Events</Link>
-      {created && <p className="mt-3 rounded-lg bg-green-50 p-3 text-sm text-green-800 print:hidden">Event created. Members can see it under Events.</p>}
-      {e.status === "cancelled" && <p className="mt-3 rounded-lg bg-neutral-100 p-3">This event has been cancelled.</p>}
+      <Link href={`/${slug}/events`} className="-ml-1 inline-flex min-h-11 items-center gap-1 text-sm text-muted hover:text-ink print:hidden"><Icon name="back" className="size-4" />Events</Link>
+      {created && <p className="mt-3 rounded-lg bg-brand-soft p-3 text-sm text-brand-dark print:hidden">Event created. Members can see it under Events.</p>}
+      {e.status === "cancelled" && <p className="mt-3 rounded-lg bg-sunken/60 p-3">This event has been cancelled.</p>}
 
       <div className="card mt-3 p-4">
-        <div className="text-sm text-neutral-500">
+        <div className="text-sm text-muted">
           {formatDate(e.event_date, "long")}, {formatTime(e.start_time)}
           {e.end_time ? ` to ${formatTime(e.end_time)}` : ""}
         </div>
         <h1 className="text-2xl font-semibold">{e.title}</h1>
-        {e.venue && <div className="text-sm text-neutral-600">{e.venue}</div>}
+        {e.venue && <div className="text-sm text-muted">{e.venue}</div>}
         {e.description && <p className="mt-3 whitespace-pre-line">{e.description}</p>}
-        <div className="mt-3 space-y-0.5 border-t border-neutral-100 pt-3 text-sm text-neutral-600">
+        <div className="mt-3 space-y-0.5 border-t border-line/70 pt-3 text-sm text-muted">
           <div>{prices.length ? `${prices.join(" · ")}${club.billing.gstRate ? " (+ GST)" : ""}` : "Free"}</div>
           <div>
             {e.capacity > 0 ? `${e.taken} of ${e.capacity} places taken` : `${e.taken} going`} · Reply by {formatDate(e.rsvp_by, "long")}
@@ -66,10 +67,10 @@ export default async function EventPage({
       <div className="print:hidden">
         {mine ? (
           <div className="card mt-4 space-y-3 p-4">
-            <p className="font-medium text-green-800">
+            <p className="font-medium text-brand-dark">
               {mine.member_id === member.id ? "You're going" : `You're going with ${mine.member_name}`}
             </p>
-            <p className="text-sm text-neutral-600">
+            <p className="text-sm text-muted">
               {[mine.member_name, ...mine.family.map((f) => f.name), ...mine.guests.map((g) => `${g} (guest)`)].join(", ")}
               {mine.charge_total ? ` · ${formatMoney(mine.charge_total)} ${mine.pay === "online" ? "" : "on your club bill"}` : ""}
             </p>
@@ -80,12 +81,12 @@ export default async function EventPage({
               (open ? (
                 <CancelRsvpButton slug={slug} rsvpId={mine.id} />
               ) : (
-                <p className="text-xs text-neutral-500">The reply-by date has passed. To cancel, please call the club office.</p>
+                <p className="text-xs text-muted">The reply-by date has passed. To cancel, please call the club office.</p>
               ))}
           </div>
         ) : open ? (
           left === 0 ? (
-            <p className="card mt-4 p-4 text-neutral-600">Sorry, this event is full.</p>
+            <p className="card mt-4 p-4 text-muted">Sorry, this event is full.</p>
           ) : (
             <RsvpForm
               slug={slug}
@@ -98,7 +99,7 @@ export default async function EventPage({
             />
           )
         ) : (
-          e.status === "open" && <p className="card mt-4 p-4 text-neutral-600">Replies for this event have closed.</p>
+          e.status === "open" && <p className="card mt-4 p-4 text-muted">Replies for this event have closed.</p>
         )}
       </div>
 
@@ -113,7 +114,7 @@ export default async function EventPage({
           <h2 className="hidden text-lg font-semibold print:block">Attendees: {e.taken}</h2>
           <div className="card mt-2 overflow-x-auto">
             <table className="w-full text-left text-sm">
-              <thead className="border-b border-neutral-200 text-neutral-500">
+              <thead className="border-b border-line text-muted">
                 <tr>
                   <th className="p-2">Member</th>
                   <th className="p-2">Family and guests</th>
@@ -127,13 +128,13 @@ export default async function EventPage({
                   <tr key={r.id}>
                     <td className="p-2">
                       <div className="font-medium">{r.member_name}</div>
-                      <div className="text-xs text-neutral-500">{r.phone}</div>
+                      <div className="text-xs text-muted">{r.phone}</div>
                     </td>
                     <td className="p-2">{[...r.family.map((f) => f.name), ...r.guests.map((g) => `${g} (guest)`)].join(", ") || "–"}</td>
                     <td className="p-2 text-right">{r.people}</td>
                     <td className="p-2 text-right">
                       {r.amount ? formatMoney(r.amount) : "–"}
-                      <div className="text-xs text-neutral-500">{r.pay === "online" ? "online" : "on bill"}</div>
+                      <div className="text-xs text-muted">{r.pay === "online" ? "online" : "on bill"}</div>
                     </td>
                     <td className="p-2 text-right print:hidden">
                       <CancelRsvpButton slug={slug} rsvpId={r.id} label="Remove" />
@@ -142,7 +143,7 @@ export default async function EventPage({
                 ))}
                 {!rsvps.length && (
                   <tr>
-                    <td className="p-3 text-neutral-500" colSpan={5}>No replies yet.</td>
+                    <td className="p-3 text-muted" colSpan={5}>No replies yet.</td>
                   </tr>
                 )}
               </tbody>

@@ -22,7 +22,7 @@ export default async function Range({
     return (
       <div className="mx-auto max-w-lg">
         <h1>Driving range</h1>
-        <p className="mt-3 text-neutral-600">Range booking is not open. Please ask at the desk.</p>
+        <p className="mt-3 text-muted">Range booking is not open. Please ask at the desk.</p>
       </div>
     );
   const dates = Array.from({ length: range.windowDays }, (_, i) => addDays(now.date, i));
@@ -37,7 +37,7 @@ export default async function Range({
   return (
     <div className="mx-auto max-w-lg">
       <h1>Driving range</h1>
-      <p className="mt-1 text-sm text-neutral-600">
+      <p className="mt-1 text-sm text-muted">
         {range.slotMin} minutes in a bay: {formatMoney(withGst(rangePrice(range, 0)))}
         {range.bucketPrice ? `, plus ${formatMoney(withGst(rangePrice({ ...range, slotPrice: 0 }, 1)))} a bucket of balls` : ""}
         {club.billing.gstRate ? " (incl. GST)" : ""}. Charged to your club bill.
@@ -49,7 +49,7 @@ export default async function Range({
             <li key={b.id} className="flex items-center justify-between gap-2 p-3">
               <div>
                 <div className="font-medium">{formatDate(b.play_date, "long")}, {formatTime(b.start_time)}</div>
-                <div className="text-sm text-neutral-500">
+                <div className="text-sm text-muted">
                   Bay {b.bay}
                   {b.buckets ? ` · ${b.buckets} ${b.buckets === 1 ? "bucket" : "buckets"}` : ""}
                 </div>
@@ -67,8 +67,8 @@ export default async function Range({
           const [wd, rest] = formatDate(d).split(", ");
           const on = d === date;
           return (
-            <Link key={d} href={q(d)} className={`flex min-w-16 flex-col items-center rounded-xl border px-3 py-2 text-sm ${on ? "border-brand bg-brand text-white" : "border-neutral-200 bg-white"}`}>
-              <span className={on ? "text-white/80" : "text-neutral-500"}>{d === now.date ? "Today" : wd}</span>
+            <Link key={d} href={q(d)} className={`flex min-w-16 flex-col items-center rounded-xl border px-3 py-2 text-sm ${on ? "border-brand bg-brand text-white" : "border-line bg-white"}`}>
+              <span className={on ? "text-white/80" : "text-muted"}>{d === now.date ? "Today" : wd}</span>
               <span className="whitespace-nowrap font-medium">{rest ?? wd}</span>
             </Link>
           );
@@ -76,21 +76,21 @@ export default async function Range({
       </div>
 
       {slots.length === 0 ? (
-        <p className="mt-6 text-neutral-600">The range is closed for the rest of the day. Pick another day.</p>
+        <p className="empty mt-6">The range is closed for the rest of the day. Pick another day.</p>
       ) : (
         <ul className="mt-4 grid grid-cols-3 gap-2 sm:grid-cols-4">
           {slots.map((t) => {
             const n = free(t);
             return n === 0 ? (
-              <li key={t} className="rounded-lg bg-neutral-100 p-2 text-center text-neutral-400">
+              <li key={t} className="rounded-lg bg-sunken/60 p-2 text-center text-faint">
                 <div className="font-medium">{formatTime(t)}</div>
                 <div className="text-xs">Full</div>
               </li>
             ) : (
               <li key={t}>
-                <Link href={q(date, t)} scroll={false} className={`block rounded-lg border p-2 text-center ${t === time ? "border-brand bg-brand text-white" : "border-neutral-200 bg-white hover:border-brand"}`}>
+                <Link href={q(date, t)} scroll={false} className={`block rounded-lg border p-2 text-center ${t === time ? "border-brand bg-brand text-white" : "border-line bg-white hover:border-brand"}`}>
                   <div className="font-medium">{formatTime(t)}</div>
-                  <div className={`text-xs ${t === time ? "text-white/80" : "text-neutral-500"}`}>{n} {n === 1 ? "bay" : "bays"} free</div>
+                  <div className={`text-xs ${t === time ? "text-white/80" : "text-muted"}`}>{n} {n === 1 ? "bay" : "bays"} free</div>
                 </Link>
               </li>
             );
@@ -103,7 +103,7 @@ export default async function Range({
           <input type="hidden" name="date" value={date} />
           <input type="hidden" name="time" value={time} />
           <div>
-            <div className="text-sm text-neutral-500">{formatDate(date, "long")}</div>
+            <div className="text-sm text-muted">{formatDate(date, "long")}</div>
             <div className="text-2xl font-semibold">{formatTime(time)}</div>
           </div>
           <div>

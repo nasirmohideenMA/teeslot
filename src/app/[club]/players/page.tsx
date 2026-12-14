@@ -34,10 +34,10 @@ export default async function Players({
       <ul className="card mt-3 divide-y divide-line">
         {list.slice(0, n).map((m) => (
           <li key={m.id}>
-            <Link href={`/${slug}/players/${m.id}`} className="flex min-h-14 items-center justify-between px-4 py-2 text-sm hover:bg-neutral-50">
+            <Link href={`/${slug}/players/${m.id}`} className="flex min-h-14 items-center justify-between px-4 py-2 text-sm hover:bg-canvas">
               <span>
                 <span className="font-medium">{m.name}</span>
-                <span className="text-neutral-500"> · {m.h ? `${m.h.rounds} round${m.h.rounds === 1 ? "" : "s"}` : "no rounds yet"}</span>
+                <span className="text-muted"> · {m.h ? `${m.h.rounds} round${m.h.rounds === 1 ? "" : "s"}` : "no rounds yet"}</span>
               </span>
               <span className="text-lg font-semibold">{formatIndex(m.h?.index ?? null)}</span>
             </Link>

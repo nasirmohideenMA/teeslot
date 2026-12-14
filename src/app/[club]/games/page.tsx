@@ -31,22 +31,22 @@ export default async function GamesPage({ params }: { params: Promise<{ club: st
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <div className="font-medium">{formatDate(g.play_date, "long")}</div>
-                    <div className="text-sm text-neutral-600">
+                    <div className="text-sm text-muted">
                       {formatTime(g.from_time)} to {formatTime(g.to_time)} · {g.holes} holes
                     </div>
                   </div>
-                  <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs ${full ? "bg-neutral-100 text-neutral-600" : "bg-green-50 text-green-800"}`}>
+                  <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs ${full ? "bg-sunken/60 text-muted" : "bg-brand-soft text-brand-dark"}`}>
                     {full ? "Full" : `${max - g.players.length} ${max - g.players.length === 1 ? "place" : "places"} left`}
                   </span>
                 </div>
                 {g.note && <p className="mt-2 text-sm">{g.note}</p>}
-                <p className="mt-2 text-sm text-neutral-600">
+                <p className="mt-2 text-sm text-muted">
                   {g.players.map((p) => (p.id === member.id ? "You" : p.name)).join(", ")}
                 </p>
                 <div className="mt-3 flex flex-wrap items-center gap-2">
                   {!inIt && !full && <GameButton slug={slug} postId={g.id} kind="join" />}
                   {inIt && b && (
-                    <Link href={`/${slug}/bookings/${b.id}`} className="text-sm font-medium text-green-800 underline">
+                    <Link href={`/${slug}/bookings/${b.id}`} className="text-sm font-medium text-brand-dark underline">
                       Booked for {formatTime(b.tee_time)}
                     </Link>
                   )}
@@ -72,14 +72,14 @@ export default async function GamesPage({ params }: { params: Promise<{ club: st
             <li key={p.id} className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
               <div className="min-w-0">
                 <div className="font-medium">{p.name}</div>
-                <div className="text-neutral-500">
+                <div className="text-muted">
                   {p.index != null ? `Handicap ${formatIndex(p.index)}` : "No handicap yet"}
                   {p.usualMinutes != null ? ` · usually ${formatTime(fromMinutes(Math.round(p.usualMinutes / 10) * 10))}` : ""}
                 </div>
               </div>
               {p.phone && (
                 <a
-                  className="shrink-0 text-green-700 underline"
+                  className="shrink-0 text-brand underline"
                   target="_blank"
                   rel="noreferrer"
                   href={`https://wa.me/91${p.phone}?text=${encodeURIComponent(`Hi ${p.name.split(" ")[0]}, fancy a game at ${club.name}? – ${member.name}`)}`}

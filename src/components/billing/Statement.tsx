@@ -25,7 +25,7 @@ export default function Statement({
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <div className="font-medium">{c.description}</div>
-            <div className="text-xs text-neutral-500">
+            <div className="text-xs text-muted">
               <Link href={`/${slug}/invoices/${c.id}`} className="underline">{c.doc_no}</Link>
               {" · "}
               {new Date(c.created_at).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" })}
@@ -34,7 +34,7 @@ export default function Statement({
             </div>
             {actions?.(c)}
           </div>
-          <div className={`whitespace-nowrap font-medium ${c.total < 0 ? "text-green-700" : ""}`}>
+          <div className={`whitespace-nowrap font-medium ${c.total < 0 ? "text-brand" : ""}`}>
             {c.total < 0 ? `− ${formatMoney(-c.total)}` : formatMoney(c.total)}
           </div>
         </div>
@@ -47,19 +47,19 @@ export default function Statement({
         <div className="flex items-start justify-between gap-3">
           <div>
             <div className="font-medium">Payment · {METHOD[p.method] ?? p.method}</div>
-            <div className="text-xs text-neutral-500">
+            <div className="text-xs text-muted">
               {new Date(p.created_at).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" })}
               {p.reference ? ` · ${p.reference}` : ""}
               {p.recorded_by_name && p.method !== "online" ? ` · by ${p.recorded_by_name}` : ""}
             </div>
           </div>
-          <div className="whitespace-nowrap font-medium text-green-700">− {formatMoney(p.amount)}</div>
+          <div className="whitespace-nowrap font-medium text-brand">− {formatMoney(p.amount)}</div>
         </div>
       ),
     })),
   ].sort((a, b) => String(b.at).localeCompare(String(a.at)));
 
-  if (!rows.length) return <p className="mt-3 text-sm text-neutral-600">Nothing on this account yet.</p>;
+  if (!rows.length) return <p className="mt-3 text-sm text-muted">Nothing on this account yet.</p>;
   return (
     <ul className="card mt-3 divide-y divide-neutral-100">
       {rows.map((r) => (

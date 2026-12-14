@@ -20,27 +20,27 @@ export default async function Payments({ params }: { params: Promise<{ club: str
     <div className="mx-auto max-w-lg">
       <h1>Payments</h1>
       <div className="card mt-4 p-4">
-        <div className="text-sm text-neutral-500">To pay</div>
+        <div className="text-sm text-muted">To pay</div>
         <div className="text-3xl font-semibold">{formatMoney(due)}</div>
-        {due > 0 && !online && <p className="mt-1 text-sm text-neutral-600">Please pay at the club desk by cash, UPI or card.</p>}
+        {due > 0 && !online && <p className="mt-1 text-sm text-muted">Please pay at the club desk by cash, UPI or card.</p>}
       </div>
       <ul className="card mt-4 divide-y divide-neutral-100">
         {fees.map((f) => (
           <li key={f.id} className="flex flex-wrap items-center justify-between gap-2 p-3">
             <div>
               <div className="text-sm font-medium">{f.description}</div>
-              <div className="text-xs text-neutral-500">
+              <div className="text-xs text-muted">
                 {formatDate(f.created_at)} · {STATUS[f.status]}
                 {f.gst ? ` · includes GST ${formatMoney(f.gst)}` : ""}
               </div>
             </div>
             <div className="flex items-center gap-2">
-              <span className={`font-medium ${f.status === "void" ? "text-neutral-400 line-through" : ""}`}>{formatMoney(f.total)}</span>
+              <span className={`font-medium ${f.status === "void" ? "text-faint line-through" : ""}`}>{formatMoney(f.total)}</span>
               {f.status === "due" && online && <PayFeeOnline slug={slug} feeId={f.id} />}
             </div>
           </li>
         ))}
-        {!fees.length && <li className="p-3 text-sm text-neutral-500">Nothing yet.</li>}
+        {!fees.length && <li className="p-3 text-sm text-muted">Nothing yet.</li>}
       </ul>
     </div>
   );
