@@ -42,3 +42,29 @@ test("daysBetween counts whole days", async () => {
   assert.equal(daysBetween("2026-12-14", "2026-12-14"), 0);
   assert.equal(daysBetween("2026-02-27", "2026-03-01"), 2);
 });
+
+test("weather helpers read MET Norway answers", async () => {
+  const { parseMet, skyWords, compass, gridCentre } = await import("../src/lib/weather");
+  assert.equal(compass(0), "N");
+  assert.equal(compass(315), "NW");
+  assert.equal(compass(-90), "W");
+  assert.equal(skyWords("partlycloudy_day"), "Partly cloudy");
+  assert.equal(skyWords("rainshowersandthunder_night"), "Showers and thunder");
+  assert.equal(skyWords("lightsnow"), "Light snow");
+  const w = parseMet({
+    properties: {
+      timeseries: [
+        {
+          time: "2026-12-14T18:00:00Z",
+          data: {
+            instant: { details: { air_temperature: 26.4, relative_humidity: 78.2, wind_speed: 3.1, wind_from_direction: 300 } },
+            next_1_hours: { summary: { symbol_code: "fair_night" } },
+          },
+        },
+      ],
+    },
+  });
+  assert.deepEqual(w, { temp: 26, humidity: 78, windKmh: 11, windFrom: "NW", sky: "Fair", symbol: "fair_night", at: "2026-12-14T18:00:00Z" });
+  assert.equal(parseMet({}), null);
+  assert.deepEqual(gridCentre({ west: 74.89, north: 12.93, step: 0.0002777778, cols: 33, rows: 33 }), { lat: 12.9254, lng: 74.8946 });
+});

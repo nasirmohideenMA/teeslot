@@ -15,6 +15,7 @@ import { listNotices } from "@/lib/extras-data";
 import { sortNotices } from "@/lib/extras";
 import { myEventIds, upcomingEvents } from "@/lib/events-data";
 import { courseHeights } from "@/lib/course-data";
+import { courseWeather } from "@/lib/weather-data";
 import { landingFor, landingLabel } from "@/lib/permissions";
 import { db } from "@/lib/db";
 import Icon from "@/components/ui/Icon";
@@ -78,6 +79,7 @@ export default async function Home({
   const notices = sortNotices(allNotices, now.date);
   const balance = account.status.balance;
   const altitude = medianHeight(heights);
+  const weather = await courseWeather(club.id, heights);
   const greeting = now.minutes < 12 * 60 ? "Good morning" : now.minutes < 17 * 60 ? "Good afternoon" : "Good evening";
   const memberNo = (member as { member_no?: string | null }).member_no;
   const c = `/${slug}`;
@@ -257,15 +259,43 @@ export default async function Home({
         </Panel>
       )}
 
-      {altitude != null && (
-        <section className="card flex items-center gap-4 p-4" data-testid="home-weather">
-          <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-brand-soft text-brand">
-            <Icon name="sun" className="size-5" />
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="eyebrow block text-muted">On the course</span>
-            <span className="block font-medium">Altitude about {altitude} m</span>
-          </span>
+      {(weather || altitude != null) && (
+        <section className="card p-4" data-testid="home-weather">
+          <span className="eyebrow block text-muted">On the course</span>
+          {weather ? (
+            <div className="mt-2 flex items-center gap-4">
+              <span className="flex size-12 shrink-0 items-center justify-center rounded-full bg-brand-soft text-brand">
+                <Icon name="sun" className="size-6" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="num block text-[1.75rem] leading-none font-semibold tracking-tight">{weather.temp}°C</span>
+                <span className="mt-1 block truncate text-sm text-muted">{weather.sky}</span>
+              </span>
+            </div>
+          ) : null}
+          <dl className={`num grid grid-cols-3 gap-2 text-sm ${weather ? "mt-4 border-t border-line/70 pt-3" : "mt-2"}`}>
+            {weather && (
+              <>
+                <div>
+                  <dt className="text-xs text-muted">Humidity</dt>
+                  <dd className="font-semibold">{weather.humidity}%</dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-muted">Wind</dt>
+                  <dd className="font-semibold">
+                    {weather.windKmh} km/h {weather.windKmh > 0 ? weather.windFrom : ""}
+                  </dd>
+                </div>
+              </>
+            )}
+            {altitude != null && (
+              <div>
+                <dt className="text-xs text-muted">Altitude</dt>
+                <dd className="font-semibold">{altitude} m</dd>
+              </div>
+            )}
+          </dl>
+          {weather && <p className="mt-3 text-[0.6875rem] text-faint">Weather: MET Norway</p>}
         </section>
       )}
     </div>

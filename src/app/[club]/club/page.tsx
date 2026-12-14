@@ -99,6 +99,8 @@ async function MemberClub({
     { href: `${c}/club/lessons`, title: "Lessons", icon: "lessons" },
     { href: `${c}/club/academy`, title: "Academy", icon: "academy" },
     ...(range ? [{ href: `${c}/club/range`, title: "Range", icon: "target" as const }] : []),
+    { href: `${c}/players`, title: "Handicaps", icon: "chart" },
+    { href: `${c}/sponsor`, title: "Proposals", icon: "doc" },
     ...(coach ? [{ href: `${c}/club/coach`, title: "Coaching", icon: "flag" as const }] : []),
   ];
 
@@ -192,7 +194,7 @@ async function MemberClub({
           </Link>
         </div>
 
-        <nav aria-label="More" className={`grid gap-2 ${quiet.length > 4 ? "grid-cols-5" : "grid-cols-4"}`}>
+        <nav aria-label="More" className={`grid gap-2 ${quiet.length % 3 === 0 ? "grid-cols-3" : quiet.length === 5 ? "grid-cols-5" : "grid-cols-4"}`}>
           {quiet.map((q) => (
             <Link key={q.href} href={q.href} className="card flex flex-col items-center gap-1.5 px-1 py-3 text-center transition active:scale-[0.97]">
               <Icon name={q.icon} className="size-6 text-brand" />
