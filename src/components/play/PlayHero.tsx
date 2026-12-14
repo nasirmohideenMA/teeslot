@@ -11,7 +11,7 @@ export default function PlayHero({
 }) {
   if (active)
     return (
-      <Link href={`/${slug}/course/${active.next}`} className="flex items-center justify-between gap-3 rounded-2xl bg-brand p-4 text-white shadow-sm" data-testid="play-hero">
+      <Link href={`/${slug}/course/${active.next}`} className="flex items-center justify-between gap-3 card-hero p-5" data-testid="play-hero">
         <span>
           <span className="block text-lg font-semibold">Carry on playing</span>
           <span className="text-sm text-white/80">
@@ -23,7 +23,7 @@ export default function PlayHero({
       </Link>
     );
   return (
-    <Link href={`/${slug}/play`} className="flex items-center justify-between gap-3 rounded-2xl bg-brand p-4 text-white shadow-sm" data-testid="play-hero">
+    <Link href={`/${slug}/play`} className="flex items-center justify-between gap-3 card-hero p-5" data-testid="play-hero">
       <span>
         <span className="block text-lg font-semibold">Play a round</span>
         <span className="text-sm text-white/80">Hole maps, distances and your group&apos;s scores</span>

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import BackLink from "@/components/ui/BackLink";
 import { requirePermission } from "@/lib/data";
 import { baseUrl, checkinCode } from "@/lib/booking-data";
 import { formatDate } from "@/lib/time";
@@ -13,7 +13,7 @@ export default async function CheckinQr({ params }: { params: Promise<{ club: st
   return (
     <div className="mx-auto max-w-md text-center">
       <div className="mb-3 flex items-center justify-between print:hidden">
-        <Link href={`/${slug}/staff`} className="inline-flex min-h-11 items-center text-sm text-muted">← Tee sheet</Link>
+        <BackLink href={`/${slug}/staff`} label="Tee sheet" />
         <PrintButton />
       </div>
       <div className="card px-6 py-8 print:border-0 print:shadow-none">

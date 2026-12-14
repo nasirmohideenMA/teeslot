@@ -21,7 +21,7 @@ export default async function EventsPage({ params }: { params: Promise<{ club: s
       <div className="flex items-start justify-between gap-3">
         <div>
           <h1>Events</h1>
-          <p className="text-sm text-neutral-600">
+          <p className="text-sm text-muted">
             <Link href={`/${slug}/leagues`} className="underline">Order of merit and interclub matches</Link>
           </p>
         </div>
@@ -32,7 +32,7 @@ export default async function EventsPage({ params }: { params: Promise<{ club: s
         {events.map((e) => (
           <EventCard key={e.id} slug={slug} e={e} going={mine.has(e.id)} today={now.date} />
         ))}
-        {!events.length && <li className="card p-4 text-neutral-600">No events coming up. Check back soon.</li>}
+        {!events.length && <li className="card p-4 text-muted">No events coming up. Check back soon.</li>}
       </ul>
 
       {past.length > 0 && (
@@ -43,7 +43,7 @@ export default async function EventsPage({ params }: { params: Promise<{ club: s
               <li key={e.id}>
                 <Link href={`/${slug}/events/${e.id}`} className="flex justify-between gap-2 p-3 text-sm">
                   <span>{e.title}</span>
-                  <span className="text-neutral-500">{formatDate(e.event_date)} · {e.taken} came</span>
+                  <span className="text-muted">{formatDate(e.event_date)} · {e.taken} came</span>
                 </Link>
               </li>
             ))}
@@ -61,19 +61,19 @@ function EventCard({ slug, e, going, today }: { slug: string; e: ClubEvent; goin
       <Link href={`/${slug}/events/${e.id}`} className="card block p-4 hover:border-brand">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <div className="text-sm text-neutral-500">
+            <div className="text-sm text-muted">
               {formatDate(e.event_date, "long")}, {formatTime(e.start_time)}
             </div>
             <div className="text-lg font-semibold">{e.title}</div>
-            {e.venue && <div className="text-sm text-neutral-600">{e.venue}</div>}
+            {e.venue && <div className="text-sm text-muted">{e.venue}</div>}
           </div>
           {e.status === "cancelled" ? (
-            <span className="shrink-0 rounded-full bg-neutral-100 px-2 py-0.5 text-xs text-neutral-600">Cancelled</span>
+            <span className="shrink-0 rounded-full bg-sunken/60 px-2 py-0.5 text-xs text-muted">Cancelled</span>
           ) : going ? (
-            <span className="shrink-0 rounded-full bg-green-50 px-2 py-0.5 text-xs font-medium text-green-800">You&apos;re going</span>
+            <span className="shrink-0 rounded-full bg-brand-soft px-2 py-0.5 text-xs font-medium text-brand-dark">You&apos;re going</span>
           ) : null}
         </div>
-        <div className="mt-2 flex flex-wrap gap-x-3 text-sm text-neutral-600">
+        <div className="mt-2 flex flex-wrap gap-x-3 text-sm text-muted">
           <span>{e.price_member ? `${formatMoney(e.price_member)} per member` : "Free for members"}</span>
           {e.capacity > 0 && <span>{left === 0 ? "Full" : `${left} places left`}</span>}
           {e.status === "open" && <span>{today <= e.rsvp_by ? `Reply by ${formatDate(e.rsvp_by)}` : "Replies closed"}</span>}

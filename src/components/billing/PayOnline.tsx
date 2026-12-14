@@ -65,7 +65,7 @@ export default function PayOnline({ slug, due, feePct }: { slug: string; due: nu
         </button>
       </div>
       {feePct > 0 && (
-        <p className="text-xs text-neutral-500">
+        <p className="text-xs text-muted">
           A {feePct}% convenience fee (₹{fee.toLocaleString("en-IN")}) is added by the payment gateway.
         </p>
       )}

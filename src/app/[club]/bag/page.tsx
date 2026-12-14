@@ -9,7 +9,7 @@ export default async function BagPage({ params }: { params: Promise<{ club: stri
   return (
     <div className="mx-auto max-w-lg">
       <h1 className="text-xl font-semibold">My bag</h1>
-      <p className="text-sm text-neutral-600">Tick the clubs you carry and how far each goes. The course map uses them to suggest a club.</p>
+      <p className="text-sm text-muted">Tick the clubs you carry and how far each goes. The course map uses them to suggest a club.</p>
       <BagForm slug={slug} initial={bag} shots={shots} />
     </div>
   );
