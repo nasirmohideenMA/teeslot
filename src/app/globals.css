@@ -232,3 +232,6 @@ details.fold[open] > summary::after {
   line-height: 1.3;
   background: rgb(255 255 255 / 0.6);
 }
+.rail-item {
+  @apply flex min-h-14 flex-col items-center justify-center gap-1 px-1 py-2 text-[10px] leading-none font-semibold text-ink-soft active:bg-sunken;
+}

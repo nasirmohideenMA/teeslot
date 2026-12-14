@@ -368,6 +368,16 @@ export function clubFromBag(metres: number | null | undefined, bag: BagClub[]): 
   return (clubs.find((c) => c.yards >= yards - 4) ?? clubs[clubs.length - 1]).name;
 }
 
+/**
+ * Whether a distance can be reached in one full shot with the player's longest club (a few yards' grace).
+ * Beyond that a club for the whole distance would mislead (e.g. "Driver" for 429 yards).
+ */
+export function inReach(metres: number | null | undefined, bag: BagClub[]): boolean {
+  if (metres == null || !Number.isFinite(metres)) return false;
+  const longest = Math.max(0, ...bag.filter((c) => c.inBag && c.name !== "Putter").map((c) => c.yards));
+  return metres / 0.9144 <= longest + 4;
+}
+
 /** The club for a distance, for a player whose 7 iron carries `sevenIron` yards and who carries the standard bag. */
 export function suggestClub(metres: number | null | undefined, sevenIron = DEFAULT_SEVEN_IRON): string | null {
   return clubFromBag(metres, defaultBag(sevenIron));

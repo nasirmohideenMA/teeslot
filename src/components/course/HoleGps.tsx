@@ -12,6 +12,7 @@ import {
   holeDistances,
   HAZARD_TYPES,
   clubFromBag,
+  inReach,
   playsLike,
   type BagClub,
   type HeightGrid,
@@ -138,7 +139,8 @@ export default function HoleGps({
   const hazards = [...dist.hazards].sort((a, b) => a.distance - b.distance);
   // Uphill plays longer, downhill shorter; the club is picked for the distance it plays.
   const plays = playsLike(dist.middle, dist.origin, middle, heights, wind);
-  const club = clubFromBag(plays?.metres ?? dist.middle, bag);
+  // A club only when the green can be reached in one shot: "Driver" for 429 yards would mislead.
+  const club = inReach(plays?.metres ?? dist.middle, bag) ? clubFromBag(plays?.metres ?? dist.middle, bag) : null;
   // Playing points for a par 4 or 5: the player's own (dragged on the map, kept on this phone) or worked out from the bag.
   // Anything going wrong here only hides the plan; the rest of the screen is unchanged.
   const teeKey = planKey(slug, hole.hole, hole.tees[0]?.name ?? "tee");
@@ -162,7 +164,7 @@ export default function HoleGps({
     setSaved(null);
   };
   const playsToPoint = measure && tapped ? playsLike(measure.toPoint, dist.origin, tapped, heights, wind) : null;
-  const clubToPoint = measure ? clubFromBag(playsToPoint?.metres ?? measure.toPoint, bag) : null;
+  const clubToPoint = measure && inReach(playsToPoint?.metres ?? measure.toPoint, bag) ? clubFromBag(playsToPoint?.metres ?? measure.toPoint, bag) : null;
   // Optional shot marking: only on the course with live GPS.
   const live = !dist.fromTee && good != null;
   const shots = useShots(slug, memberId, hole, today, live ? good : null);
@@ -171,7 +173,7 @@ export default function HoleGps({
   const next = n < 18 ? n + 1 : 1;
   const mapped = new Set(holes.map((h) => h.hole));
   const [more, setMore] = useState(false);
-  const [gpsInfo, setGpsInfo] = useState(false);
+  const [tip, setTip] = useState<"gps" | "wind" | null>(null);
   // The map fills the phone: nothing behind it should scroll while it is open.
   useEffect(() => {
     const html = document.documentElement;
@@ -184,6 +186,7 @@ export default function HoleGps({
   useEffect(() => {
     setTapped(null);
     setMore(false);
+    setTip(null);
   }, [n]);
 
   const status = dist.fromTee
@@ -193,7 +196,7 @@ export default function HoleGps({
         ? `You're not at the course, so distances are from the ${hole.tees[0]?.name ?? ""} tee.`
         : (gpsError ?? "Finding your location… distances are from the tee for now.")
     : `Live GPS ±${Math.round(good!.accuracy)} m`;
-  const gpsShort = dist.fromTee ? (gpsError?.startsWith("Location is blocked") ? "Location off" : "From tee") : `GPS ±${Math.round(good!.accuracy)} m`;
+  const gpsShort = dist.fromTee ? (gpsError?.startsWith("Location is blocked") ? "Off" : "Tee") : `±${Math.round(good!.accuracy)}m`;
   const si = scoreSi?.[n - 1] ?? null;
   const showShots = live || shots.marks.length > 0;
   const hasBar = !!(scorePar && scoreSi);
@@ -235,12 +238,6 @@ export default function HoleGps({
             </div>
             <BarArrow href={`/${slug}/course/${next}`} label="Next hole" show={mapped.has(next)} dir="next" />
           </div>
-          <button type="button" aria-label="Plan, hazards and settings" className="float-btn pointer-events-auto flex-col" onClick={() => setMore(true)} data-testid="hole-more">
-            <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden>
-              <path d="M5 7h14M5 12h14M5 17h9" />
-            </svg>
-            <span className="text-[10px] leading-none font-semibold">More</span>
-          </button>
         </div>
         <div className="mt-2 flex flex-wrap justify-center gap-2">
           {hole.source === "estimate" && (
@@ -264,8 +261,8 @@ export default function HoleGps({
         </div>
       </div>
 
-      {/* Left: distances to the green, GPS, wind. */}
-      <div className={`pointer-events-none absolute left-3 z-20 w-[7.25rem] space-y-2 ${above}`}>
+      {/* Left: distances to the green, and what the middle plays like. */}
+      <div className={`pointer-events-none absolute left-3 z-20 w-[7.25rem] ${above}`}>
         <div className="pointer-events-auto rounded-[var(--radius-card)] bg-white/95 px-2.5 pt-2 pb-2.5 text-center shadow-[var(--shadow-raised)] backdrop-blur-xl" data-testid="green-distances">
           <EdgeRow label="Back" m={dist.back} unit={unit} />
           <div className="my-0.5">
@@ -276,37 +273,46 @@ export default function HoleGps({
             <span className="text-[10px] font-semibold tracking-wider text-brand uppercase">Middle · {unit}</span>
           </div>
           <EdgeRow label="Front" m={dist.front} unit={unit} />
-          {club && (
-            <div className="mt-2 border-t border-line pt-2 text-xs leading-snug" data-testid="club">
-              <div className="font-semibold text-brand">{club}</div>
-              {plays && (
-                <div className="text-muted" data-testid="plays-like">
-                  Plays <strong className="num text-ink">{formatDistance(plays.metres, unit)}</strong>
-                </div>
-              )}
+          {plays && Math.abs(plays.metres - (dist.middle ?? 0)) >= 0.9144 && (
+            <div className="mt-2 border-t border-line pt-1.5" data-testid="plays-like">
+              <span className="block text-[10px] font-semibold tracking-wider text-muted uppercase">Plays like</span>
+              <span className="num text-[1.375rem] leading-tight font-bold text-ink">{formatDistance(plays.metres, unit).split(" ")[0]}</span>
             </div>
           )}
         </div>
-        <div className="relative">
-          <button
-            type="button"
-            className="pointer-events-auto inline-flex min-h-8 items-center gap-1.5 rounded-full bg-white/95 px-3 text-xs font-semibold shadow-[var(--shadow-raised)]"
-            onClick={() => setGpsInfo((v) => !v)}
-            aria-expanded={gpsInfo}
-            data-testid="gps-badge"
-          >
-            <span className={`size-2 shrink-0 rounded-full ${dist.fromTee ? "bg-amber-400" : "bg-green-500"}`} aria-hidden />
-            {gpsShort}
-          </button>
-          {gpsInfo && (
-            <p className="pointer-events-auto absolute bottom-0 left-full ml-2 w-56 rounded-[var(--radius-control)] bg-neutral-900/90 p-3 text-xs leading-snug text-white shadow-lg" data-testid="gps-status" onClick={() => setGpsInfo(false)}>
-              {status}
-            </p>
-          )}
-        </div>
-        {wind && hole.tees[0] && middle && <WindBox wind={wind} temp={temp} from={hole.tees[0]} to={middle} />}
       </div>
 
+      {/* Right: a slim strip of controls. */}
+      <div className="pointer-events-none absolute top-1/2 right-3 z-20 -translate-y-1/2">
+        <div className="pointer-events-auto flex w-[3.75rem] flex-col items-stretch divide-y divide-line/80 overflow-hidden rounded-full bg-white/95 py-1.5 shadow-[var(--shadow-raised)] backdrop-blur-xl" data-testid="rail">
+          {wind && hole.tees[0] && middle && (
+            <WindItem wind={wind} from={hole.tees[0]} to={middle} onClick={() => setTip(tip === "wind" ? null : "wind")} open={tip === "wind"} />
+          )}
+          <button type="button" className="rail-item" onClick={() => setTip(tip === "gps" ? null : "gps")} aria-expanded={tip === "gps"} aria-label={status} data-testid="gps-badge">
+            <svg viewBox="0 0 24 24" className={`size-6 ${dist.fromTee ? "text-amber-500" : "text-green-600"}`} fill="currentColor" aria-hidden>
+              <rect x="3" y="15" width="4" height="6" rx="1" />
+              <rect x="10" y="10" width="4" height="11" rx="1" opacity={dist.fromTee ? 0.3 : 1} />
+              <rect x="17" y="4" width="4" height="17" rx="1" opacity={dist.fromTee ? 0.3 : 1} />
+            </svg>
+            <span className="num">{gpsShort}</span>
+          </button>
+          <button type="button" className="rail-item" aria-label="Plan, hazards and settings" onClick={() => setMore(true)} data-testid="hole-more">
+            <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden>
+              <path d="M5 7h14M5 12h14M5 17h9" />
+            </svg>
+            <span>More</span>
+          </button>
+        </div>
+        {tip && (
+          <p
+            className="pointer-events-auto absolute top-1/2 right-full mr-2 w-56 -translate-y-1/2 rounded-[var(--radius-control)] bg-neutral-900/90 p-3 text-sm leading-snug text-white shadow-lg"
+            data-testid={tip === "gps" ? "gps-status" : "wind-info"}
+            onClick={() => setTip(null)}
+          >
+            {tip === "gps" ? status : wind && hole.tees[0] && middle ? windText(wind, temp, hole.tees[0], middle) : ""}
+          </p>
+        )}
+      </div>
       {showShots && (
         <div className="absolute inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+5.5rem)] z-20">
           <div className="mx-auto max-w-2xl overflow-hidden rounded-[var(--radius-card)] shadow-[var(--shadow-raised)]">
@@ -672,34 +678,38 @@ function MoreSheet({ title, onClose, children }: { title: string; onClose: () =>
  * Forecast wind for the area, drawn for this hole as the map shows it (tee at the bottom, green at the top):
  * the arrow points the way the wind blows. Speed is rounded to 5 km/h; it is a forecast, not a reading on the course.
  */
-function WindBox({ wind, temp, from, to }: { wind: Wind; temp: number | null; from: LatLng; to: LatLng }) {
+function WindItem({ wind, from, to, onClick, open }: { wind: Wind; from: LatLng; to: LatLng; onClick: () => void; open: boolean }) {
   const turn = (wind.fromDeg + 180 - bearing(from, to) + 360) % 360;
   const kmh = Math.round(wind.kmh / 5) * 5;
-  const word = windWord(wind, from, to);
-  const calm = word === "Calm";
+  const calm = windWord(wind, from, to) === "Calm";
   return (
-    <div
-      className="pointer-events-auto flex flex-col items-center rounded-[var(--radius-card)] bg-white/95 px-2 pt-2.5 pb-2 text-center shadow-[var(--shadow-raised)] backdrop-blur-xl"
-      data-testid="wind"
-      aria-label={`Wind ${calm ? "calm" : `${kmh} km/h, ${word}`}${temp != null ? `, ${temp} degrees` : ""}`}
-    >
-      <span className="flex size-12 items-center justify-center rounded-full bg-brand text-white" aria-hidden>
+    <button type="button" className="rail-item" onClick={onClick} aria-expanded={open} aria-label={`Wind ${calm ? "calm" : `${kmh} km/h, ${windWord(wind, from, to)}`}`} data-testid="wind">
+      <span className="flex size-10 items-center justify-center rounded-full bg-brand text-white" aria-hidden>
         {calm ? (
-          <span className="text-sm font-bold">0</span>
+          <span className="text-[11px] font-bold">Calm</span>
         ) : (
-          <svg viewBox="0 0 24 24" className="size-8" style={{ transform: `rotate(${turn}deg)` }} fill="none" stroke="currentColor" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round">
+          <svg viewBox="0 0 24 24" className="size-7" style={{ transform: `rotate(${turn}deg)` }} fill="none" stroke="currentColor" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round">
             <path d="M12 20V4M6 10l6-6 6 6" />
           </svg>
         )}
       </span>
-      <b className="num mt-1.5 text-lg leading-none">
-        {calm ? "Calm" : kmh}
-        {!calm && <span className="ml-0.5 text-[11px] font-semibold text-muted">km/h</span>}
-      </b>
-      <span className="mt-0.5 text-[11px] leading-tight font-medium text-ink-soft">{calm ? "No wind" : word.replace("From the ", "From ").replace("from the ", "from ")}</span>
-      {temp != null && <span className="text-[11px] leading-tight text-muted">{temp}°C</span>}
-    </div>
+      {!calm && (
+        <span className="num leading-none">
+          <b className="text-sm text-ink">{kmh}</b>
+          <span className="block text-[9px]">km/h</span>
+        </span>
+      )}
+    </button>
   );
+}
+
+/** The wind in words, for the tip next to the strip: "Wind 10 km/h, from the left. 25°C." */
+function windText(wind: Wind, temp: number | null, from: LatLng, to: LatLng): string {
+  const word = windWord(wind, from, to);
+  const kmh = Math.round(wind.kmh / 5) * 5;
+  const said = word.replace("Into", "into you").replace("Helping", "behind you").replace("From the", "from the");
+  const how = word === "Calm" ? "Calm, almost no wind." : `Wind ${kmh} km/h, ${said}.`;
+  return `${how}${temp != null ? ` ${temp}°C.` : ""} Forecast for the course; the arrow shows where it blows on this hole.`;
 }
 
 /** What made up a plays-like number, in the player's unit: "wind +11, downhill −16". */
