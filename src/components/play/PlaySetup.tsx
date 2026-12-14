@@ -92,7 +92,7 @@ export default function PlaySetup({
       )}
       <Choice label="Tees">
         {tees.map((t) => (
-          <Chip key={t.id} on={tee === t.id} onClick={() => setTee(t.id)}>{t.name}</Chip>
+          <TeeChip key={t.id} name={t.name} on={tee === t.id} onClick={() => setTee(t.id)} />
         ))}
       </Choice>
       <Choice label="Holes">
@@ -214,3 +214,30 @@ function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; chi
   );
 }
 
+
+// Pastel colours for tee names; the chosen tee gets a strong border and a tick.
+const TEE_COLOURS: Record<string, { bg: string; ink: string; edge: string }> = {
+  blue: { bg: "#dbeafe", ink: "#1e3a8a", edge: "#3b82f6" },
+  red: { bg: "#fee2e2", ink: "#7f1d1d", edge: "#ef4444" },
+  white: { bg: "#ffffff", ink: "#1c1f1d", edge: "#737373" },
+  yellow: { bg: "#fef9c3", ink: "#713f12", edge: "#eab308" },
+  gold: { bg: "#fef3c7", ink: "#78350f", edge: "#d97706" },
+  black: { bg: "#e5e5e5", ink: "#171717", edge: "#171717" },
+  green: { bg: "#dcfce7", ink: "#14532d", edge: "#22c55e" },
+};
+
+function TeeChip({ name, on, onClick }: { name: string; on: boolean; onClick: () => void }) {
+  const c = TEE_COLOURS[name.trim().toLowerCase().split(" ")[0]] ?? TEE_COLOURS.green;
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      onClick={onClick}
+      className={`min-h-11 flex-1 rounded-xl border-2 px-3 text-sm font-semibold transition-opacity ${on ? "shadow-sm" : "opacity-55"}`}
+      style={{ background: c.bg, color: c.ink, borderColor: on ? c.edge : "transparent" }}
+    >
+      {on && <span aria-hidden>✓ </span>}
+      {name}
+    </button>
+  );
+}
