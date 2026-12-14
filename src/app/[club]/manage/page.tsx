@@ -67,7 +67,7 @@ export default async function ManagePage({ params }: { params: Promise<{ club: s
   return (
     <div className="mx-auto max-w-lg sm:max-w-2xl">
       <header className="mb-5">
-        <p className="text-xs font-semibold tracking-wide text-brand uppercase">{formatDate(now.date, "long")}</p>
+        <p className="eyebrow text-brand">{formatDate(now.date, "long")}</p>
         <h1 className="mt-1">Manage</h1>
       </header>
       {glance && <GlanceCard slug={slug} g={glance} today={now.date} desk={can(member, "teesheet")} money={can(member, "billing")} />}

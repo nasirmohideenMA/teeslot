@@ -138,7 +138,7 @@ export default async function Dashboard({ params }: { params: Promise<{ club: st
 function Stat({ label, value, sub }: { label: string; value: string; sub: string }) {
   return (
     <div className="card p-4">
-      <div className="text-[0.6875rem] font-semibold tracking-wide text-muted uppercase">{label}</div>
+      <div className="eyebrow text-muted">{label}</div>
       <div className="mt-1 truncate text-[1.625rem] leading-tight font-semibold tracking-tight tabular-nums">{value}</div>
       <div className="truncate text-xs text-muted">{sub}</div>
     </div>

@@ -63,7 +63,7 @@ export default async function MembersAdmin({
         {list.map((m) => (
           <li key={m.id} className={m.active ? "" : "text-neutral-400"}>
             <details className="fold group">
-              <summary className="!min-h-16 px-4 py-3 !font-normal after:!border-neutral-300">
+              <summary className="!min-h-16 px-4 py-3 !font-normal">
                 <span className="flex min-w-0 flex-1 items-center gap-3">
                   <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-brand-soft text-sm font-semibold text-brand">
                     {initials(m.name)}
@@ -81,7 +81,7 @@ export default async function MembersAdmin({
                   </span>
                 </span>
               </summary>
-              <div className="space-y-3 border-t border-line bg-neutral-50/60 px-4 py-4 text-sm">
+              <div className="space-y-3 border-t border-line bg-canvas/60 px-4 py-4 text-sm">
                 {m.family_of && <div className="text-xs text-muted">Family of {byId.get(m.family_of)?.name ?? "?"}</div>}
                 {m.active && (
                   <form action={setPermissions.bind(null, slug, m.id)} className="grid grid-cols-2 gap-2">

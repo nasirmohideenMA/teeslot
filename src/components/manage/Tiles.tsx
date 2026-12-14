@@ -13,7 +13,7 @@ export function TileGroup({ title, tiles }: { title: string; tiles: Tile[] }) {
           <Link
             key={t.href}
             href={t.href}
-            className="card relative flex min-h-[6.5rem] flex-col items-center justify-center gap-2.5 px-2 py-4 text-center transition hover:border-brand/30 hover:shadow-sm active:scale-[0.98]"
+            className="card relative flex min-h-[6.5rem] flex-col items-center justify-center gap-2.5 px-2 py-4 text-center transition duration-150 ease-[var(--ease-out)] hover:border-brand/30 active:scale-[0.98]"
           >
             <span className="flex size-10 items-center justify-center rounded-full bg-brand-soft text-brand">
               <Icon name={t.icon} className="size-5" />
@@ -35,13 +35,13 @@ export function StatStrip({ stats }: { stats: { label: string; value: string; su
         const edge = `${i % 2 ? "border-l" : ""} ${i >= 2 ? "border-t sm:border-t-0" : ""} ${i === 2 ? "sm:border-l" : ""} border-line`;
         const body = (
           <>
-            <div className="text-[0.6875rem] font-semibold tracking-wide text-muted uppercase">{s.label}</div>
+            <div className="eyebrow text-muted">{s.label}</div>
             <div className="mt-1 truncate text-[1.625rem] leading-tight font-semibold tracking-tight tabular-nums">{s.value}</div>
             <div className="truncate text-xs text-muted">{s.sub}</div>
           </>
         );
         return s.href ? (
-          <Link key={s.label} href={s.href} className={`block p-4 transition-colors hover:bg-neutral-50 ${edge}`}>
+          <Link key={s.label} href={s.href} className={`block p-4 transition-colors hover:bg-canvas/70 ${edge}`}>
             {body}
           </Link>
         ) : (
