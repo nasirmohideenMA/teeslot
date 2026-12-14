@@ -1,3 +1,4 @@
+import Icon from "@/components/ui/Icon";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { dayBlocks, dayBookings, requireMember } from "@/lib/data";
@@ -45,20 +46,20 @@ export default async function SlotPage({
 
   return (
     <div className="mx-auto max-w-lg">
-      <Link href={`/${slug}?date=${date}&tee=${tee}`} className="inline-flex min-h-11 items-center text-sm text-muted">← Back</Link>
+      <Link href={`/${slug}?date=${date}&tee=${tee}`} className="-ml-1 inline-flex min-h-11 items-center gap-1 text-sm text-muted hover:text-ink"><Icon name="back" className="size-4" />Back</Link>
       <div className="card mt-3 p-4">
-        <div className="text-sm text-neutral-500">{formatDate(date, "long")}</div>
+        <div className="text-sm text-muted">{formatDate(date, "long")}</div>
         <div className="text-2xl font-semibold">{formatTime(time)}</div>
-        <div className="text-sm text-neutral-600">
+        <div className="text-sm text-muted">
           Starting at hole {tee}
           {b ? ` · ${b.holes} holes` : ""}
         </div>
         {b && (
-          <ul className="mt-3 space-y-1 border-t border-neutral-100 pt-3">
+          <ul className="mt-3 space-y-1 border-t border-line/70 pt-3">
             {b.players.map((p) => (
               <li key={p.id} className="flex justify-between">
                 <span>{p.name}</span>
-                <span className="text-sm text-neutral-500">{p.is_guest ? "Guest" : p.member_id === b.booked_by ? "Host" : "Member"}</span>
+                <span className="text-sm text-muted">{p.is_guest ? "Guest" : p.member_id === b.booked_by ? "Host" : "Member"}</span>
               </li>
             ))}
             {Array.from({ length: Math.max(0, club.rules.maxPlayers - b.players.length) }, (_, i) => (
@@ -69,15 +70,15 @@ export default async function SlotPage({
       </div>
 
       {passed ? (
-        <p className="mt-4 text-neutral-600">This tee time has passed.</p>
+        <p className="mt-4 text-muted">This tee time has passed.</p>
       ) : block ? (
-        <p className="mt-4 text-neutral-600">This time is blocked: {block.reason}.</p>
+        <p className="mt-4 text-muted">This time is blocked: {block.reason}.</p>
       ) : res && !res.member_ids.includes(member.id) ? (
-        <p className="mt-4 text-neutral-600">This time is reserved for {res.group_name}.</p>
+        <p className="mt-4 text-muted">This time is reserved for {res.group_name}.</p>
       ) : (
         <div className="mt-4 space-y-3">
           {mine?.status === "offered" && (
-            <p className="rounded-lg bg-green-50 p-3 text-green-800">A spot is held for you until {until}. Take it now!</p>
+            <p className="rounded-lg bg-brand-soft p-3 text-brand-dark">A spot is held for you until {until}. Take it now!</p>
           )}
           {open > 0 && !b && (
             <Link href={`/${slug}/book?date=${date}&time=${time}&tee=${tee}`} className="btn w-full">

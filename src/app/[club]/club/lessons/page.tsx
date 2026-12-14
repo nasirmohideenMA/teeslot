@@ -27,7 +27,7 @@ export default async function Lessons({
     <div className="mx-auto max-w-lg">
       <h1>Golf lessons</h1>
       {booked && (
-        <p className="mt-3 rounded-lg bg-green-50 p-3 text-sm text-green-800">
+        <p className="mt-3 rounded-lg bg-brand-soft p-3 text-sm text-brand-dark">
           Lesson booked. {member ? "The fee is on your club bill." : "Please pay at the club desk before the lesson."}
         </p>
       )}
@@ -41,7 +41,7 @@ export default async function Lessons({
                 <li key={l.id} className="flex items-center justify-between gap-3 p-3">
                   <div>
                     <div className="font-medium">{formatDate(l.lesson_date, "long")}, {formatTime(l.start_time)}</div>
-                    <div className="text-sm text-neutral-500">{l.coach_name} · {l.minutes} min</div>
+                    <div className="text-sm text-muted">{l.coach_name} · {l.minutes} min</div>
                   </div>
                   {c.allowed && (
                     <ActionButton
@@ -54,23 +54,23 @@ export default async function Lessons({
               );
             })}
           </ul>
-          <p className="mt-2 text-xs text-neutral-500">{late}</p>
+          <p className="mt-2 text-xs text-muted">{late}</p>
         </>
       )}
 
       <h2 className="mt-6 font-semibold">Coaches</h2>
-      {coaches.length === 0 && <p className="mt-2 text-sm text-neutral-600">No coaches are taking bookings yet.</p>}
+      {coaches.length === 0 && <p className="mt-2 text-sm text-muted">No coaches are taking bookings yet.</p>}
       <ul className="mt-2 space-y-3">
         {coaches.map((c) => (
           <li key={c.id}>
             <Link href={`/${slug}/club/lessons/${c.id}`} className="card block p-4 hover:border-brand">
               <div className="flex items-baseline justify-between gap-2">
                 <span className="font-semibold">{c.name}</span>
-                <span className="text-sm text-neutral-600">
+                <span className="text-sm text-muted">
                   {c.lesson_fee ? `${formatMoney(c.lesson_fee)}${gst}` : "Free"} · {c.lesson_minutes} min
                 </span>
               </div>
-              {c.about && <p className="mt-1 text-sm text-neutral-600">{c.about}</p>}
+              {c.about && <p className="mt-1 text-sm text-muted">{c.about}</p>}
               <span className="mt-2 inline-block text-sm text-brand">See free times →</span>
             </Link>
           </li>

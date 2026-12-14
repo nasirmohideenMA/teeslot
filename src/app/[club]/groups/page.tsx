@@ -38,19 +38,19 @@ export default async function GroupsPage({ params }: { params: Promise<{ club: s
             <div className="flex items-start justify-between gap-2">
               <div>
                 <div className="font-semibold">{g.name}</div>
-                <div className="text-sm text-neutral-600">{g.members.map((m) => (m.id === member.id ? "You" : m.name)).join(", ")}</div>
+                <div className="text-sm text-muted">{g.members.map((m) => (m.id === member.id ? "You" : m.name)).join(", ")}</div>
               </div>
               <form action={deleteGroup.bind(null, slug, g.id)}>
                 <button className="text-sm text-red-600">Delete</button>
               </form>
             </div>
             {standing.map((s) => (
-              <p key={s.id} className="mt-2 rounded-lg bg-green-50 p-2 text-sm text-green-800">
+              <p key={s.id} className="mt-2 rounded-lg bg-brand-soft p-2 text-sm text-brand-dark">
                 Weekly tee time: {DAY_NAMES_LONG[s.weekday]}s at {s.start_time}, hole {s.start_tee} start. Booked for you automatically.
               </p>
             ))}
             {reqs.filter((r) => r.status !== "approved").slice(0, 1).map((r, i) => (
-              <p key={i} className="mt-2 text-sm text-neutral-600">
+              <p key={i} className="mt-2 text-sm text-muted">
                 Weekly tee time {DAY_NAMES_LONG[r.weekday]}s at {r.time}:{" "}
                 {r.status === "pending" ? "waiting for the secretary" : "not approved"}
               </p>

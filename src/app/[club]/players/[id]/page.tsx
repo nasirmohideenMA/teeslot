@@ -1,3 +1,4 @@
+import Icon from "@/components/ui/Icon";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
@@ -21,15 +22,15 @@ export default async function PlayerPage({ params }: { params: Promise<{ club: s
 
   return (
     <div className="mx-auto max-w-2xl">
-      <Link href={`/${slug}/players`} className="inline-flex min-h-11 items-center text-sm text-muted">← Players</Link>
+      <Link href={`/${slug}/players`} className="-ml-1 inline-flex min-h-11 items-center gap-1 text-sm text-muted hover:text-ink"><Icon name="back" className="size-4" />Players</Link>
       <div className="mt-2 flex items-end justify-between">
         <h1>{p.name as string}</h1>
         <div className="text-right">
           <div className="text-3xl font-semibold">{formatIndex(history.index)}</div>
-          <div className="text-xs text-neutral-500">Club handicap index</div>
+          <div className="text-xs text-muted">Club handicap index</div>
         </div>
       </div>
-      <p className="mt-1 text-sm text-neutral-600">
+      <p className="mt-1 text-sm text-muted">
         {st.rounds} confirmed round{st.rounds === 1 ? "" : "s"}
         {st.average18 != null && ` · average ${st.average18}`}
         {st.best18 && ` · best ${st.best18.gross}`}

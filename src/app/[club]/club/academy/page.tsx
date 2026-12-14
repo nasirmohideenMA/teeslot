@@ -34,22 +34,22 @@ export default async function Academy({ params }: { params: Promise<{ club: stri
                 <li key={e.id} className="card p-4">
                   <div className="flex items-baseline justify-between gap-2">
                     <span className="font-semibold">{e.student_name}</span>
-                    <span className="text-sm text-neutral-500">{batchName(e.batch_id)}{e.status === "left" ? " (left)" : ""}</span>
+                    <span className="text-sm text-muted">{batchName(e.batch_id)}{e.status === "left" ? " (left)" : ""}</span>
                   </div>
-                  <p className="mt-1 text-sm text-neutral-600">
+                  <p className="mt-1 text-sm text-muted">
                     {a.length ? `Came to ${a.length - absent.length} of ${a.length} sessions.` : "No sessions marked yet."}
                     {absent.length > 0 && ` Missed ${absent.slice(-3).map((x) => formatDate(x.session_date)).join(", ")}.`}
                   </p>
                   {e.note && (
-                    <div className="mt-3 rounded-lg bg-neutral-50 p-3 text-sm">
+                    <div className="mt-3 rounded-lg bg-canvas p-3 text-sm">
                       <div className="font-medium">
                         Coach&apos;s note{" "}
                         <span className="text-amber-500" aria-label={`${e.rating} out of 5`}>
                           {"★".repeat(e.rating ?? 0)}
-                          <span className="text-neutral-300">{"★".repeat(5 - (e.rating ?? 0))}</span>
+                          <span className="text-faint">{"★".repeat(5 - (e.rating ?? 0))}</span>
                         </span>
                       </div>
-                      <p className="mt-1 whitespace-pre-line text-neutral-700">{e.note}</p>
+                      <p className="mt-1 whitespace-pre-line text-ink-soft">{e.note}</p>
                     </div>
                   )}
                 </li>
@@ -60,7 +60,7 @@ export default async function Academy({ params }: { params: Promise<{ club: stri
       )}
 
       <h2 className="mt-6 font-semibold">Batches open for enrolment</h2>
-      {batches.length === 0 && <p className="mt-2 text-sm text-neutral-600">No batches are open right now.</p>}
+      {batches.length === 0 && <p className="mt-2 text-sm text-muted">No batches are open right now.</p>}
       <ul className="mt-2 space-y-3">
         {batches.map((b) => {
           const left = b.capacity - b.enrolled;
@@ -68,9 +68,9 @@ export default async function Academy({ params }: { params: Promise<{ club: stri
             <li key={b.id} className="card p-4">
               <div className="flex items-baseline justify-between gap-2">
                 <span className="font-semibold">{b.name}</span>
-                <span className="text-xs text-neutral-500">{b.level}</span>
+                <span className="text-xs text-muted">{b.level}</span>
               </div>
-              <p className="mt-1 text-sm text-neutral-600">
+              <p className="mt-1 text-sm text-muted">
                 {daysLabel(b.days)}, {formatTime(b.start_time)}–{formatTime(b.end_time)}
                 <br />
                 {formatDate(b.start_date)} to {formatDate(b.end_date)}
@@ -105,7 +105,7 @@ export default async function Academy({ params }: { params: Promise<{ club: stri
                       </div>
                     )}
                     {b.fee > 0 && (
-                      <p className="text-xs text-neutral-500">
+                      <p className="text-xs text-muted">
                         {member ? "The fee goes on your club bill." : "Pay the fee at the club desk."}
                         {b.fee_mode === "monthly" ? " Billed at the start of each month." : ""}
                       </p>
