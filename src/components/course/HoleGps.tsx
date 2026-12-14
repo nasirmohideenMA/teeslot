@@ -28,6 +28,7 @@ import {
   windWord,
 } from "@/lib/course";
 import { rainSoon, type ForecastPoint } from "@/lib/weather";
+import PaceChip, { type RoundPace } from "./PaceChip";
 import { postPosition, setDistanceUnit, setShareLocation } from "@/lib/course-actions";
 import type { LiveCard } from "@/lib/play-data";
 import ScoreBar from "../play/ScoreBar";
@@ -57,6 +58,7 @@ export default function HoleGps({
   wind = null,
   temp = null,
   rain = [],
+  pace = null,
 }: {
   slug: string;
   memberId: string;
@@ -80,6 +82,7 @@ export default function HoleGps({
   temp?: number | null;
   /** Hourly forecast steps (cached), for a rain warning. */
   rain?: ForecastPoint[];
+  pace?: RoundPace | null;
 }) {
   const [unit, setUnit] = useState<Unit>(prefs.unit);
   const [share, setShare] = useState(prefs.share);
@@ -317,6 +320,7 @@ export default function HoleGps({
           </div>
         </div>
         <div className="mt-2 flex flex-wrap justify-center gap-2">
+          {pace && <PaceChip pace={pace} />}
           {rainAt && (
             <span className="pointer-events-auto rounded-full bg-sky-50/95 px-3 py-1 text-xs font-medium text-sky-900 shadow-sm" data-testid="rain">
               Rain likely around {rainAt}

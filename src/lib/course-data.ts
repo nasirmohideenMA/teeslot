@@ -21,6 +21,12 @@ export async function paceMinutes(clubId: string): Promise<number> {
   return (r?.pace_minutes as number) ?? 255;
 }
 
+/** The club's pace targets in minutes: nine holes (null = half of eighteen) and eighteen. */
+export async function paceTargets(clubId: string): Promise<{ nine: number | null; eighteen: number }> {
+  const [r] = await db()`select pace_minutes, pace9_minutes from clubs where id = ${clubId}`;
+  return { nine: (r?.pace9_minutes as number) ?? null, eighteen: (r?.pace_minutes as number) ?? 255 };
+}
+
 /** A member's distance unit and location-sharing choice. */
 export async function gpsPrefs(memberId: string): Promise<{ unit: Unit; share: boolean }> {
   const [r] = await db()`select distance_unit, share_location from members where id = ${memberId}`;

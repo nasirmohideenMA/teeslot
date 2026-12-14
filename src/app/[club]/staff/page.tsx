@@ -11,6 +11,7 @@ import DayNav from "@/components/booking/DayNav";
 import Icon, { type IconName } from "@/components/ui/Icon";
 import { reservedAt, reservedTimes } from "@/lib/booking-data";
 import { isLate, weekdayOf } from "@/lib/booking";
+import { paceBoard } from "@/lib/pace-data";
 
 export default async function TeeSheet({
   params,
@@ -30,6 +31,8 @@ export default async function TeeSheet({
     reservedTimes(club.id, weekdayOf(date)),
   ]);
   const isToday = date === now.date;
+  // Groups behind the club's pace right now (today only). The sheet works the same if this fails.
+  const behind = isToday ? await paceBoard(club, now).then((b) => b.behind).catch(() => []) : [];
   const times = slotTimes(rules, date);
   const key = (t: string, tee: string) => `${t}|${tee}`;
   const byKey = new Map(bookings.map((b) => [key(b.tee_time, b.start_tee), b]));
@@ -84,6 +87,23 @@ export default async function TeeSheet({
         />
       </div>
       {isToday && <AutoRefresh seconds={30} />}
+
+      {behind.length > 0 && (
+        <Link href={`/${slug}/staff/pace`} className="note-error mt-4 block" data-testid="behind-pace">
+          <b>
+            {behind.length} {behind.length === 1 ? "group" : "groups"} behind pace
+          </b>
+          <span className="mt-1 block space-y-0.5 text-sm">
+            {behind.map((g) => (
+              <span key={g.key} className="block">
+                {formatTime(g.teeTime)} {g.lead}
+                {g.hole ? ` · hole ${g.hole}` : ""} · {g.p.lateBy} min behind
+              </span>
+            ))}
+          </span>
+          <span className="mt-1 block text-sm font-medium underline">Pace of play</span>
+        </Link>
+      )}
 
       <div className="card mt-5 flex flex-wrap items-stretch">
         <div className="grid w-full auto-cols-fr grid-flow-col divide-x divide-line sm:w-auto sm:flex-1">
