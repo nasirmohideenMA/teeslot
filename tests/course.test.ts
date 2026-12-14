@@ -22,6 +22,7 @@ import {
   parseCourse,
   parseHole,
   toUnit,
+  walkProblem,
   type HoleMap,
 } from "../src/lib/course";
 
@@ -246,4 +247,18 @@ test("recording the green middle on a walk moves front and back with it", () => 
   const g2 = greenFromMiddle({ ...h, green: g }, moved);
   assert.equal(Math.round(haversine(g2.front!, moved)), 12);
   assert.equal(g2.middle, moved);
+});
+
+test("off the course: a kilometre away counts as away, not live", () => {
+  assert.equal(holeDistances(course[0], P(0, 1500), course).fromTee, true);
+  assert.equal(holeDistances(course[0], P(0, 400), course).fromTee, false);
+});
+
+test("course walk: weak or far-away readings are not saved", () => {
+  assert.equal(walkProblem(4, P(0, 10), course), null);
+  assert.match(walkProblem(45, P(0, 10), course)!, /too weak \(±45 m\)/);
+  assert.match(walkProblem(5, { lat: 12.97, lng: 77.59 }, course)!, /\d+ km from the course/);
+  assert.match(walkProblem(5, P(0, 2500), course)!, /2\.\d km from the course/);
+  // A new course with nothing on it yet: anywhere is fine.
+  assert.equal(walkProblem(5, { lat: 12.97, lng: 77.59 }, []), null);
 });

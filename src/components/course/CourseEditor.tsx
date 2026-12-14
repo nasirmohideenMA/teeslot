@@ -9,6 +9,7 @@ import {
   holeBounds,
   HAZARD_TYPES,
   parseCourse,
+  walkProblem,
   type HazardType,
   type HoleMap,
   type LatLng,
@@ -59,19 +60,31 @@ export default function CourseEditor({
   const [gps, setGps] = useState<{ busy: boolean; text: string } | null>(null);
   const [recording, setRecording] = useState<string | null>(null);
   const [recorded, setRecorded] = useState<Set<string>>(new Set());
+  // The hole as it was before the last walk reading, so a wrong tap can be taken back.
+  const [undoWalk, setUndoWalk] = useState<{ before: HoleMap; key: string } | null>(null);
+  // When each hole was last saved on the server, so an old draft is never put over newer work.
+  const base = useRef<Record<number, string>>(Object.fromEntries(initial.map((h) => [h.hole, h.updatedAt ?? ""])));
   const holesRef = useRef(holes);
   holesRef.current = holes;
   const draftKey = `course-draft:${slug}`;
+  const resaveKey = `course-resave:${slug}`;
 
   // Unsaved changes are kept on this device, so a reload (e.g. after an app update) never loses them.
   useEffect(() => {
     try {
-      const saved = JSON.parse(localStorage.getItem(draftKey) ?? "{}") as Record<string, HoleMap>;
-      const back = Object.values(saved).filter((h) => h && h.hole >= 1 && h.hole <= 18);
-      if (!back.length) return;
+      const saved = JSON.parse(localStorage.getItem(draftKey) ?? "{}") as Record<string, HoleMap & { base?: string }>;
+      const resave = sessionStorage.getItem(resaveKey) === "1";
+      sessionStorage.removeItem(resaveKey);
+      // A draft made before the hole was saved again (e.g. on another device) is out of date: drop it.
+      const back = Object.values(saved).filter(
+        (h) => h && h.hole >= 1 && h.hole <= 18 && (h.base ?? "") === (initial.find((x) => x.hole === h.hole)?.updatedAt ?? ""),
+      );
+      if (!back.length) return localStorage.removeItem(draftKey);
       setHoles((all) => ({ ...all, ...Object.fromEntries(back.map((h) => [h.hole, h])) }));
       setDirty(new Set(back.map((h) => h.hole)));
-      setMsg({ ok: `Your unsaved changes are back (hole ${back.map((h) => h.hole).join(", ")}). Tap Save.` });
+      setSel(back[0].hole);
+      if (resave) saveAll(back);
+      else setMsg({ ok: `Your unsaved changes are back (hole ${back.map((h) => h.hole).join(", ")}). Tap Save.` });
     } catch {
       localStorage.removeItem(draftKey);
     }
@@ -79,7 +92,7 @@ export default function CourseEditor({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => {
-    const drafts = Object.fromEntries([...dirty].map((n) => [n, holes[n]]));
+    const drafts = Object.fromEntries([...dirty].map((n) => [n, { ...holes[n], base: base.current[n] ?? "" }]));
     if (dirty.size) localStorage.setItem(draftKey, JSON.stringify(drafts));
     else localStorage.removeItem(draftKey);
   }, [dirty, holes, draftKey]);
@@ -98,7 +111,7 @@ export default function CourseEditor({
       navigator.geolocation.clearWatch(id);
       clearTimeout(timer);
       setRecording(null);
-      if (!fixes.length) return setGps({ busy: false, text: "No GPS fix. Step into the open and try again." });
+      if (!fixes.length) return setGps({ busy: false, text: "No GPS fix, nothing saved. Step into the open and try again." });
       // Average the best readings.
       const best = Math.min(...fixes.map((f) => f.acc));
       const good = fixes.filter((f) => f.acc <= best * 1.5);
@@ -106,7 +119,10 @@ export default function CourseEditor({
         lat: Math.round((good.reduce((a, f) => a + f.lat, 0) / good.length) * 1e7) / 1e7,
         lng: Math.round((good.reduce((a, f) => a + f.lng, 0) / good.length) * 1e7) / 1e7,
       };
-      const h = structuredClone(holesRef.current[n]);
+      const problem = walkProblem(best, p, Object.values(holesRef.current));
+      if (problem) return setGps({ busy: false, text: problem });
+      const before = holesRef.current[n];
+      const h: HoleMap = { ...structuredClone(before), source: "walk" };
       if (target.kind === "tee") {
         const i = h.tees.findIndex((t) => t.name.toLowerCase() === target.name.toLowerCase());
         if (i >= 0) h.tees[i] = { name: h.tees[i].name, ...p };
@@ -117,6 +133,7 @@ export default function CourseEditor({
       update(h);
       setWalked((w) => new Set(w).add(n));
       setRecorded((r) => new Set(r).add(key));
+      setUndoWalk({ before, key });
       save(h, true);
       setGps({
         busy: false,
@@ -130,7 +147,10 @@ export default function CourseEditor({
         setGps({ busy: true, text: `Hold still… GPS ±${Math.round(pos.coords.accuracy)} m` });
         if (fixes.filter((f) => f.acc <= 6).length >= 4) finish();
       },
-      () => {
+      (e) => {
+        // A slow or lost signal after some readings: use what we have.
+        if (e.code !== e.PERMISSION_DENIED && fixes.length) return finish();
+        if (e.code !== e.PERMISSION_DENIED) return; // keep listening until the 15 s are up
         navigator.geolocation.clearWatch(id);
         clearTimeout(timer);
         setRecording(null);
@@ -166,23 +186,50 @@ export default function CourseEditor({
 
   const save = (h: HoleMap, onWalk = walked.has(h.hole)) =>
     startSaving(async () => {
-      let r: FormState;
+      let r: Awaited<ReturnType<typeof saveHoleMap>>;
       try {
         r = await saveHoleMap(slug, h, onWalk);
       } catch (e) {
-        // A new version of the app went live while this page was open: reload, the changes are kept on the device.
-        if (/Server Action|failed-to-find|fetch/i.test(String((e as Error)?.message ?? e))) {
-          setMsg({ ok: "The app was just updated. Reloading, your changes are kept…" });
-          setTimeout(() => location.reload(), 1200);
+        // A new version of the app went live while this page was open: reload, then save again by itself.
+        // The changes are kept on the device meanwhile.
+        if (navigator.onLine && /Server Action|failed-to-find/i.test(String((e as Error)?.message ?? e))) {
+          setMsg({ ok: "The app was just updated. Saving again in a moment…" });
+          sessionStorage.setItem(resaveKey, "1");
+          setTimeout(() => location.reload(), 800);
         } else {
-          setMsg({ error: "Couldn't save just now. Check the connection and tap Save again." });
+          setMsg({ error: "Not saved: no connection. Your changes are kept on this phone. Tap Save again when you have signal." });
         }
         return;
       }
       setMsg(r);
       if (r?.ok) {
+        base.current[h.hole] = r.updatedAt ?? "";
         setDirty((d) => { const n = new Set(d); n.delete(h.hole); return n; });
         setHoles((all) => ({ ...all, [h.hole]: { ...all[h.hole], source: onWalk ? "walk" : "map" } }));
+      }
+    });
+
+  /** Save several holes one after another (after an app update, or "Save all"). */
+  const saveAll = (list: HoleMap[]) =>
+    startSaving(async () => {
+      const done: number[] = [];
+      for (const h of list) {
+        try {
+          const r = await saveHoleMap(slug, h, h.source === "walk");
+          if (!r?.ok) {
+            setMsg(r);
+            break;
+          }
+          done.push(h.hole);
+          base.current[h.hole] = r.updatedAt ?? "";
+        } catch {
+          setMsg({ error: "Not saved: no connection. Your changes are kept on this phone. Tap Save again when you have signal." });
+          break;
+        }
+      }
+      if (done.length) {
+        setDirty((d) => new Set([...d].filter((n) => !done.includes(n))));
+        if (done.length === list.length) setMsg({ ok: done.length === 1 ? `Hole ${done[0]} saved.` : `Holes ${done.join(", ")} saved.` });
       }
     });
 
@@ -204,8 +251,11 @@ export default function CourseEditor({
       if (r?.ok) {
         const c = parseCourse(JSON.parse(text));
         if (typeof c !== "string") {
+          const loaded = c.holes.map((h) => h.hole);
           setHoles((all) => ({ ...all, ...Object.fromEntries(c.holes.map((h) => [h.hole, h])) }));
-          setDirty(new Set());
+          setDirty((d) => new Set([...d].filter((n) => !loaded.includes(n))));
+          // The loaded holes are now newer than any draft of them; reopen to pick up their save times.
+          setTimeout(() => location.reload(), 1500);
         }
       }
     });
@@ -267,7 +317,29 @@ export default function CourseEditor({
               </div>
             );
           })}
-          {gps && <p className="text-xs text-green-900" data-testid="gps-text">{gps.text}</p>}
+          {gps && (
+            <p className="text-xs text-green-900" data-testid="gps-text">
+              {gps.text}
+              {undoWalk && !gps.busy && undoWalk.key.startsWith(`${sel}:`) && gps.text.startsWith("Saved") && (
+                <button
+                  type="button"
+                  className="ml-2 underline"
+                  disabled={saving}
+                  data-testid="undo-walk"
+                  onClick={() => {
+                    const b = undoWalk.before;
+                    setUndoWalk(null);
+                    setRecorded((r) => { const x = new Set(r); x.delete(undoWalk.key); return x; });
+                    update(b);
+                    save(b, b.source === "walk");
+                    setGps({ busy: false, text: "Taken back." });
+                  }}
+                >
+                  Undo
+                </button>
+              )}
+            </p>
+          )}
         </div>
         <EditorMap holes={holes} sel={sel} onPlace={place} onMove={update} goTo={goTo} />
         <p className="mt-1 text-xs text-neutral-500">
@@ -359,7 +431,19 @@ export default function CourseEditor({
             )}
           </div>
           {dirty.size > 0 && (
-            <p className="text-xs text-amber-700">Not saved yet: hole {[...dirty].sort((a, b) => a - b).join(", ")}.</p>
+            <p className="text-xs text-amber-700">
+              Not saved yet: hole {[...dirty].sort((a, b) => a - b).join(", ")}.
+              {dirty.size > 1 && (
+                <button
+                  type="button"
+                  className="ml-1 underline"
+                  disabled={saving}
+                  onClick={() => saveAll([...dirty].sort((a, b) => a - b).map((n) => holes[n]))}
+                >
+                  Save all
+                </button>
+              )}
+            </p>
           )}
         </div>
 
