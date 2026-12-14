@@ -84,7 +84,7 @@ export default function ScoreForm({
           </div>
         </div>
         <div className="col-span-2">
-          <label className="label" htmlFor="marker">Partner who will confirm your score</label>
+          <label className="label" htmlFor="marker">Partner who will attest your score</label>
           <select id="marker" name="marker" className="input" defaultValue={partners[0]?.id ?? ""} required>
             <option value="">Choose…</option>
             {partners.length > 0 && (
@@ -132,7 +132,7 @@ export default function ScoreForm({
         </p>
       </div>
       <Message state={state} />
-      <button className="btn w-full" disabled={pending}>{pending ? "Saving…" : "Send for confirmation"}</button>
+      <button className="btn w-full" disabled={pending}>{pending ? "Saving…" : "Send to be attested"}</button>
     </form>
   );
 }

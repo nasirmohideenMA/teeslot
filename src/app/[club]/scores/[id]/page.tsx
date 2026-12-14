@@ -34,16 +34,16 @@ export default async function RoundCard({ params }: { params: Promise<{ club: st
     r.status === "confirmed"
       ? r.approved_by_name
         ? `Approved by ${r.approved_by_name}`
-        : `Confirmed by ${r.marker_name ?? "a partner"}`
+        : `Attested by ${r.marker_name ?? "a partner"}`
       : r.status === "pending"
         ? r.disputed_at
           ? `${mine ? "You" : r.member_name} said this card isn't right: the secretary will check it`
           : !r.attested_at
             ? mine
-              ? "Is this your score? Accept it, then a partner confirms it"
+              ? "Is this your score? Accept it, then a partner attests it"
               : `Waiting for ${r.member_name} to accept this score`
             : r.marker_name
-              ? "Waiting for a playing partner to confirm"
+              ? "Waiting for a playing partner to attest"
               : "Waiting for the secretary to approve"
         : "Turned down: not right";
   const tone = r.status === "confirmed" ? "bg-brand-soft text-brand" : r.status === "pending" ? "bg-amber-50 text-amber-800" : "bg-red-50 text-red-700";
@@ -67,13 +67,20 @@ export default async function RoundCard({ params }: { params: Promise<{ club: st
         <p className="eyebrow mt-3 text-muted">Gross</p>
         <h1 className="text-6xl font-bold tracking-tight tabular-nums">{gross}</h1>
         <p className={`mt-1 text-lg font-semibold ${toPar < 0 ? "text-brand" : "text-muted"}`}>{toParText(toPar)}</p>
+        {r.holes === 18 && (
+          <p className="mt-1 text-sm text-muted tabular-nums" data-testid="round-out-in">
+            Out {r.scores.slice(0, 9).reduce((a, b) => a + b, 0)} · In {r.scores.slice(9).reduce((a, b) => a + b, 0)}
+          </p>
+        )}
         <div className="mt-4 grid grid-cols-3 divide-x divide-line border-t border-line pt-3" data-testid="round-net">
           <div className="stat py-1">
             <b>{net?.net ?? "–"}</b>
+            {net?.net != null && net.nines && <small className="block text-xs text-muted tabular-nums">{net.nines[0].net} · {net.nines[1].net}</small>}
             <span>Net{hcp != null ? ` (${official != null ? "GHIN" : "club"} HC ${hcp})` : ""}</span>
           </div>
           <div className="stat py-1">
             <b className="text-brand">{net?.points ?? "–"}</b>
+            {net?.points != null && net.nines && <small className="block text-xs text-muted tabular-nums">{net.nines[0].points} · {net.nines[1].points}</small>}
             <span>Stableford pts</span>
           </div>
           <div className="stat py-1">
@@ -101,7 +108,7 @@ export default async function RoundCard({ params }: { params: Promise<{ club: st
       {(confirmable || (secretary && r.status === "pending")) && (
         <div className="mt-3 flex gap-2">
           <form action={(confirmable ? confirmRound : approveRound).bind(null, slug, r.id, true)} className="flex-1">
-            <button className="btn min-h-12 w-full">{confirmable ? "Confirm" : "Approve"}</button>
+            <button className="btn min-h-12 w-full">{confirmable ? "Attest" : "Approve"}</button>
           </form>
           <form action={(confirmable ? confirmRound : approveRound).bind(null, slug, r.id, false)}>
             <button className="btn-quiet min-h-12">Not right</button>

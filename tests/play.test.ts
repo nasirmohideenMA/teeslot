@@ -97,7 +97,13 @@ test("card totals: gross, net and Stableford points from the course handicap", (
   const si = Array.from({ length: 18 }, (_, i) => i + 1);
   // Two holes: a 5 on stroke index 1 and a 4 on stroke index 2, with a handicap of 1 (a stroke on SI 1 only).
   const t = cardTotals({ 1: 5, 2: 4 }, par, si, 1);
-  assert.deepEqual(t, { thru: 2, gross: 9, grossToPar: 1, net: 8, netToPar: 0, points: 4 });
+  assert.deepEqual(t, { thru: 2, gross: 9, grossToPar: 1, net: 8, netToPar: 0, points: 4, nines: null });
+  // Both nines in: Out and In for gross, net and points.
+  const both = cardTotals({ 1: 5, 10: 6 }, par, si, 1);
+  assert.equal(both.nines![0].gross, 5);
+  assert.equal(both.nines![1].gross, 6);
+  assert.equal(both.nines![0].gross + both.nines![1].gross, both.gross);
+  assert.equal(both.nines![0].points! + both.nines![1].points!, both.points);
   // No handicap (a guest): gross only.
   const g = cardTotals({ 1: 5 }, par, si, null);
   assert.equal(g.gross, 5);

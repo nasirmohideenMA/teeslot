@@ -41,7 +41,7 @@ export async function runScoreJobs(clubId: string, nowISO: string) {
           clubId,
           memberId: id,
           kind: "score_confirm",
-          body: `${club.name}: please confirm ${r.name}'s score from ${r.day}: ${base}/${club.slug}/scores. It now also goes to the secretary.`,
+          body: `${club.name}: please attest ${r.name}'s score from ${r.day}: ${base}/${club.slug}/scores. It now also goes to the secretary.`,
         })),
         tx,
       );

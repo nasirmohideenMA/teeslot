@@ -31,7 +31,7 @@ export default async function PlayerPage({ params }: { params: Promise<{ club: s
         </div>
       </div>
       <p className="mt-1 text-sm text-muted">
-        {st.rounds} confirmed round{st.rounds === 1 ? "" : "s"}
+        {st.rounds} attested round{st.rounds === 1 ? "" : "s"}
         {st.average18 != null && ` · average ${st.average18}`}
         {st.best18 && ` · best ${st.best18.gross}`}
       </p>

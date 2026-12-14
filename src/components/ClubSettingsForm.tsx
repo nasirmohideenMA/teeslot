@@ -86,7 +86,7 @@ export default function ClubSettingsForm({
             defaultValue={rules.cancelCutoffHours}
           />
           <Field
-            label="Days for a partner to confirm a score (then the secretary)"
+            label="Days for a partner to attest a score (then the secretary)"
             name="confirmDays"
             type="number"
             defaultValue={rules.confirmDays}

@@ -2,7 +2,17 @@
 import { scoreCard } from "./tournament";
 import { courseHandicap, holeIndexes, type TeeSet } from "./handicap";
 
-export type CardTotals = { thru: number; gross: number; grossToPar: number; net: number | null; netToPar: number | null; points: number | null };
+export type NineTotals = { gross: number; net: number | null; points: number | null };
+export type CardTotals = {
+  thru: number;
+  gross: number;
+  grossToPar: number;
+  net: number | null;
+  netToPar: number | null;
+  points: number | null;
+  /** Out (holes 1-9) and In (10-18), only when both nines have scores. */
+  nines: [NineTotals, NineTotals] | null;
+};
 
 /**
  * Totals for one player's holes (hole number -> strokes). Net and points use the player's course handicap at full
@@ -12,7 +22,15 @@ export function cardTotals(strokes: Record<number, number>, par: number[], si: n
   const card = Array.from({ length: 18 }, (_, i) => strokes[i + 1] ?? null);
   const r = scoreCard(card, { par, stroke_index: si }, courseHcp ?? 0);
   const has = courseHcp != null;
+  const add = (c: (number | null)[], a: number) => c.slice(a, a + 9).reduce<number>((n, x) => n + (x ?? 0), 0);
+  const nine = (a: number): NineTotals => ({
+    gross: add(r.perHole.gross, a),
+    net: has ? add(r.perHole.net, a) : null,
+    points: has ? add(r.perHole.points, a) : null,
+  });
+  const played = (a: number) => r.perHole.gross.slice(a, a + 9).some((x) => x != null);
   return {
+    nines: played(0) && played(9) ? [nine(0), nine(9)] : null,
     thru: r.thru,
     gross: r.gross,
     grossToPar: r.grossToPar,

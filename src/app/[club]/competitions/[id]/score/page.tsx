@@ -123,15 +123,24 @@ export default async function ScorePage({
       {comp.format === "individual" && (
         <section>
           <h2 className="section-title">Cards</h2>
-          <p className="muted -mt-1 mb-2">A marker in the group confirms each finished card. Only confirmed cards count for handicaps.</p>
+          <p className="muted -mt-1 mb-2">A marker in the group attests each finished card. Only attested cards count for handicaps.</p>
           <ul className="list" data-testid="cards">
             {inGroup.map((e) => {
-              const done = (cards.get(e.id) ?? []).filter((x) => x != null).length === 18;
+              const c = cards.get(e.id) ?? [];
+              const done = c.filter((x) => x != null).length === 18;
+              const add = (a: number, b: number) => c.slice(a, b).reduce<number>((n, x) => n + (x ?? 0), 0);
               return (
                 <li key={e.id} className="row justify-between">
-                  <span className="min-w-0 truncate">{e.name}</span>
+                  <span className="min-w-0 truncate">
+                    {e.name}
+                    {done && (
+                      <span className="block text-xs text-muted tabular-nums" data-testid="card-out-in">
+                        Out {add(0, 9)} · In {add(9, 18)} · Total {add(0, 18)}
+                      </span>
+                    )}
+                  </span>
                   {e.card_confirmed_by ? (
-                    <span className="text-sm font-medium text-brand">Confirmed by {e.card_confirmed_name?.split(" ")[0]}</span>
+                    <span className="text-sm font-medium text-brand">Attested by {e.card_confirmed_name?.split(" ")[0]}</span>
                   ) : !done ? (
                     <span className="text-sm text-muted">Playing</span>
                   ) : e.member_id === member.id ? (

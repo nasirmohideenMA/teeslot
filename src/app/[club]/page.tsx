@@ -132,7 +132,7 @@ export default async function Home({
         </span>
       </Link>
 
-      {sp.saved && <p className="note-ok">Round sent. It counts once each player accepts their score and a partner confirms it.</p>}
+      {sp.saved && <p className="note-ok">Round sent. It counts once each player accepts their score and a partner attests it.</p>}
       {playing && <PlayHero slug={slug} active={playing} />}
       {toAccept.length > 0 && (
         <Link href={`${c}/scores/${toAccept[0].id}`} className="note-warn flex min-h-12 items-center justify-between gap-3 font-medium" data-testid="to-accept">
@@ -144,7 +144,7 @@ export default async function Home({
       )}
       {toConfirm.length > 0 && (
         <Link href={`${c}/scores`} className="note-warn flex min-h-12 items-center justify-between gap-3 font-medium" data-testid="to-confirm">
-          <span>Confirm {toConfirm.length === 1 ? `${toConfirm[0].member_name}'s score` : `${toConfirm.length} partners' scores`}</span>
+          <span>Attest {toConfirm.length === 1 ? `${toConfirm[0].member_name}'s score` : `${toConfirm.length} partners' scores`}</span>
           <Icon name="chevron" className="size-4 shrink-0" />
         </Link>
       )}
