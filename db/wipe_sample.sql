@@ -1,5 +1,6 @@
 -- Wipe all activity for club 'pilikula' before go-live: bookings, scores, bills and payments, competitions, leagues,
--- events, games, notices, coaching, range, clubhouse charges, applications, autopay, requests, the message outbox.
+-- events, games, notices, coaching, range, clubhouse charges, applications, autopay, requests, the message outbox,
+-- on-course play, marked shots and the sample family members (phones 0999xxxxxx).
 -- Keeps the club and its settings, members, tee sets and course map. Resets invoice and credit note numbers.
 -- Pure SQL, one transaction, safe to run on a club with no activity (it then deletes nothing).
 begin;
@@ -40,6 +41,7 @@ delete from comp_groups where club_id in (select id from wk);
 delete from comp_entries where club_id in (select id from wk);
 delete from competitions where club_id in (select id from wk);
 delete from gps_positions where club_id in (select id from wk);
+delete from shots where club_id in (select id from wk);
 delete from member_requests where club_id in (select id from wk);
 delete from standing_runs where club_id in (select id from wk);
 delete from standing_requests where club_id in (select id from wk);
@@ -56,5 +58,7 @@ delete from booking_players where booking_id in (select b.id from bookings b whe
 delete from bookings where club_id in (select id from wk);
 delete from blocks where club_id in (select id from wk);
 delete from messages where club_id in (select id from wk);
+-- Sample family members, visitors' and applicants' details went above; sample family members have phones 0999xxxxxx.
+delete from members where club_id in (select id from wk) and phone like '0999%';
 
 commit;
