@@ -243,6 +243,7 @@ function ScoreTable({ rows, cards, par }: { rows: ScoreRow[]; cards: Record<stri
                 <th key={i} className="px-1 font-medium">{a + i + 1}</th>
               ))}
               <th className="px-1 font-medium">{a ? "In" : "Out"}</th>
+              {a > 0 && <th className="px-1 font-medium">Tot</th>}
             </tr>
             <tr className="text-neutral-400">
               <td className="px-1 text-left">Par</td>
@@ -250,6 +251,7 @@ function ScoreTable({ rows, cards, par }: { rows: ScoreRow[]; cards: Record<stri
                 <td key={i}>{p}</td>
               ))}
               <td>{par.slice(a, b).reduce((x, y) => x + y, 0)}</td>
+              {a > 0 && <td>{par.reduce((x, y) => x + y, 0)}</td>}
             </tr>
           </thead>
           <tbody>
@@ -263,6 +265,7 @@ function ScoreTable({ rows, cards, par }: { rows: ScoreRow[]; cards: Record<stri
                     <td key={i} className={part[i] != null && part[i]! < par[a + i] ? "font-semibold text-red-700" : ""}>{part[i] ?? ""}</td>
                   ))}
                   <td className="font-medium">{part.some((x) => x != null) ? part.reduce<number>((x, y) => x + (y ?? 0), 0) : ""}</td>
+                  {a > 0 && <td className="font-semibold">{c.some((x) => x != null) ? c.reduce<number>((x, y) => x + (y ?? 0), 0) : ""}</td>}
                 </tr>
               );
             })}

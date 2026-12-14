@@ -7,7 +7,7 @@ const toPar = (n: number) => (n === 0 ? "E" : n > 0 ? `+${n}` : String(n));
 
 /** Confirmed rounds with gross, to par, differential and the index after each. */
 export default function RoundList({ rounds, tees, slug }: { rounds: ScoredRound[]; tees: Map<string, { name: string }>; slug?: string }) {
-  if (!rounds.length) return <p className="mt-2 text-sm text-neutral-500">No confirmed rounds yet.</p>;
+  if (!rounds.length) return <p className="mt-2 text-sm text-neutral-500">No attested rounds yet.</p>;
   return (
     <div className="card mt-2 overflow-x-auto">
       <table className="w-full text-sm">
@@ -42,14 +42,29 @@ export default function RoundList({ rounds, tees, slug }: { rounds: ScoredRound[
 
 export function Scorecard({ scores, start, holes, par }: { scores: number[]; start: number; holes: number; par: number[] }) {
   const first = holes === 9 && start === 10 ? 9 : 0;
+  const nines = holes === 18 ? [scores.slice(0, 9), scores.slice(9)] : [scores];
+  const add = (a: number[]) => a.reduce((n, x) => n + x, 0);
   return (
-    <div className="mt-3 grid grid-cols-9 gap-y-1 text-center">
-      {scores.map((s, i) => (
-        <span key={i} className="flex flex-col items-center">
-          <span className="text-[10px] font-medium text-muted">{first + i + 1}</span>
-          <ScoreMark strokes={s} par={par[first + i]} />
-        </span>
+    <div className="mt-3 space-y-1" data-testid="scorecard">
+      {nines.map((nine, n) => (
+        <div key={n} className="grid grid-cols-10 gap-y-1 text-center">
+          {nine.map((s, i) => (
+            <span key={i} className="flex flex-col items-center">
+              <span className="text-[10px] font-medium text-muted">{first + n * 9 + i + 1}</span>
+              <ScoreMark strokes={s} par={par[first + n * 9 + i]} />
+            </span>
+          ))}
+          <span className="flex flex-col items-center">
+            <span className="text-[10px] font-semibold text-muted">{holes === 18 ? (n ? "In" : "Out") : "Tot"}</span>
+            <span className="leading-7 font-semibold tabular-nums">{add(nine)}</span>
+          </span>
+        </div>
       ))}
+      {holes === 18 && (
+        <p className="text-right text-sm font-semibold tabular-nums">
+          Total {add(scores)}
+        </p>
+      )}
     </div>
   );
 }

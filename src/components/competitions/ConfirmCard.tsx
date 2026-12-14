@@ -22,7 +22,7 @@ export default function ConfirmCard({ slug, compId, entryId }: { slug: string; c
           })
         }
       >
-        {pending ? "…" : "Confirm"}
+        {pending ? "…" : "Attest"}
       </button>
     </span>
   );

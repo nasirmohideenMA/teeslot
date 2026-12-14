@@ -18,7 +18,7 @@ export default async function ApproveScores({ params }: { params: Promise<{ club
       <BackLink href={`/${slug}/manage`} label="Manage" />
       <h1>Scores to approve</h1>
       <p className="muted mt-1">
-        Rounds not accepted or confirmed within {club.rules.confirmDays} {club.rules.confirmDays === 1 ? "day" : "days"}, played with no other member, or a player says the card is wrong.
+        Rounds not accepted or attested within {club.rules.confirmDays} {club.rules.confirmDays === 1 ? "day" : "days"}, played with no other member, or a player says the card is wrong.
       </p>
       {rounds.length === 0 ? (
         <p className="card mt-4 p-4 text-neutral-600">Nothing waiting.</p>
@@ -29,7 +29,7 @@ export default async function ApproveScores({ params }: { params: Promise<{ club
               <Link href={`/${slug}/scores/${r.id}`} className="block text-sm">
                 <strong>{r.member_name}</strong> · {formatDate(r.played_on)} · {r.holes === 18 ? "18 holes" : r.start_hole === 10 ? "Back 9" : "Front 9"} · total{" "}
                 <strong>{r.scores.reduce((a, b) => a + b, 0)}</strong>
-                <span className="block text-xs text-muted">{r.disputed_at ? "Player says the card isn't right: open it to correct" : !r.attested_at ? "Player did not accept the score in time" : r.marker_name ? "Partner did not confirm in time" : "No other member in the group"}</span>
+                <span className="block text-xs text-muted">{r.disputed_at ? "Player says the card isn't right: open it to correct" : !r.attested_at ? "Player did not accept the score in time" : r.marker_name ? "Partner did not attest in time" : "No other member in the group"}</span>
               </Link>
               <Scorecard scores={r.scores} start={r.start_hole} holes={r.holes} par={tees.get(r.tee_set_id)?.par ?? Array(18).fill(4)} />
               <div className="mt-2 flex gap-2">

@@ -56,9 +56,9 @@ export async function submitRound(slug: string, _: FormState, form: FormData): P
   const oldest = new Date(`${now.date}T00:00:00Z`);
   oldest.setUTCDate(oldest.getUTCDate() - 30);
   if (playedOn < oldest.toISOString().slice(0, 10)) return { error: "Scores can be entered up to 30 days after the round." };
-  if (!markerId || markerId === member.id) return { error: "Choose the playing partner who will confirm your score." };
+  if (!markerId || markerId === member.id) return { error: "Choose the playing partner who will attest your score." };
   const [marker] = await sql`select id from members where id = ${markerId} and club_id = ${club.id} and active`;
-  if (!marker) return { error: "Choose the playing partner who will confirm your score." };
+  if (!marker) return { error: "Choose the playing partner who will attest your score." };
 
   const first = startHole === 10 ? 9 : 0;
   const scores: number[] = [];
@@ -156,7 +156,7 @@ export async function approveRound(slug: string, id: string, ok: boolean) {
 /** Fix a mistake after a round is confirmed: only the secretary or someone the club allows. The handicap follows. */
 export async function correctRound(slug: string, id: string, _: FormState, form: FormData): Promise<FormState> {
   const { club, member } = await requireMember(slug);
-  if (!can(member, "scores")) return { error: "Only the secretary can change a confirmed score." };
+  if (!can(member, "scores")) return { error: "Only the secretary can change an attested score." };
   const r = await getRound(club.id, id);
   if (!r) return { error: "Round not found." };
   if (r.member_id === member.id) return { error: "Someone else must correct your own score." };

@@ -32,7 +32,7 @@ export default async function NewScore({
       ) : (
         <>
           <p className="mt-1 text-sm text-neutral-600">
-            A playing partner confirms it before it counts.
+            A playing partner attests it before it counts.
           </p>
           <ScoreForm
             slug={slug}

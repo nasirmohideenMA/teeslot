@@ -53,7 +53,7 @@ export default async function ScoresPage({
       </div>
 
       {saved && (
-        <p className="rounded-lg bg-green-50 p-2 text-sm text-green-800">Score sent. It counts once your partner confirms it.</p>
+        <p className="rounded-lg bg-green-50 p-2 text-sm text-green-800">Score sent. It counts once your partner attests it.</p>
       )}
 
       <div className="card grid grid-cols-3 divide-x divide-neutral-100 text-center">
@@ -77,13 +77,13 @@ export default async function ScoresPage({
       )}
       {history.index == null && (
         <p className="-mt-4 text-sm text-neutral-500">
-          Your index shows after 54 confirmed holes ({counted} so far).
+          Your index shows after 54 attested holes ({counted} so far).
         </p>
       )}
 
       {toConfirm.length > 0 && (
         <section>
-          <h2 className="font-semibold">Confirm your partners&apos; scores</h2>
+          <h2 className="font-semibold">Attest your partners&apos; scores</h2>
           <ul className="mt-2 space-y-2">
             {toConfirm.map((r) => (
               <li key={r.id} className="card p-3">
@@ -95,7 +95,7 @@ export default async function ScoresPage({
                   </div>
                   <div className="flex gap-2">
                     <form action={confirmRound.bind(null, slug, r.id, true)}>
-                      <button className="btn py-1.5 text-sm">Confirm</button>
+                      <button className="btn py-1.5 text-sm">Attest</button>
                     </form>
                     <form action={confirmRound.bind(null, slug, r.id, false)}>
                       <button className="btn-quiet">Not right</button>
@@ -128,7 +128,7 @@ export default async function ScoresPage({
 
       {waiting.length > 0 && (
         <section>
-          <h2 className="font-semibold">Waiting for confirmation</h2>
+          <h2 className="font-semibold">Waiting to be attested</h2>
           <ul className="card mt-2 divide-y divide-neutral-100">
             {waiting.map((r) => (
               <li key={r.id} className="flex items-center justify-between gap-2 p-3 text-sm">
@@ -137,7 +137,7 @@ export default async function ScoresPage({
                   {r.status === "rejected" ? (
                     <span className="text-red-700">{r.marker_name} said this isn&apos;t right</span>
                   ) : (
-                    <span className="text-neutral-500">{r.marker_name ? "waiting for a partner" : "waiting for the secretary"}</span>
+                    <span className="text-neutral-500">{r.marker_name ? "waiting to be attested" : "waiting for the secretary"}</span>
                   )}
                 </span>
                 <form action={deleteRound.bind(null, slug, r.id)}>

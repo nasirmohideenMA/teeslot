@@ -268,7 +268,7 @@ export default function ScoreBar({
               </ul>
               <p className="text-sm text-muted">
                 {card.players.filter((p) => p.memberId).length > 1
-                  ? "Each member's score counts once a playing partner confirms it."
+                  ? "Each member's score counts once a playing partner attests it."
                   : "With no other member in the group, the secretary approves your score."}
               </p>
               {error && <p className="text-sm text-red-700">{error}</p>}
@@ -327,7 +327,7 @@ function Finished({ slug, card, memberId, par, onCard }: { slug: string; card: L
             router.refresh();
           }}
         >
-          Confirm their scores
+          Attest their scores
         </button>
       ) : (
         <Link href={`/${slug}/golf`} className="btn-quiet shrink-0 rounded-xl">My golf</Link>
@@ -651,6 +651,16 @@ function CardView({
   );
 }
 
+/** Small "Out · In" figures under a total, when both nines are in. */
+export function OutIn({ v }: { v?: (number | null)[] }) {
+  if (!v || v.some((x) => x == null)) return null;
+  return (
+    <span className="block text-xs font-normal text-muted" data-testid="out-in">
+      {v[0]} · {v[1]}
+    </span>
+  );
+}
+
 /** Gross, net and Stableford points for everyone on the card, with the handicap the net comes from. */
 export function CardTotalsTable({ rows }: { rows: { id: string; name: string; hcp: number | null; t: import("@/lib/card-score").CardTotals }[] }) {
   return (
@@ -669,12 +679,28 @@ export function CardTotalsTable({ rows }: { rows: { id: string; name: string; hc
           <tr key={id} className="border-t border-line">
             <th className="truncate py-2 pl-2 text-left text-[13px] font-semibold">{name}</th>
             <td className="text-muted">{hcp ?? "–"}</td>
-            <td className="text-base font-bold">{t.thru ? t.gross : "–"}</td>
-            <td className="text-base font-semibold">{t.thru && t.net != null ? t.net : <span className="text-faint">–</span>}</td>
-            <td className="text-base font-semibold text-brand">{t.thru && t.points != null ? t.points : <span className="text-faint">–</span>}</td>
+            <td className="text-base font-bold">
+              {t.thru ? t.gross : "–"}
+              <OutIn v={t.nines?.map((n) => n.gross)} />
+            </td>
+            <td className="text-base font-semibold">
+              {t.thru && t.net != null ? t.net : <span className="text-faint">–</span>}
+              <OutIn v={t.net != null ? t.nines?.map((n) => n.net) : undefined} />
+            </td>
+            <td className="text-base font-semibold text-brand">
+              {t.thru && t.points != null ? t.points : <span className="text-faint">–</span>}
+              <OutIn v={t.points != null ? t.nines?.map((n) => n.points) : undefined} />
+            </td>
           </tr>
         ))}
       </tbody>
+      {rows.some((r) => r.t.nines) && (
+        <tfoot>
+          <tr>
+            <td colSpan={5} className="pt-1 text-right text-xs text-muted">Small figures: Out · In</td>
+          </tr>
+        </tfoot>
+      )}
     </table>
   );
 }

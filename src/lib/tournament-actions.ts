@@ -633,16 +633,16 @@ export async function confirmCompCard(slug: string, compId: string, entryId: str
   if (!comp || comp.results_published) return { error: "Scores are closed." };
   const [e] = await sql`select id, member_id, group_no from comp_entries where id = ${entryId} and competition_id = ${comp.id} and status = 'entered'`;
   if (!e) return { error: "Player not found." };
-  if (e.member_id === member.id) return { error: "Another player in your group confirms your card." };
+  if (e.member_id === member.id) return { error: "Another player in your group attests your card." };
   const staff = can(member, "tournaments");
   const [mate] = await sql`select 1 from comp_entries where competition_id = ${comp.id} and group_no = ${e.group_no}
     and member_id = ${member.id} and status = 'entered'`;
-  if (!staff && !mate) return { error: "Only a player in the same group can confirm this card." };
+  if (!staff && !mate) return { error: "Only a player in the same group can attest this card." };
   const [{ n }] = await sql`select count(*)::int as n from comp_scores where entry_id = ${entryId}`;
   if (n < 18) return { error: "The card isn't complete yet." };
   await sql`update comp_entries set card_confirmed_by = ${member.id}, card_confirmed_at = now() where id = ${entryId}`;
   revalidatePath(path(slug, comp.id), "layout");
-  return { ok: "Card confirmed." };
+  return { ok: "Card attested." };
 }
 
 // ---------- prizes and results ----------
@@ -772,7 +772,7 @@ export async function publishResults(slug: string, compId: string): Promise<Form
     ok:
       `Results ${first ? "published and sent to every member on WhatsApp" : "updated"}.` +
       (rounds ? ` ${rounds} card${rounds === 1 ? "" : "s"} added to players' handicap records.` : "") +
-      (skipped ? ` ${skipped} card${skipped === 1 ? "" : "s"} not added for handicaps (not confirmed by a marker).` : ""),
+      (skipped ? ` ${skipped} card${skipped === 1 ? "" : "s"} not added for handicaps (not attested by a marker).` : ""),
   };
 }
 
