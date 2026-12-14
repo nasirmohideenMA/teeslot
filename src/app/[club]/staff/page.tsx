@@ -68,10 +68,10 @@ export default async function TeeSheet({
       </div>
 
       <div className="mt-4 overflow-x-auto">
-        <table className="w-full min-w-[640px] border-separate border-spacing-y-1 text-sm">
+        <table className="w-full border-separate sm:min-w-[640px] border-spacing-y-1 text-sm">
           <thead>
             <tr className="text-left text-neutral-500">
-              <th className="w-24 px-2 font-medium">Time</th>
+              <th className="w-16 px-1 font-medium sm:w-24 sm:px-2">Time</th>
               {rules.startTees.map((t) => (
                 <th key={t} className="px-2 font-medium">Hole {t}</th>
               ))}
@@ -80,7 +80,7 @@ export default async function TeeSheet({
           <tbody>
             {times.map((t) => (
               <tr key={t}>
-                <td className="px-2 align-top font-medium">{formatTime(t)}</td>
+                <td className="whitespace-nowrap px-1 pt-2 align-top text-xs font-medium sm:px-2 sm:text-sm">{formatTime(t)}</td>
                 {rules.startTees.map((tee) => {
                   const b = byKey.get(key(t, tee));
                   const block = blockFor(blocks, t, tee);
