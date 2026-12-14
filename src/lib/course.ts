@@ -216,44 +216,96 @@ export function greenFromMiddle(h: HoleMap, middle: LatLng): HoleMap["green"] {
 
 // ---------- suggested club ----------
 
-/** Typical carry of each club in yards for a player whose 7 iron goes 150 yards. Scaled for each player. */
-export const CLUBS: [string, number][] = [
-  ["Driver", 230],
-  ["3 wood", 210],
-  ["5 wood", 195],
-  ["Hybrid", 180],
-  ["5 iron", 170],
-  ["6 iron", 160],
-  ["7 iron", 150],
-  ["8 iron", 140],
-  ["9 iron", 130],
-  ["Pitching wedge", 120],
-  ["Gap wedge", 105],
-  ["Sand wedge", 90],
-  ["Lob wedge", 70],
+/** Kinds of club, for grouping the list on My bag. */
+export type ClubKind = "Woods" | "Hybrids" | "Irons" | "Wedges" | "Putter";
+
+/**
+ * Every club a player can carry, longest first, with its typical carry in yards for a player whose 7 iron goes
+ * 150 yards (scaled for each player) and whether it is in the standard bag. The putter has no distance.
+ */
+export const CLUB_LIST: { name: string; yards: number; kind: ClubKind; std?: true; note?: string }[] = [
+  { name: "Driver", yards: 230, kind: "Woods", std: true },
+  { name: "Mini driver", yards: 220, kind: "Woods" },
+  { name: "2 wood", yards: 215, kind: "Woods" },
+  { name: "3 wood", yards: 210, kind: "Woods", std: true },
+  { name: "4 wood", yards: 202, kind: "Woods" },
+  { name: "5 wood", yards: 195, kind: "Woods", std: true },
+  { name: "7 wood", yards: 185, kind: "Woods" },
+  { name: "9 wood", yards: 175, kind: "Woods" },
+  { name: "11 wood", yards: 167, kind: "Woods" },
+  { name: "2 hybrid", yards: 200, kind: "Hybrids" },
+  { name: "3 hybrid", yards: 190, kind: "Hybrids" },
+  { name: "4 hybrid", yards: 180, kind: "Hybrids", std: true },
+  { name: "5 hybrid", yards: 172, kind: "Hybrids" },
+  { name: "6 hybrid", yards: 163, kind: "Hybrids" },
+  { name: "7 hybrid", yards: 155, kind: "Hybrids" },
+  { name: "1 iron", yards: 205, kind: "Irons" },
+  { name: "2 iron", yards: 195, kind: "Irons" },
+  { name: "3 iron", yards: 185, kind: "Irons" },
+  { name: "4 iron", yards: 178, kind: "Irons" },
+  { name: "5 iron", yards: 170, kind: "Irons", std: true },
+  { name: "6 iron", yards: 160, kind: "Irons", std: true },
+  { name: "7 iron", yards: 150, kind: "Irons", std: true },
+  { name: "8 iron", yards: 140, kind: "Irons", std: true },
+  { name: "9 iron", yards: 130, kind: "Irons", std: true },
+  { name: "Pitching wedge", yards: 120, kind: "Wedges", std: true },
+  { name: "Gap wedge", note: "50°", yards: 105, kind: "Wedges", std: true },
+  { name: "52° wedge", yards: 100, kind: "Wedges" },
+  { name: "Sand wedge", note: "54–56°", yards: 90, kind: "Wedges", std: true },
+  { name: "Lob wedge", note: "58–60°", yards: 70, kind: "Wedges", std: true },
+  { name: "High-lob wedge", note: "62–64°", yards: 58, kind: "Wedges" },
+  { name: "Chipper", yards: 45, kind: "Wedges" },
+  { name: "Putter", yards: 0, kind: "Putter", std: true },
 ];
+
+/** Most clubs a player may carry (Rules of Golf 4.1b), putter included. */
+export const MAX_CLUBS = 14;
+
+/** Old names saved before the full club list, so earlier bags and marked shots still count. */
+const OLD_NAMES: Record<string, string> = {
+  Hybrid: "4 hybrid",
+};
+
+/** A club's current name (an old name is mapped to its new one); null if it isn't a club. */
+export function clubName(s: unknown): string | null {
+  if (typeof s !== "string") return null;
+  const n = OLD_NAMES[s] ?? s;
+  return CLUB_LIST.some((c) => c.name === n) ? n : null;
+}
+
+/** Clubs that hit a distance: everything but the putter. */
+export const CLUBS: [string, number][] = CLUB_LIST.filter((c) => c.kind !== "Putter").map((c) => [c.name, c.yards]);
 export const DEFAULT_SEVEN_IRON = 150;
 
 /** One club in a player's bag: carry in yards, whether it is in the bag, and whether it is a favourite. */
 export type BagClub = { name: string; yards: number; inBag: boolean; fav: boolean };
 
-/** The standard bag, every club scaled to the player's 7 iron. */
+/** Every club, scaled to the player's 7 iron; the standard 14 (13 clubs and a putter) are in the bag. */
 export function defaultBag(sevenIron = DEFAULT_SEVEN_IRON): BagClub[] {
   const k = (Number.isFinite(sevenIron) && sevenIron >= 60 && sevenIron <= 250 ? sevenIron : DEFAULT_SEVEN_IRON) / 150;
-  return CLUBS.map(([name, y]) => ({ name, yards: Math.round(y * k), inBag: true, fav: false }));
+  return CLUB_LIST.map((c) => ({ name: c.name, yards: Math.round(c.yards * k), inBag: !!c.std, fav: false }));
 }
 
-/** Clean a bag from untrusted input. Unknown clubs are dropped; missing ones are added (out of the bag). */
+export const bagCount = (bag: BagClub[]) => bag.filter((c) => c.inBag).length;
+
+/**
+ * Clean a bag from untrusted input. Unknown clubs are dropped; missing ones are added out of the bag (the putter
+ * stays in, since bags saved before it was listed always had one). Old club names are mapped to the new ones.
+ */
 export function parseBag(v: unknown): BagClub[] {
   const given = new Map<string, Record<string, unknown>>();
-  for (const c of Array.isArray(v) ? v : []) if (c && typeof c === "object") given.set(String((c as Record<string, unknown>).name), c as Record<string, unknown>);
+  for (const c of Array.isArray(v) ? v : [])
+    if (c && typeof c === "object") {
+      const n = clubName((c as Record<string, unknown>).name);
+      if (n && !given.has(n)) given.set(n, c as Record<string, unknown>);
+    }
   const base = defaultBag();
   if (!given.size) return base;
   return base.map((d) => {
     const g = given.get(d.name);
-    if (!g) return { ...d, inBag: false };
+    if (!g) return { ...d, inBag: d.name === "Putter" };
     const y = Math.round(Number(g.yards));
-    return { name: d.name, yards: y >= 10 && y <= 400 ? y : d.yards, inBag: g.inBag !== false, fav: g.fav === true };
+    return { name: d.name, yards: d.name === "Putter" ? 0 : y >= 10 && y <= 400 ? y : d.yards, inBag: g.inBag !== false, fav: g.fav === true };
   });
 }
 
@@ -264,7 +316,7 @@ export function parseBag(v: unknown): BagClub[] {
 export function clubFromBag(metres: number | null | undefined, bag: BagClub[]): string | null {
   if (metres == null || !Number.isFinite(metres) || metres <= 0) return null;
   const yards = metres / 0.9144;
-  const clubs = bag.filter((c) => c.inBag).sort((a, b) => a.yards - b.yards);
+  const clubs = bag.filter((c) => c.inBag && c.name !== "Putter" && c.yards > 0).sort((a, b) => a.yards - b.yards);
   if (!clubs.length) return null;
   const shortest = clubs[0].yards;
   if (yards <= 15) return "Putter or chip";

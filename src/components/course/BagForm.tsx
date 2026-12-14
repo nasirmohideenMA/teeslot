@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { defaultBag, type BagClub } from "@/lib/course";
+import { bagCount, CLUB_LIST, defaultBag, MAX_CLUBS, type BagClub, type ClubKind } from "@/lib/course";
 import { saveBag } from "@/lib/course-actions";
 import { clearShots } from "@/lib/shot-actions";
 import { MIN_SHOTS, type ShotStat } from "@/lib/shots";
@@ -11,68 +11,137 @@ import { Message } from "../Message";
 export default function BagForm({ slug, initial, shots = [] }: { slug: string; initial: BagClub[]; shots?: ShotStat[] }) {
   const [bag, setBag] = useState(initial);
   const [msg, setMsg] = useState<FormState>(undefined);
+  const [full, setFull] = useState(false);
   const [saving, start] = useTransition();
   const [seven, setSeven] = useState("");
-  const set = (i: number, c: Partial<BagClub>) => {
-    setBag((b) => b.map((x, j) => (j === i ? { ...x, ...c } : x)));
+  const count = bagCount(bag);
+  const set = (name: string, c: Partial<BagClub>) => {
+    // A 15th club is refused: the rules allow 14, putter included.
+    if (c.inBag && count >= MAX_CLUBS) return setFull(true);
+    setFull(false);
+    setBag((b) => b.map((x) => (x.name === name ? { ...x, ...c } : x)));
     setMsg(undefined);
   };
-  const count = bag.filter((c) => c.inBag).length;
   const [stats, setStats] = useState(shots);
   const stat = new Map(stats.map((x) => [x.club, x]));
   // Only clubs with enough marked shots, and only where they differ from what the player typed.
   const usable = stats.filter((x) => x.shots >= MIN_SHOTS && bag.some((c) => c.name === x.club && c.inBag && c.yards !== x.yards));
+  const carried = bag.filter((c) => c.inBag);
+  const kindOf = new Map(CLUB_LIST.map((c) => [c.name, c.kind]));
+  const noteOf = new Map(CLUB_LIST.map((c) => [c.name, c.note]));
+  const others = KINDS.map((k) => [k, bag.filter((c) => !c.inBag && kindOf.get(c.name) === k)] as const).filter(([, l]) => l.length);
 
   return (
-    <div className="mt-4 space-y-4">
-      <ul className="card divide-y divide-neutral-100" data-testid="bag">
-        {bag.map((c, i) => (
-          <li key={c.name} className={`flex items-center gap-3 px-3 py-2 ${c.inBag ? "" : "opacity-50"}`}>
-            <input
-              type="checkbox"
-              className="h-5 w-5 accent-[var(--brand)]"
-              checked={c.inBag}
-              onChange={(e) => set(i, { inBag: e.target.checked })}
-              aria-label={`${c.name} in my bag`}
-            />
-            <span className="min-w-0 flex-1 whitespace-nowrap">
-              {c.name}
-              {stat.get(c.name) && (
-                <span className="block text-xs text-neutral-500" data-testid={`shots-${c.name}`}>
-                  Your shots: {stat.get(c.name)!.yards} yd ({stat.get(c.name)!.shots})
+    <div className="mt-5 space-y-4">
+      <div className="flex items-baseline justify-between px-1">
+        <h2 className="section-title !m-0">In my bag</h2>
+        <span className={`num text-sm font-semibold ${count > MAX_CLUBS ? "text-red-700" : count === MAX_CLUBS ? "text-brand" : "text-muted"}`} data-testid="bag-count">
+          {count} of {MAX_CLUBS} clubs
+        </span>
+      </div>
+      {count > MAX_CLUBS && (
+        <p className="note-error">The rules allow {MAX_CLUBS} clubs, putter included. Take out {count - MAX_CLUBS} to save.</p>
+      )}
+      {carried.length > 0 ? (
+        <ul className="list" data-testid="bag">
+          {carried.map((c) => {
+            const putter = c.name === "Putter";
+            return (
+              <li key={c.name} className="flex min-h-14 items-center gap-3 px-3 py-2">
+                <input
+                  type="checkbox"
+                  className="size-5 shrink-0 accent-[var(--brand)]"
+                  checked
+                  onChange={() => set(c.name, { inBag: false })}
+                  aria-label={`${c.name} in my bag`}
+                />
+                <span className="min-w-0 flex-1">
+                  <span className="block font-medium leading-tight">{c.name}</span>
+                  {noteOf.get(c.name) && <span className="block text-xs text-muted">{noteOf.get(c.name)}</span>}
+                  {stat.get(c.name) && (
+                    <span className="block text-xs text-muted" data-testid={`shots-${c.name}`}>
+                      Your shots: {stat.get(c.name)!.yards} yd ({stat.get(c.name)!.shots})
+                    </span>
+                  )}
                 </span>
-              )}
-            </span>
-            <input
-              type="number"
-              inputMode="numeric"
-              className="input flex-none py-1 text-right"
-              style={{ width: "5rem" }}
-              value={c.yards}
-              min={10}
-              max={400}
-              disabled={!c.inBag}
-              onChange={(e) => set(i, { yards: Math.round(Number(e.target.value)) || 0 })}
-              aria-label={`${c.name} yards`}
-            />
-            <span className="w-5 text-sm text-neutral-500">yd</span>
-            <button
-              type="button"
-              aria-pressed={c.fav}
-              aria-label={`${c.name} is a favourite`}
-              disabled={!c.inBag}
-              onClick={() => set(i, { fav: !c.fav })}
-              className={`text-xl leading-none ${c.fav ? "text-amber-500" : "text-neutral-300"}`}
-            >
-              ★
-            </button>
-          </li>
-        ))}
-      </ul>
-      <p className="text-xs text-neutral-500">
-        {count} clubs ticked, plus your putter. ★ = favourite: picked when it is within a few yards. Distances are how far the ball carries.
-      </p>
-      {count > 13 && <p className="text-xs text-amber-700">The rules allow 14 clubs including the putter.</p>}
+                {putter ? (
+                  <span className="pr-1 text-sm text-faint">No distance</span>
+                ) : (
+                  <>
+                    <input
+                      type="number"
+                      inputMode="numeric"
+                      className="input num w-20 flex-none py-1 text-right"
+                      value={c.yards}
+                      min={10}
+                      max={400}
+                      onChange={(e) => set(c.name, { yards: Math.round(Number(e.target.value)) || 0 })}
+                      aria-label={`${c.name} yards`}
+                    />
+                    <span className="w-5 text-sm text-muted">yd</span>
+                    <button
+                      type="button"
+                      aria-pressed={c.fav}
+                      aria-label={`${c.name} is a favourite`}
+                      onClick={() => set(c.name, { fav: !c.fav })}
+                      className={`flex size-9 items-center justify-center text-xl leading-none ${c.fav ? "text-amber-500" : "text-line-strong"}`}
+                    >
+                      ★
+                    </button>
+                  </>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <p className="empty">Tick the clubs you carry from the list below.</p>
+      )}
+      {full && (
+        <p className="note-warn" role="alert" data-testid="bag-full">
+          Your bag is full: the rules allow {MAX_CLUBS} clubs, putter included. Untick one to add another.
+        </p>
+      )}
+      <p className="px-1 text-xs text-muted">★ = favourite: picked when it is within a few yards. Distances are how far the ball carries.</p>
+
+      <button
+        type="button"
+        className="btn w-full"
+        disabled={saving || count > MAX_CLUBS}
+        onClick={() => start(async () => setMsg(await saveBag(slug, bag)))}
+      >
+        {saving ? "Saving…" : "Save my bag"}
+      </button>
+      <Message state={msg} />
+
+      {others.length > 0 && (
+        <section data-testid="other-clubs">
+          <h2 className="section-title">Other clubs</h2>
+          <div className="list">
+            {others.map(([kind, list]) => (
+              <div key={kind}>
+                <p className="eyebrow bg-canvas/60 px-4 pt-3 pb-1.5 text-muted">{kind}</p>
+                {list.map((c) => (
+                  <label key={c.name} className="flex min-h-12 cursor-pointer items-center gap-3 border-t border-line/60 px-3 py-2 first-of-type:border-0">
+                    <input
+                      type="checkbox"
+                      className="size-5 shrink-0 accent-[var(--brand)]"
+                      checked={false}
+                      onChange={() => set(c.name, { inBag: true })}
+                      aria-label={`${c.name} in my bag`}
+                    />
+                    <span className="min-w-0 flex-1 truncate text-ink-soft">
+                      {c.name}
+                      {noteOf.get(c.name) && <span className="ml-1.5 text-xs text-muted">{noteOf.get(c.name)}</span>}
+                    </span>
+                    {c.name !== "Putter" && <span className="num text-sm text-faint">{c.yards} yd</span>}
+                  </label>
+                ))}
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
       {usable.length > 0 && (
         <button
           type="button"
@@ -89,17 +158,8 @@ export default function BagForm({ slug, initial, shots = [] }: { slug: string; i
           Use my shot distances ({usable.length} {usable.length === 1 ? "club" : "clubs"})
         </button>
       )}
-      <Message state={msg} />
-      <button
-        type="button"
-        className="btn w-full"
-        disabled={saving}
-        onClick={() => start(async () => setMsg(await saveBag(slug, bag)))}
-      >
-        {saving ? "Saving…" : "Save my bag"}
-      </button>
       <details className="text-sm">
-        <summary className="cursor-pointer text-neutral-600">Don&apos;t know your distances?</summary>
+        <summary className="cursor-pointer text-muted">Don&apos;t know your distances?</summary>
         <div className="mt-2 flex items-center gap-2">
           <span>My 7 iron goes</span>
           <input className="input flex-none py-1 text-right" style={{ width: "5rem" }} inputMode="numeric" value={seven} onChange={(e) => setSeven(e.target.value)} aria-label="7 iron yards" />
@@ -109,7 +169,10 @@ export default function BagForm({ slug, initial, shots = [] }: { slug: string; i
             className="btn-quiet"
             onClick={() => {
               const n = Number(seven);
-              if (n >= 60 && n <= 250) setBag((b) => defaultBag(n).map((d, i) => ({ ...d, inBag: b[i].inBag, fav: b[i].fav })));
+              if (n >= 60 && n <= 250) {
+                const fresh = new Map(defaultBag(n).map((d) => [d.name, d.yards]));
+                setBag((b) => b.map((c) => ({ ...c, yards: fresh.get(c.name) ?? c.yards })));
+              }
             }}
           >
             Fill in the rest
@@ -135,3 +198,5 @@ export default function BagForm({ slug, initial, shots = [] }: { slug: string; i
     </div>
   );
 }
+
+const KINDS: ClubKind[] = ["Woods", "Hybrids", "Irons", "Wedges", "Putter"];

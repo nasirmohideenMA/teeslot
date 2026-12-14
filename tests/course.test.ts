@@ -8,6 +8,8 @@ import {
   defaultBag,
   heightAt,
   parseBag,
+  bagCount,
+  MAX_CLUBS,
   playsLike,
   suggestClub,
   cardRound,
@@ -219,6 +221,22 @@ test("my bag: reading what the phone sends", () => {
   assert.equal(b.find((c) => c.name === "7 iron")!.yards, 150); // silly number ignored
   assert.equal(b.find((c) => c.name === "3 wood")!.inBag, false); // not sent = not in the bag
   assert.deepEqual(parseBag(null), defaultBag());
+});
+
+test("my bag: every club on offer, 14 in the standard bag with the putter, old names still read", () => {
+  const all = defaultBag();
+  for (const n of ["Mini driver", "7 wood", "9 wood", "2 iron", "3 iron", "4 iron", "High-lob wedge", "Putter"])
+    assert.ok(all.some((c) => c.name === n), n);
+  assert.equal(bagCount(all), MAX_CLUBS);
+  assert.equal(MAX_CLUBS, 14);
+  // A bag saved before the full list: old names map across, and the putter is in.
+  const old = parseBag([{ name: "Hybrid", yards: 185 }, { name: "Lob wedge", yards: 65, fav: true }]);
+  assert.equal(old.find((c) => c.name === "4 hybrid")!.yards, 185);
+  assert.equal(old.find((c) => c.name === "Lob wedge")!.fav, true);
+  assert.equal(old.find((c) => c.name === "Putter")!.inBag, true);
+  assert.equal(bagCount(old), 3);
+  // The putter is never suggested for a full shot.
+  assert.equal(clubFromBag(100, [{ name: "Putter", yards: 0, inBag: true, fav: false }]), null);
 });
 
 test("plays like: uphill longer, downhill shorter", () => {

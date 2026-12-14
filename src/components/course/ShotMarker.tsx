@@ -79,7 +79,7 @@ export function ShotBar({
   unit: Unit;
 }) {
   const { marks, last, busy, ready, mark, setClub, undo } = shots;
-  const clubs = bag.filter((c) => c.inBag);
+  const clubs = bag.filter((c) => c.inBag && c.name !== "Putter");
   return (
     <div className="border-b border-line bg-white px-4 py-2.5 text-sm" data-testid="shot-bar">
       <div className="flex items-center justify-between gap-2">
