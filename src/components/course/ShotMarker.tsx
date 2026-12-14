@@ -81,15 +81,15 @@ export function ShotBar({
   const { marks, last, busy, ready, mark, setClub, undo } = shots;
   const clubs = bag.filter((c) => c.inBag);
   return (
-    <div className="border-t border-neutral-100 bg-white px-4 py-2 text-sm" data-testid="shot-bar">
+    <div className="border-b border-line bg-white px-4 py-2.5 text-sm" data-testid="shot-bar">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-neutral-600" data-testid="shot-info">
+        <span className="text-muted" data-testid="shot-info">
           {last ? (
             <>
               Shot {marks.length}
               {last.metres != null ? (
                 <>
-                  {" "}· <strong className="text-neutral-900">{formatDistance(last.metres, unit)}</strong>
+                  {" "}· <strong className="text-base text-ink">{formatDistance(last.metres, unit)}</strong>
                 </>
               ) : (
                 " marked"
@@ -101,11 +101,18 @@ export function ShotBar({
         </span>
         <span className="flex items-center gap-2">
           {last && (
-            <button type="button" className="text-neutral-500 underline" onClick={undo}>
+            <button type="button" className="min-h-11 px-2 font-medium text-muted" onClick={undo}>
               Undo
             </button>
           )}
-          <button type="button" className="btn-quiet py-1" disabled={busy || !ready} onClick={mark} data-testid="mark-shot">
+          <button
+            type="button"
+            className="inline-flex min-h-11 items-center gap-2 rounded-full bg-brand-soft px-4 font-semibold text-brand active:bg-brand/15 disabled:opacity-50"
+            disabled={busy || !ready}
+            onClick={mark}
+            data-testid="mark-shot"
+          >
+            <span className="size-2.5 rounded-full border-2 border-current" aria-hidden />
             {busy ? "Marking…" : ready ? "Mark ball" : "Waiting for GPS…"}
           </button>
         </span>
@@ -118,8 +125,8 @@ export function ShotBar({
               type="button"
               aria-pressed={last.club === c.name}
               onClick={() => setClub(last.club === c.name ? null : c.name)}
-              className={`flex-none whitespace-nowrap rounded-full border px-3 py-1 text-xs ${
-                last.club === c.name ? "border-brand bg-brand text-white" : "border-neutral-300 bg-white"
+              className={`min-h-9 flex-none whitespace-nowrap rounded-full border px-3.5 text-[13px] font-medium ${
+                last.club === c.name ? "border-brand bg-brand text-white" : "border-line bg-white text-ink"
               }`}
             >
               {c.name}

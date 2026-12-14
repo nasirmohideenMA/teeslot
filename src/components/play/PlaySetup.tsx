@@ -51,11 +51,15 @@ export default function PlaySetup({
 
   if (active && !fresh)
     return (
-      <div className="mt-4 space-y-3" data-testid="resume">
-        <p className="text-neutral-600">
-          Your group has a round under way{active.thru ? `: ${active.thru} ${active.thru === 1 ? "hole" : "holes"} in` : ""}.
-        </p>
-        <Link href={`/${slug}/course/${active.next}`} className="btn w-full text-lg">Carry on at hole {active.next}</Link>
+      <div className="mt-5 space-y-3" data-testid="resume">
+        <div className="card-hero p-6 text-center">
+          <p className="eyebrow text-white/70">Next up</p>
+          <p className="mt-1 text-5xl font-bold tracking-tight">Hole {active.next}</p>
+          <p className="mt-2 text-sm text-white/80">
+            Your group has a round under way{active.thru ? `: ${active.thru} ${active.thru === 1 ? "hole" : "holes"} in` : ""}.
+          </p>
+        </div>
+        <Link href={`/${slug}/course/${active.next}`} className="btn min-h-14 w-full text-lg">Carry on at hole {active.next}</Link>
         <button type="button" className="btn-quiet w-full" onClick={() => setFresh(true)}>
           Start a new round instead
         </button>
@@ -84,9 +88,9 @@ export default function PlaySetup({
   }
 
   return (
-    <div className="mt-4 space-y-5" data-testid="play-setup">
+    <div className="mt-5 space-y-6" data-testid="play-setup">
       {booking && (
-        <p className="rounded-xl bg-brand-soft p-3 text-sm text-brand">
+        <p className="note-ok font-medium">
           Filled in from your {booking.time} booking today.
         </p>
       )}
@@ -117,12 +121,25 @@ export default function PlaySetup({
         {group.length > 0 && (
           <ul className="list mb-2">
             {group.map((p) => (
-              <li key={p.id} className="row justify-between">
-                <span className="truncate">
-                  {p.name}
-                  {p.guest && <span className="text-xs text-muted"> · guest</span>}
+              <li key={p.id} className="row justify-between py-2">
+                <span className="flex min-w-0 items-center gap-3">
+                  <span
+                    className={`flex size-9 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${p.guest ? "bg-sunken text-muted" : "bg-brand-tint text-brand-dark"}`}
+                    aria-hidden
+                  >
+                    {initials(p.name)}
+                  </span>
+                  <span className="truncate font-medium">
+                    {p.name}
+                    {p.guest && <span className="text-xs font-normal text-muted"> · guest</span>}
+                  </span>
                 </span>
-                <button type="button" aria-label={`Remove ${p.name}`} className="px-2 text-xl text-neutral-400" onClick={() => setGroup(group.filter((g) => g.id !== p.id))}>
+                <button
+                  type="button"
+                  aria-label={`Remove ${p.name}`}
+                  className="flex size-10 shrink-0 items-center justify-center rounded-full text-xl text-faint active:bg-sunken"
+                  onClick={() => setGroup(group.filter((g) => g.id !== p.id))}
+                >
                   ×
                 </button>
               </li>
@@ -139,7 +156,7 @@ export default function PlaySetup({
               aria-label="Add a player"
             />
             {found.length > 0 && (
-              <ul className="list mt-1">
+              <ul className="list mt-1 shadow-sm">
                 {found.map((m) => (
                   <li key={m.id}>
                     <button
@@ -182,7 +199,7 @@ export default function PlaySetup({
       </div>
 
       {error && <p className="text-sm text-red-700">{error}</p>}
-      <button type="button" className="btn w-full text-lg" onClick={begin} disabled={!tee || busy}>
+      <button type="button" className="btn min-h-14 w-full text-lg" onClick={begin} disabled={!tee || busy}>
         {busy ? "Starting…" : `Start at hole ${start}`}
       </button>
       {!mapped.includes(start) && mapped.length > 0 && (
@@ -207,7 +224,7 @@ function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; chi
       type="button"
       aria-pressed={on}
       onClick={onClick}
-      className={`min-h-11 flex-1 rounded-xl border px-3 text-sm font-medium ${on ? "border-brand bg-brand text-white" : "border-line bg-white"}`}
+      className="chip min-h-12 flex-1 text-[15px]"
     >
       {children}
     </button>
@@ -233,11 +250,19 @@ function TeeChip({ name, on, onClick }: { name: string; on: boolean; onClick: ()
       type="button"
       aria-pressed={on}
       onClick={onClick}
-      className={`min-h-11 flex-1 rounded-xl border-2 px-3 text-sm font-semibold transition-opacity ${on ? "shadow-sm" : "opacity-55"}`}
-      style={{ background: c.bg, color: c.ink, borderColor: on ? c.edge : "transparent" }}
+      className={`min-h-12 flex-1 rounded-[var(--radius-chip)] border-2 px-3 text-[15px] font-semibold transition-shadow ${on ? "shadow-sm" : ""}`}
+      style={{ background: c.bg, color: c.ink, borderColor: on ? c.edge : "transparent", opacity: on ? 1 : 0.7 }}
     >
       {on && <span aria-hidden>✓ </span>}
       {name}
     </button>
   );
 }
+
+const initials = (name: string) =>
+  name
+    .split(" ")
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0].toUpperCase())
+    .join("");

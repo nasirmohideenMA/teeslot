@@ -1,13 +1,15 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireMember } from "@/lib/data";
-import { canConfirm, getRound, teeMap } from "@/lib/scores";
+import { canConfirm, getRound, handicapOf, teeMap } from "@/lib/scores";
 import { can } from "@/lib/permissions";
 import { approveRound, confirmRound } from "@/lib/score-actions";
 import CorrectRound from "@/components/scores/CorrectRound";
 import { holeIndexes } from "@/lib/handicap";
+import { roundTotals } from "@/lib/card-score";
 import { toParText } from "@/lib/play";
 import { formatDate } from "@/lib/time";
+import ScoreMark from "@/components/play/ScoreMark";
 
 /** One round's card: par, strokes and (when recorded) putts for each hole. */
 export default async function RoundCard({ params }: { params: Promise<{ club: string; id: string }> }) {
@@ -26,58 +28,88 @@ export default async function RoundCard({ params }: { params: Promise<{ club: st
   const parTotal = par.reduce((a, b) => a + b, 0);
   const nines = r.holes === 18 ? [idx.slice(0, 9), idx.slice(9)] : [idx];
 
+  const status =
+    r.status === "confirmed"
+      ? r.approved_by_name
+        ? `Approved by ${r.approved_by_name}`
+        : `Confirmed by ${r.marker_name ?? "a partner"}`
+      : r.status === "pending"
+        ? r.marker_name
+          ? "Waiting for a playing partner to confirm"
+          : "Waiting for the secretary to approve"
+        : "Turned down: not right";
+  const tone = r.status === "confirmed" ? "bg-brand-soft text-brand" : r.status === "pending" ? "bg-amber-50 text-amber-800" : "bg-red-50 text-red-700";
+  const toPar = gross - parTotal;
+  // Net and Stableford points from the handicap the player had going into this round (their current one if it isn't counted yet).
+  const net = tee ? roundTotals(r, tee, await handicapOf(club.id, r.member_id, tees)) : null;
+  const hcp = net?.hcp ?? null;
+
   return (
     <div className="mx-auto max-w-lg">
-      <Link href={`/${slug}/${r.member_id === member.id ? "golf" : "scores"}`} className="inline-flex min-h-11 items-center text-sm text-muted">← {r.member_id === member.id ? "My golf" : "Scores"}</Link>
-      <h1 className="mt-1">
-        {gross} <span className="text-lg font-normal text-neutral-500">({toParText(gross - parTotal)})</span>
-      </h1>
-      <p className="muted">
-        {formatDate(r.played_on, "long")} · {r.tee_name} tees · {r.holes === 18 ? "18 holes" : r.start_hole === 10 ? "Back 9" : "Front 9"}
-        {r.putts && ` · ${r.putts.reduce((a, b) => a + b, 0)} putts`}
-      </p>
-      {r.member_id !== member.id && <p className="text-sm font-medium">{r.member_name}</p>}
-      <p className={`mt-1 text-sm ${r.status === "confirmed" ? "text-green-700" : "text-amber-700"}`}>
-        {r.status === "confirmed"
-          ? r.approved_by_name
-            ? `Approved by ${r.approved_by_name}`
-            : `Confirmed by ${r.marker_name ?? "a partner"}`
-          : r.status === "pending"
-            ? r.marker_name
-              ? "Waiting for a playing partner to confirm"
-              : "Waiting for the secretary to approve"
-            : "Turned down: not right"}
-        {r.edited_by_name && <span className="block text-xs text-muted">Corrected by {r.edited_by_name}</span>}
+      <Link href={`/${slug}/${r.member_id === member.id ? "golf" : "scores"}`} className="inline-flex min-h-11 items-center text-sm font-medium text-muted">
+        ← {r.member_id === member.id ? "My golf" : "Scores"}
+      </Link>
+
+      <div className="card mt-1 p-5 text-center">
+        {r.member_id !== member.id && <p className="font-semibold">{r.member_name}</p>}
+        <p className="text-sm text-muted">
+          {formatDate(r.played_on, "long")} · {r.tee_name} tees · {r.holes === 18 ? "18 holes" : r.start_hole === 10 ? "Back 9" : "Front 9"}
+        </p>
+        <p className="eyebrow mt-3 text-muted">Gross</p>
+        <h1 className="text-6xl font-bold tracking-tight tabular-nums">{gross}</h1>
+        <p className={`mt-1 text-lg font-semibold ${toPar < 0 ? "text-brand" : "text-muted"}`}>{toParText(toPar)}</p>
+        <div className="mt-4 grid grid-cols-3 divide-x divide-line border-t border-line pt-3" data-testid="round-net">
+          <div className="stat py-1">
+            <b>{net?.net ?? "–"}</b>
+            <span>Net{hcp != null ? ` (HC ${hcp})` : ""}</span>
+          </div>
+          <div className="stat py-1">
+            <b className="text-brand">{net?.points ?? "–"}</b>
+            <span>Stableford pts</span>
+          </div>
+          <div className="stat py-1">
+            <b>{r.putts ? r.putts.reduce((a, b) => a + b, 0) : "–"}</b>
+            <span>Putts</span>
+          </div>
+        </div>
+        {hcp == null && <p className="mt-2 text-xs text-muted">Net and points show once there is a handicap index.</p>}
+      </div>
+
+      <p className={`mt-3 rounded-2xl px-4 py-2.5 text-center text-sm font-medium ${tone}`}>
+        {status}
+        {r.edited_by_name && <span className="block text-xs font-normal text-muted">Corrected by {r.edited_by_name}</span>}
       </p>
       {(confirmable || (secretary && r.status === "pending")) && (
         <div className="mt-3 flex gap-2">
           <form action={(confirmable ? confirmRound : approveRound).bind(null, slug, r.id, true)} className="flex-1">
-            <button className="btn w-full">{confirmable ? "Confirm" : "Approve"}</button>
+            <button className="btn min-h-12 w-full">{confirmable ? "Confirm" : "Approve"}</button>
           </form>
           <form action={(confirmable ? confirmRound : approveRound).bind(null, slug, r.id, false)}>
-            <button className="btn-quiet">Not right</button>
+            <button className="btn-quiet min-h-12">Not right</button>
           </form>
         </div>
       )}
 
       {nines.map((nine, n) => (
-        <div key={n} className="card mt-4 overflow-x-auto" data-testid="round-card">
-          <table className="w-full table-fixed text-center text-[13px]">
+        <div key={n} className="card mt-4 overflow-x-auto p-2" data-testid="round-card">
+          <table className="w-full table-fixed text-center text-sm">
             <tbody>
-              <Row label="Hole" cells={nine.map((h) => h + 1)} total={n === 0 && r.holes === 18 ? "Out" : r.holes === 18 ? "In" : "Tot"} muted />
+              <tr className="bg-canvas text-xs font-semibold text-muted">
+                <th className="w-12 rounded-l-lg py-2 pl-2 text-left font-semibold">Hole</th>
+                {nine.map((h) => (
+                  <td key={h} className="py-2">{h + 1}</td>
+                ))}
+                <td className="w-10 rounded-r-lg py-2">{n === 0 && r.holes === 18 ? "Out" : r.holes === 18 ? "In" : "Tot"}</td>
+              </tr>
               <Row label="Par" cells={nine.map((h) => tee?.par[h] ?? "")} total={nine.reduce((s, h) => s + (tee?.par[h] ?? 0), 0)} muted />
-              <tr className="border-t border-line font-semibold">
-                <th className="w-11 py-1.5 pl-2 text-left text-xs font-normal text-muted">Score</th>
-                {nine.map((h) => {
-                  const s = r.scores[idx.indexOf(h)];
-                  const p = tee?.par[h] ?? s;
-                  return (
-                    <td key={h} className="py-1">
-                      <span className={`inline-block w-6 py-0.5 ${s < p ? "rounded-full bg-green-100 text-green-800" : s > p ? "rounded bg-neutral-100" : ""}`}>{s}</span>
-                    </td>
-                  );
-                })}
-                <td className="w-9 py-1.5 pr-1">{nine.reduce((t, h) => t + r.scores[idx.indexOf(h)], 0)}</td>
+              <tr className="border-t border-line">
+                <th className="py-1.5 pl-2 text-left text-xs font-semibold">Score</th>
+                {nine.map((h) => (
+                  <td key={h} className="py-1">
+                    <ScoreMark strokes={r.scores[idx.indexOf(h)]} par={tee?.par[h] ?? 0} />
+                  </td>
+                ))}
+                <td className="py-1.5 font-bold tabular-nums">{nine.reduce((t, h) => t + r.scores[idx.indexOf(h)], 0)}</td>
               </tr>
               {r.putts && (
                 <Row label="Putts" cells={nine.map((h) => r.putts![idx.indexOf(h)])} total={nine.reduce((t, h) => t + r.putts![idx.indexOf(h)], 0)} muted />
@@ -96,11 +128,11 @@ export default async function RoundCard({ params }: { params: Promise<{ club: st
 function Row({ label, cells, total, muted }: { label: string; cells: (number | string)[]; total: number | string; muted?: boolean }) {
   return (
     <tr className={muted ? "text-xs text-muted" : ""}>
-      <th className="w-11 py-1.5 pl-2 text-left font-normal">{label}</th>
+      <th className="py-1.5 pl-2 text-left font-normal">{label}</th>
       {cells.map((c, i) => (
-        <td key={i} className="py-1">{c}</td>
+        <td key={i} className="py-1.5 tabular-nums">{c}</td>
       ))}
-      <td className="w-9 py-1.5 pr-1 font-medium">{total}</td>
+      <td className="py-1.5 font-medium tabular-nums">{total}</td>
     </tr>
   );
 }

@@ -43,6 +43,7 @@ export default function HoleGps({
   scoreSi,
   bag,
   heights,
+  hcps,
 }: {
   slug: string;
   memberId: string;
@@ -58,6 +59,8 @@ export default function HoleGps({
   scoreSi: number[] | null;
   bag: BagClub[];
   heights: HeightGrid | null;
+  /** Course handicap by member id, for net scores and points on the card. */
+  hcps: Record<string, number>;
 }) {
   const [unit, setUnit] = useState<Unit>(prefs.unit);
   const [share, setShare] = useState(prefs.share);
@@ -135,175 +138,219 @@ export default function HoleGps({
   const prev = n > 1 ? n - 1 : 18;
   const next = n < 18 ? n + 1 : 1;
   const mapped = new Set(holes.map((h) => h.hole));
+  // Each hole opens at the top, with its number and distances in view.
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [n]);
+
+  const status = dist.fromTee
+    ? fix && !good
+      ? `GPS signal is weak (±${Math.round(fix.accuracy)} m), so distances are from the ${hole.tees[0]?.name ?? ""} tee for now.`
+      : fix
+        ? `You're not at the course, so distances are from the ${hole.tees[0]?.name ?? ""} tee.`
+        : (gpsError ?? "Finding your location… distances are from the tee for now.")
+    : `Live GPS ±${Math.round(good!.accuracy)} m`;
 
   return (
     <div className="-mx-4 -mt-5 sm:mx-auto sm:mt-0 sm:max-w-2xl">
-      <div className="flex items-center justify-between gap-2 bg-white px-4 py-2 sm:rounded-t-xl">
-        <Link href={`/${slug}/course/${prev}`} aria-label="Previous hole" className={`btn-quiet ${mapped.has(prev) ? "" : "invisible"}`}>
-          ‹
-        </Link>
-        <div className="text-center">
-          <h1 className="text-lg font-semibold">Hole {n}</h1>
-          <p className="text-xs text-neutral-500">
-            {par ? `Par ${par}` : ""}
-            {par && length ? " · " : ""}
-            {length ? formatDistance(length, unit) : ""}
-          </p>
+      <div className="bg-white sm:rounded-t-2xl">
+        <div className="flex items-center justify-between gap-2 px-3 pt-3">
+          <HoleArrow href={`/${slug}/course/${prev}`} label="Previous hole" show={mapped.has(prev)} dir="prev" />
+          <div className="text-center">
+            <h1 className="text-[1.75rem] leading-tight font-bold tracking-tight">Hole {n}</h1>
+            <p className="text-sm font-medium text-muted">
+              {par ? `Par ${par}` : ""}
+              {par && length ? " · " : ""}
+              {length ? formatDistance(length, unit) : ""}
+            </p>
+          </div>
+          <HoleArrow href={`/${slug}/course/${next}`} label="Next hole" show={mapped.has(next)} dir="next" />
         </div>
-        <Link href={`/${slug}/course/${next}`} aria-label="Next hole" className={`btn-quiet ${mapped.has(next) ? "" : "invisible"}`}>
-          ›
-        </Link>
-      </div>
 
-      <div className="grid grid-cols-3 border-y border-neutral-200 bg-white text-center" data-testid="green-distances">
-        <Distance label="Front" m={dist.front} unit={unit} />
-        <Distance label="Middle" m={dist.middle} unit={unit} big />
-        <Distance label="Back" m={dist.back} unit={unit} />
-      </div>
-      {club && (
-        <p className="bg-white px-4 pt-2 text-center text-sm" data-testid="club">
-          {plays && (
-            <span data-testid="plays-like">
-              Plays like <strong>{formatDistance(plays.metres, unit)}</strong> ({plays.rise > 0 ? "uphill" : "downhill"} {Math.round(Math.abs(plays.rise))} m) ·{" "}
-            </span>
-          )}
-          Club <strong>{club}</strong>
-        </p>
-      )}
-      <p className="bg-white px-4 pb-2 pt-1 text-center text-xs text-neutral-500" data-testid="gps-status">
-        {dist.fromTee
-          ? fix && !good
-            ? `GPS signal is weak (±${Math.round(fix.accuracy)} m), so distances are from the ${hole.tees[0]?.name ?? ""} tee for now.`
-            : fix
-            ? `You're not at the course, so distances are from the ${hole.tees[0]?.name ?? ""} tee.`
-            : (gpsError ?? "Finding your location… distances are from the tee for now.")
-          : `Live from your position · GPS ±${Math.round(good!.accuracy)} m`}
-      </p>
-      {hole.source === "estimate" && (
-        <p className="bg-amber-50 px-4 py-1.5 text-center text-xs text-amber-900" data-testid="estimate">
-          Rough map traced from a satellite photo. Distances can be out by 20 to 30 yards until the club checks this hole on the course.
-        </p>
-      )}
+        <div className="grid grid-cols-[1fr_auto_1fr] items-end px-4 pt-3 text-center" data-testid="green-distances">
+          <Distance label="Front" m={dist.front} unit={unit} />
+          <Distance label="Middle" m={dist.middle} unit={unit} big />
+          <Distance label="Back" m={dist.back} unit={unit} />
+        </div>
 
-      <HoleMapView
-        hole={hole}
-        origin={dist.origin}
-        player={dist.fromTee ? null : good}
-        tapped={tapped}
-        onTap={setTapped}
-        marks={shots.marks}
-        tee={shots.marks.length ? shots.tee : null}
-      />
-
-      {measure ? (
-        <div className="flex items-center justify-between gap-2 bg-amber-50 px-4 py-2 text-sm" data-testid="measure">
-          <span>
-            To that point <strong>{formatDistance(measure.toPoint, unit)}</strong>
-            {clubToPoint && <> ({clubToPoint})</>}
-            {measure.toGreen != null && (
-              <>
-                {" "}· then to green <strong>{formatDistance(measure.toGreen, unit)}</strong>
-              </>
+        {club && (
+          <div className="mt-3 flex flex-wrap items-center justify-center gap-2 px-4 text-sm" data-testid="club">
+            {plays && (
+              <span className="rounded-full bg-sunken px-3 py-1.5" data-testid="plays-like">
+                Plays like <strong>{formatDistance(plays.metres, unit)}</strong>{" "}
+                <span className="text-muted">
+                  ({plays.rise > 0 ? "uphill" : "downhill"} {Math.round(Math.abs(plays.rise))} m)
+                </span>
+              </span>
             )}
-          </span>
-          <button className="text-neutral-600 underline" onClick={() => setTapped(null)}>
-            Clear
-          </button>
-        </div>
-      ) : (
-        <p className="bg-white px-4 py-2 text-center text-xs text-neutral-500">Tap the map to measure to any point and get a club for it.</p>
+            <span className="rounded-full bg-brand-soft px-3 py-1.5 text-brand">
+              Club <strong>{club}</strong>
+            </span>
+          </div>
+        )}
+        <p className="flex items-center justify-center gap-1.5 px-4 pt-2.5 pb-3 text-center text-xs text-muted" data-testid="gps-status">
+          <span className={`size-2 shrink-0 rounded-full ${dist.fromTee ? "bg-amber-400" : "bg-green-500"}`} aria-hidden />
+          {status}
+        </p>
+      </div>
+      {hole.source === "estimate" && (
+        <p className="border-t border-amber-100 bg-amber-50 px-4 py-1.5 text-center text-xs text-amber-900" data-testid="estimate">
+          Rough map traced from a satellite photo: distances can be out by 20 to 30 yards until the club checks this hole.
+        </p>
       )}
+
+      <div className="relative">
+        <HoleMapView
+          hole={hole}
+          origin={dist.origin}
+          player={dist.fromTee ? null : good}
+          tapped={tapped}
+          onTap={setTapped}
+          marks={shots.marks}
+          tee={shots.marks.length ? shots.tee : null}
+        />
+        {measure ? (
+          <div
+            className="absolute inset-x-3 top-3 z-10 flex items-center justify-between gap-2 rounded-[var(--radius-control)] bg-white/95 py-2 pr-2 pl-4 text-sm shadow-[var(--shadow-raised)] backdrop-blur"
+            data-testid="measure"
+          >
+            <span className="min-w-0">
+              To that point <strong className="text-base">{formatDistance(measure.toPoint, unit)}</strong>
+              {clubToPoint && <span className="text-muted"> ({clubToPoint})</span>}
+              {measure.toGreen != null && (
+                <span className="block text-xs text-muted">
+                  Then to green <strong className="text-ink">{formatDistance(measure.toGreen, unit)}</strong>
+                </span>
+              )}
+            </span>
+            <button
+              type="button"
+              aria-label="Clear"
+              className="flex size-10 shrink-0 items-center justify-center rounded-full bg-sunken text-lg text-muted"
+              onClick={() => setTapped(null)}
+            >
+              ×
+            </button>
+          </div>
+        ) : (
+          <p className="pointer-events-none absolute inset-x-0 top-3 z-10 text-center">
+            <span className="rounded-full bg-black/55 px-3 py-1.5 text-xs font-medium text-white">Tap the map to measure to any point</span>
+          </p>
+        )}
+      </div>
       {(live || shots.marks.length > 0) && <ShotBar shots={shots} bag={bag} unit={unit} />}
 
-      <div className="space-y-4 px-4 py-4 sm:px-0">
+      <div className="space-y-3 px-4 py-4 sm:px-0">
         {hazards.length > 0 && (
-          <section className="card divide-y divide-neutral-100" data-testid="hazards">
+          <section className="list" data-testid="hazards">
             {hazards.map((z, i) => (
-              <div key={i} className="flex items-center justify-between gap-2 px-3 py-2 text-sm">
-                <span className="flex items-center gap-2">
-                  <span className="inline-block h-3 w-3 rounded-full" style={{ background: HAZARD_COLOURS[z.type] }} />
-                  <span>
+              <div key={i} className="flex min-h-12 items-center justify-between gap-2 px-4 py-2">
+                <span className="flex min-w-0 items-center gap-2.5">
+                  <span className="size-3 shrink-0 rounded-full ring-2 ring-white" style={{ background: HAZARD_COLOURS[z.type], boxShadow: "0 0 0 1px rgba(0,0,0,.15)" }} />
+                  <span className="truncate">
                     {z.label}
                     <span className="sr-only"> ({HAZARD_TYPES[z.type]})</span>
                   </span>
                 </span>
-                <strong>{formatDistance(z.distance, unit)}</strong>
+                <strong className="shrink-0 text-lg tabular-nums">{formatDistance(z.distance, unit)}</strong>
               </div>
             ))}
           </section>
         )}
 
-
-        <section className="card space-y-3 p-4 text-sm">
-          <div className="flex items-center justify-between gap-3">
-            <span>Distances in</span>
-            <div className="flex overflow-hidden rounded-lg border border-neutral-300">
-              {(["yd", "m"] as const).map((u) => (
-                <button
-                  key={u}
-                  type="button"
-                  aria-pressed={unit === u}
-                  onClick={() => {
-                    setUnit(u);
-                    setDistanceUnit(slug, u).catch(() => {});
-                  }}
-                  className={`px-3 py-1.5 ${unit === u ? "bg-brand text-white" : "bg-white"}`}
-                >
-                  {u === "yd" ? "Yards" : "Metres"}
-                </button>
-              ))}
-            </div>
-          </div>
-          <div className="flex items-center justify-between gap-3">
-            <span>Suggested clubs use your bag</span>
-            <Link href={`/${slug}/bag`} className="btn-quiet" data-testid="my-bag">My bag</Link>
-          </div>
-          <label className="flex items-start justify-between gap-3">
+        <details className="fold card px-4" data-testid="hole-settings">
+          <summary>
             <span>
-              Share my location with the club
-              <span className="block text-xs text-neutral-500">
-                Helps the desk keep play moving. Only sent while this screen is open; kept for one day.
+              Settings
+              <span className="ml-2 text-sm font-normal text-muted">
+                {unit === "yd" ? "Yards" : "Metres"}
+                {share ? " · sharing location" : ""}
               </span>
             </span>
-            <input
-              type="checkbox"
-              role="switch"
-              className="mt-1 h-5 w-5 accent-[var(--brand)]"
-              checked={share}
-              onChange={(e) => {
-                const on = e.target.checked;
-                setShare(on);
-                if (!on) setOnHole(null);
-                setShareLocation(slug, on).catch(() => {});
-              }}
-            />
-          </label>
-          {share && (
-            <p className="text-xs text-green-800" data-testid="sharing">
-              Sharing your location{onHole ? ` · the club sees you on hole ${onHole}` : ""}.
-            </p>
-          )}
-        </section>
+          </summary>
+          <div className="space-y-4 pb-4 text-sm">
+            <div className="flex items-center justify-between gap-3">
+              <span>Distances in</span>
+              <div className="seg w-44">
+                {(["yd", "m"] as const).map((u) => (
+                  <button
+                    key={u}
+                    type="button"
+                    aria-pressed={unit === u}
+                    onClick={() => {
+                      setUnit(u);
+                      setDistanceUnit(slug, u).catch(() => {});
+                    }}
+                  >
+                    {u === "yd" ? "Yards" : "Metres"}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <label className="flex items-start justify-between gap-3">
+              <span>
+                Share my location with the club
+                <span className="block text-xs text-muted">
+                  Helps the desk keep play moving. Only sent while this screen is open; kept for one day.
+                </span>
+              </span>
+              <input
+                type="checkbox"
+                role="switch"
+                className="mt-1 h-5 w-5 accent-[var(--brand)]"
+                checked={share}
+                onChange={(e) => {
+                  const on = e.target.checked;
+                  setShare(on);
+                  if (!on) setOnHole(null);
+                  setShareLocation(slug, on).catch(() => {});
+                }}
+              />
+            </label>
+          </div>
+        </details>
+        {share && (
+          <p className="px-1 text-xs text-green-800" data-testid="sharing">
+            Sharing your location{onHole ? ` · the club sees you on hole ${onHole}` : ""}.
+          </p>
+        )}
 
-        <p className="text-center text-sm">
-          <Link href={`/${slug}/course`} className="text-neutral-600 underline">
+        <p className="text-center">
+          <Link href={`/${slug}/course`} className="inline-flex min-h-11 items-center text-sm font-medium text-brand">
             All holes
           </Link>
         </p>
       </div>
-      {scorePar && scoreSi && <ScoreBar slug={slug} memberId={memberId} hole={n} par={scorePar} si={scoreSi} initial={card} />}
+      {scorePar && scoreSi && <ScoreBar slug={slug} memberId={memberId} hole={n} par={scorePar} si={scoreSi} initial={card} hcps={hcps} />}
     </div>
+  );
+}
+
+export function HoleArrow({ href, label, show, dir }: { href: string; label: string; show: boolean; dir: "prev" | "next" }) {
+  return (
+    <Link
+      href={href}
+      aria-label={label}
+      className={`flex size-12 items-center justify-center rounded-full border border-line-strong bg-white text-ink shadow-[var(--shadow-card)] active:bg-sunken ${show ? "" : "invisible"}`}
+    >
+      <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+        <path d={dir === "prev" ? "M15 5l-7 7 7 7" : "M9 5l7 7-7 7"} />
+      </svg>
+    </Link>
   );
 }
 
 function Distance({ label, m, unit, big }: { label: string; m: number | null; unit: Unit; big?: boolean }) {
   const [v, u] = formatDistance(m, unit).split(" ");
   return (
-    <div className={`py-2 ${big ? "bg-brand/5" : ""}`}>
-      <div className="text-xs uppercase tracking-wide text-neutral-500">{label}</div>
-      <div className={big ? "text-4xl font-bold" : "text-2xl font-semibold"} data-testid={`dist-${label.toLowerCase()}`}>
+    <div className={big ? "px-5" : ""}>
+      <div className={`text-[11px] font-semibold tracking-wider uppercase ${big ? "text-brand" : "text-muted"}`}>{label}</div>
+      <div
+        className={`leading-none font-bold tracking-tight tabular-nums ${big ? "mt-1 text-[4.25rem] text-ink" : "mt-1.5 pb-1.5 text-[2rem] text-neutral-700"}`}
+        data-testid={`dist-${label.toLowerCase()}`}
+      >
         {v}
-        {u && <span className="ml-0.5 text-sm font-normal text-neutral-500">{u}</span>}
+        {u && <span className={`ml-0.5 font-medium tracking-normal text-muted ${big ? "text-base" : "text-sm"}`}>{u}</span>}
       </div>
     </div>
   );
@@ -338,6 +385,8 @@ function HoleMapView({
   useEffect(() => {
     if (!ready) return;
     const { L, map } = ready;
+    // Pinch to zoom; the +/- buttons would only crowd a small screen.
+    map.zoomControl?.remove();
     const g = L.layerGroup().addTo(map);
     fixed.current = g;
     live.current = L.layerGroup().addTo(map);
@@ -393,6 +442,6 @@ function HoleMapView({
   }, [ready, player, tapped, origin, hole, marks, tee]);
 
   return (
-    <div ref={el} className="relative z-0 h-[52dvh] min-h-72 w-full bg-neutral-800" data-testid="hole-map" aria-label={`Map of hole ${hole.hole}`} />
+    <div ref={el} className="relative z-0 h-[54dvh] min-h-80 w-full bg-neutral-800" data-testid="hole-map" aria-label={`Map of hole ${hole.hole}`} />
   );
 }
