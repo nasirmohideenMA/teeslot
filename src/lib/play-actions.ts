@@ -35,11 +35,13 @@ export async function startGroup(
     if (!b) bookingId = null;
   }
   const id = await sql.begin(async (tx) => {
-    // A new round replaces any card this member left unfinished.
-    await tx`update play_groups g set status = 'abandoned' where g.club_id = ${club.id} and g.status = 'playing'
-      and g.created_by = ${member.id}`;
-    await tx`delete from play_players p using play_groups g where p.group_id = g.id and g.status = 'playing'
-      and p.member_id = ${member.id} and g.club_id = ${club.id}`;
+    // A new round takes this member off any card still being played. The others on it carry on;
+    // a card with no member left on it is dropped.
+    const left = await tx`delete from play_players p using play_groups g where p.group_id = g.id and g.status = 'playing'
+      and p.member_id = ${member.id} and g.club_id = ${club.id} returning g.id`;
+    for (const l of left)
+      await tx`update play_groups set status = 'abandoned' where id = ${l.id} and status = 'playing'
+        and not exists (select 1 from play_players where group_id = ${l.id} and member_id is not null)`;
     const [g] = await tx`
       insert into play_groups (club_id, played_on, tee_set_id, holes, nine, start_hole, booking_id, created_by)
       values (${club.id}, ${now.date}, ${tee.id}, ${holes}, ${nine}, ${start}, ${bookingId}, ${member.id}) returning id`;
@@ -72,14 +74,14 @@ export async function saveHoleScores(
   slug: string,
   groupId: string,
   hole: number,
-  rows: { playerId: string; strokes: number | null; putts: number | null }[],
+  rows: { playerId: string; strokes: number | null; putts: number | null; assumed?: boolean }[],
 ): Promise<{ card?: LiveCard; error?: string }> {
   const r = await playerOf(slug, groupId);
   if (!r) return { error: "You're not on this card." };
   const sql = db();
-  const [g] = await sql`select status from play_groups where id = ${groupId}`;
+  const [g] = await sql`select status, holes, nine from play_groups where id = ${groupId}`;
   if (g?.status !== "playing") return { error: "This round is finished." };
-  if (!(Number.isInteger(hole) && hole >= 1 && hole <= 18)) return { error: "Bad hole." };
+  if (!playOrder({ holes: g.holes, nine: g.nine, start: 1 }).includes(hole)) return { error: "That hole isn't part of this round." };
   const players = new Set((await sql`select id from play_players where group_id = ${groupId}`).map((p) => p.id as string));
   await sql.begin(async (tx) => {
     for (const row of rows) {
@@ -91,9 +93,10 @@ export async function saveHoleScores(
       const strokes = Math.max(1, Math.min(20, Math.round(row.strokes)));
       const putts = row.putts == null ? null : Math.max(0, Math.min(10, strokes, Math.round(row.putts)));
       await tx`
-        insert into play_scores (club_id, player_id, hole, entered_by, strokes, putts)
-        values (${r.club.id}, ${row.playerId}, ${hole}, ${r.member.id}, ${strokes}, ${putts})
-        on conflict (player_id, hole, entered_by) do update set strokes = excluded.strokes, putts = excluded.putts, updated_at = now()`;
+        insert into play_scores (club_id, player_id, hole, entered_by, strokes, putts, assumed)
+        values (${r.club.id}, ${row.playerId}, ${hole}, ${r.member.id}, ${strokes}, ${putts}, ${row.assumed === true})
+        on conflict (player_id, hole, entered_by) do update set strokes = excluded.strokes, putts = excluded.putts,
+          assumed = excluded.assumed, updated_at = now()`;
     }
   });
   return { card: (await liveCard(r.club.id, groupId)) ?? undefined };
@@ -106,7 +109,8 @@ export async function agreeHole(slug: string, groupId: string, playerId: string,
   const sql = db();
   const [p] = await sql`select p.id from play_players p join play_groups g on g.id = p.group_id
     where p.id = ${playerId} and p.group_id = ${groupId} and g.status = 'playing'`;
-  if (!p || !(Number.isInteger(strokes) && strokes >= 1 && strokes <= 20)) return { error: "Can't change that score." };
+  if (!p || !(Number.isInteger(hole) && hole >= 1 && hole <= 18) || !(Number.isInteger(strokes) && strokes >= 1 && strokes <= 20))
+    return { error: "Can't change that score." };
   await sql.begin(async (tx) => {
     const [mine] = await tx`select putts from play_scores where player_id = ${playerId} and hole = ${hole}
       order by (entered_by = ${r.member.id}) desc, updated_at desc limit 1`;

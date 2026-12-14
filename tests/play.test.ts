@@ -68,6 +68,15 @@ test("group card: same number agrees, different numbers are flagged", () => {
   assert.deepEqual(f.state === "flagged" && f.options.map((o) => o.strokes), [5, 6]);
 });
 
+test("a par someone left untouched gives way to a real entry, without a flag", () => {
+  const assumed = { by: "a", strokes: 4, putts: 2, at: "1", assumed: true };
+  assert.deepEqual(resolveHole([assumed]), { state: "ok", strokes: 4, putts: 2 });
+  assert.deepEqual(resolveHole([assumed, { by: "b", strokes: 6, putts: 2, at: "2" }]), { state: "ok", strokes: 6, putts: 2 });
+  // Two real entries that differ are still flagged.
+  const f = resolveHole([assumed, { by: "b", strokes: 6, putts: 2, at: "2" }, { by: "c", strokes: 5, putts: 2, at: "3" }]);
+  assert.equal(f.state, "flagged");
+});
+
 test("group card finishes only when every hole is in and agreed", () => {
   const ok = { state: "ok", strokes: 4, putts: 2 } as const;
   const order = [1, 2];

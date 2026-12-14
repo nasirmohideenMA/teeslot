@@ -9,7 +9,7 @@ import type { LiveCard, LivePlayer } from "@/lib/play-data";
 import { groupReady, toParText, type HoleScore } from "@/lib/play";
 
 const POLL_MS = 5000;
-type Row = { playerId: string; strokes: number | null; putts: number | null };
+type Row = { playerId: string; strokes: number | null; putts: number | null; assumed?: boolean };
 type Pending = { groupId: string; hole: number; rows: Row[] };
 
 const firstName = (n: string) => n.split(" ")[0];
@@ -414,8 +414,15 @@ function HoleEntry({
         onClick={() =>
           onSave(
             players
-              .filter((p) => p.holes[hole]?.state !== "flagged")
-              .map((p) => ({ playerId: p.id, strokes: vals[p.id].strokes, putts: vals[p.id].putts })),
+              // An untouched score someone already entered is left as it is.
+              .filter((p) => p.holes[hole]?.state !== "flagged" && (touched.includes(p.id) || p.memberId === memberId || p.holes[hole]?.state !== "ok"))
+              .map((p) => ({
+                playerId: p.id,
+                strokes: vals[p.id].strokes,
+                putts: vals[p.id].putts,
+                // Left at par for someone else: their own entry wins without a flag.
+                assumed: !touched.includes(p.id) && p.memberId !== memberId,
+              })),
           )
         }
       >

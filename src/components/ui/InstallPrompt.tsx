@@ -16,7 +16,8 @@ export default function InstallPrompt({ name, raised }: { name: string; raised: 
   const path = usePathname() ?? "";
   const [mode, setMode] = useState<"android" | "ios" | null>(null);
   const [event, setEvent] = useState<InstallEvent | null>(null);
-  const tv = /\/tv(\/|$)/.test(path);
+  // Not on the TV, and not while playing, where it would cover the score bar.
+  const tv = /\/(tv|play|course)(\/|$)/.test(path);
 
   useEffect(() => {
     if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
