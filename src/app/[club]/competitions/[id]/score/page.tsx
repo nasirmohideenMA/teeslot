@@ -52,26 +52,27 @@ export default async function ScorePage({
         <h1>Enter scores</h1>
         {staff ? (
           groups.length ? (
-            <ul className="card divide-y divide-neutral-100">
+            <ul className="list">
               {groups.map((g) => (
                 <li key={g.id}>
-                  <Link href={`${base}/score?group=${g.group_no}`} className="flex justify-between gap-2 p-3 text-sm">
-                    <span>
-                      <strong>Group {g.group_no}</strong> · {formatTime(g.tee_time)}, hole {g.start_hole}
-                      <span className="block text-neutral-500">
-                        {entries.filter((e) => e.group_no === g.group_no && e.status === "entered").map((e) => e.name).join(", ")}
-                      </span>
+                  <Link href={`${base}/score?group=${g.group_no}`} className="row items-start text-sm">
+                    <div className="w-20 shrink-0">
+                      <div className="font-semibold whitespace-nowrap text-brand tabular-nums">{formatTime(g.tee_time)}</div>
+                      <div className="text-xs text-muted">Group {g.group_no} · hole {g.start_hole}</div>
+                    </div>
+                    <span className="min-w-0 flex-1 leading-relaxed">
+                      {entries.filter((e) => e.group_no === g.group_no && e.status === "entered").map((e) => e.name).join(", ")}
                     </span>
-                    <span className="text-brand">Score ›</span>
+                    <span className="shrink-0 self-center font-medium text-brand">Score ›</span>
                   </Link>
                 </li>
               ))}
             </ul>
           ) : (
-            <p className="text-neutral-600">Make the draw first.</p>
+            <p className="card p-5 text-center text-sm text-muted">Make the draw first.</p>
           )
         ) : (
-          <p className="text-neutral-600">You are not in a group for this competition yet.</p>
+          <p className="card p-5 text-center text-sm text-muted">You are not in a group for this competition yet.</p>
         )}
       </div>
     );
@@ -106,7 +107,7 @@ export default async function ScorePage({
         <h1>Group {group.group_no} scores</h1>
         <Link href={`${base}/leaderboard`} className="text-sm text-brand underline">Leaderboard</Link>
       </div>
-      <p className="text-sm text-neutral-600">
+      <p className="text-sm text-muted">
         Tap + or − for each player, then save the hole.
       </p>
       <ScoreEntry
@@ -130,7 +131,7 @@ export default async function ScorePage({
                 <li key={e.id} className="row justify-between">
                   <span className="min-w-0 truncate">{e.name}</span>
                   {e.card_confirmed_by ? (
-                    <span className="text-sm text-green-700">Confirmed by {e.card_confirmed_name?.split(" ")[0]}</span>
+                    <span className="text-sm font-medium text-brand">Confirmed by {e.card_confirmed_name?.split(" ")[0]}</span>
                   ) : !done ? (
                     <span className="text-sm text-muted">Playing</span>
                   ) : e.member_id === member.id ? (
