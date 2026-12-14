@@ -24,7 +24,11 @@ export default function UpdateCheck() {
       try {
         const r = await fetch("/api/version", { cache: "no-store" });
         const { build } = (await r.json()) as { build?: string };
-        if (build && build !== BUILD) window.location.reload();
+        // Once per new build, so a mismatch that a reload cannot fix never loops.
+        if (build && build !== BUILD && sessionStorage.getItem("teeslot-reloaded-for") !== build) {
+          sessionStorage.setItem("teeslot-reloaded-for", build);
+          window.location.reload();
+        }
       } catch {
         // offline or the server is mid-deploy: try again next time
       }
