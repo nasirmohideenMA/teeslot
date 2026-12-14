@@ -1,12 +1,14 @@
 import Link from "next/link";
 import Fold from "@/components/ui/Fold";
 import { dayBlocks, dayBookings, requirePermission } from "@/lib/data";
-import { addDays, blockFor, slotTimes } from "@/lib/rules";
+import { addDays, blockFor, slotTimes, toMinutes } from "@/lib/rules";
 import { formatDate, formatTime, isDay } from "@/lib/time";
 import { removeBlock } from "@/lib/actions";
 import SheetBooking from "@/components/SheetBooking";
 import BlockForm from "@/components/BlockForm";
 import AutoRefresh from "@/components/booking/AutoRefresh";
+import DayPicker from "@/components/booking/DayPicker";
+import Icon, { type IconName } from "@/components/ui/Icon";
 import { reservedAt, reservedTimes } from "@/lib/booking-data";
 import { isLate, weekdayOf } from "@/lib/booking";
 
@@ -15,7 +17,7 @@ export default async function TeeSheet({
   searchParams,
 }: {
   params: Promise<{ club: string }>;
-  searchParams: Promise<{ date?: string }>;
+  searchParams: Promise<{ date?: string; tee?: string }>;
 }) {
   const slug = (await params).club;
   const { club, now } = await requirePermission(slug, "teesheet");
@@ -42,90 +44,171 @@ export default async function TeeSheet({
   const buggies = bookings.reduce((n, b) => n + b.buggies, 0);
   const caddies = bookings.reduce((n, b) => n + b.caddies, 0);
 
+  // Phones show one starting hole at a time (the starter at hole 3 only needs hole 3); desktops show every hole.
+  const tee = rules.startTees.includes(sp.tee ?? "") ? sp.tee! : rules.startTees[0];
+  const link = (d: string, t = tee) => `/${slug}/staff?date=${d}${t !== rules.startTees[0] ? `&tee=${t}` : ""}`;
+  // Next tee time still to go out today, marked on the sheet so the desk sees where the day is.
+  const nextTime = isToday ? times.find((t) => toMinutes(t) >= now.minutes) : undefined;
+  // A block over several tee times shows once, as one tall cell.
+  const blockSpan = (i: number, tee: string) => {
+    const b = blockFor(blocks, times[i], tee);
+    if (!b) return 0;
+    if (i > 0 && blockFor(blocks, times[i - 1], tee) === b && !byKey.has(key(times[i - 1], tee))) return -1;
+    let n = 1;
+    while (i + n < times.length && blockFor(blocks, times[i + n], tee) === b && !byKey.has(key(times[i + n], tee))) n++;
+    return n;
+  };
+  const stats = [
+    { label: "Bookings", value: bookings.length },
+    { label: "Players", value: players },
+    ...(isToday ? [{ label: "Arrived", value: `${arrived}`, of: players }] : []),
+    { label: "Guests", value: guests.length },
+    ...(buggies ? [{ label: buggies === 1 ? "Buggy" : "Buggies", value: buggies }] : []),
+    ...(caddies ? [{ label: caddies === 1 ? "Caddie" : "Caddies", value: caddies }] : []),
+  ];
+
   return (
     <div>
-      <div className="flex flex-wrap items-center gap-2">
-        <h1 className="mr-auto">Tee sheet · {formatDate(date, "long")}</h1>
-        <Link className="btn-quiet" href={`/${slug}/staff?date=${addDays(date, -1)}`}>‹ Prev</Link>
-        <Link className="btn-quiet" href={`/${slug}/staff?date=${now.date}`}>Today</Link>
-        <Link className="btn-quiet" href={`/${slug}/staff?date=${addDays(date, 1)}`}>Next ›</Link>
-        <form className="flex gap-2">
-          <input type="date" name="date" defaultValue={date} className="input py-1.5" />
-          <button className="btn-quiet">Go</button>
-        </form>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <p className="text-sm font-medium text-muted">Tee sheet{isToday ? " · Today" : ""}</p>
+          <h1 className="mt-0.5">{formatDate(date, "long")}</h1>
+        </div>
+        <div className="flex items-center gap-2">
+          <nav className="flex h-11 items-stretch overflow-hidden rounded-[var(--radius-control)] border border-line bg-white text-sm font-medium" aria-label="Day">
+            <Link className="flex w-11 items-center justify-center hover:bg-neutral-50" href={link(addDays(date, -1))} aria-label="Previous day">
+              <Icon name="chevron" className="size-4 rotate-180" />
+            </Link>
+            <Link
+              className={`flex items-center border-x border-line px-4 hover:bg-neutral-50 ${isToday ? "text-brand" : ""}`}
+              href={link(now.date)}
+            >
+              Today
+            </Link>
+            <Link className="flex w-11 items-center justify-center hover:bg-neutral-50" href={link(addDays(date, 1))} aria-label="Next day">
+              <Icon name="chevron" className="size-4" />
+            </Link>
+          </nav>
+          <DayPicker date={date} base={`/${slug}/staff?${tee !== rules.startTees[0] ? `tee=${tee}&` : ""}date=`} />
+        </div>
       </div>
       {isToday && <AutoRefresh seconds={30} />}
-      <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
-        <p className="mr-auto text-neutral-600">
-          {plural(bookings.length, "booking")} · {plural(players, "player")} · {plural(guests.length, "guest")}
-          {isToday ? ` · ${arrived} arrived` : ""}
-          {buggies ? ` · ${plural(buggies, "buggy")}`.replace("buggys", "buggies") : ""}
-          {caddies ? ` · ${plural(caddies, "caddie")}` : ""}
-        </p>
-        <Link className="text-brand underline" href={`/${slug}/staff/print?date=${date}`}>Print day sheet</Link>
-        <a className="text-brand underline" href={`/${slug}/staff/export?date=${date}`}>Download CSV</a>
-        <Link className="text-brand underline" href={`/${slug}/staff/checkin`}>Check-in QR code</Link>
+
+      <div className="card mt-5 flex flex-wrap items-stretch">
+        <dl className="flex w-full divide-x divide-line overflow-x-auto sm:w-auto sm:flex-1">
+          {stats.map((s) => (
+            <div key={s.label} className="min-w-[4.5rem] flex-1 px-3 py-3 sm:px-5">
+              <dt className="text-xs font-medium text-muted">{s.label}</dt>
+              <dd className="mt-0.5 text-lg font-semibold tabular-nums sm:text-xl">
+                {s.value}
+                {"of" in s && <span className="hidden text-sm font-normal text-muted sm:inline"> / {s.of}</span>}
+              </dd>
+            </div>
+          ))}
+        </dl>
+        <div className="flex w-full items-center justify-around gap-1 border-t border-line px-2 py-1.5 sm:w-auto sm:justify-end sm:border-t-0 sm:border-l">
+          <ToolLink href={`/${slug}/staff/print?date=${date}`} icon="doc" label="Print" />
+          <ToolLink href={`/${slug}/staff/export?date=${date}`} icon="list" label="CSV" plain />
+          <ToolLink href={`/${slug}/staff/checkin`} icon="qr" label="Check-in QR" />
+        </div>
       </div>
 
-      <div className="mt-4 overflow-x-auto">
-        <table className="w-full border-separate sm:min-w-[640px] border-spacing-y-1 text-sm">
-          <thead>
-            <tr className="text-left text-neutral-500">
-              <th className="w-16 px-1 font-medium sm:w-24 sm:px-2">Time</th>
+      {rules.startTees.length > 1 && (
+        <nav className="seg mt-5 sm:hidden" aria-label="Starting hole">
+          {rules.startTees.map((t) => (
+            <Link key={t} href={link(date, t)} aria-current={t === tee ? "page" : undefined}>
+              Hole {t}
+            </Link>
+          ))}
+        </nav>
+      )}
+
+      <div className="mt-4 overflow-x-auto sm:mt-6">
+        <table className="w-full border-separate border-spacing-y-1.5 text-sm sm:min-w-[640px]">
+          <thead className="hidden sm:table-header-group">
+            <tr className="text-left text-xs font-medium text-muted">
+              <th className="w-16 px-1 pb-1 font-medium sm:w-24 sm:px-2">Time</th>
               {rules.startTees.map((t) => (
-                <th key={t} className="px-2 font-medium">Hole {t}</th>
+                <th key={t} className={`px-1.5 pb-1 font-medium ${t === tee ? "" : "hidden sm:table-cell"}`}>
+                  Hole {t}
+                </th>
               ))}
             </tr>
           </thead>
           <tbody>
-            {times.map((t) => (
-              <tr key={t}>
-                <td className="whitespace-nowrap px-1 pt-2 align-top text-xs font-medium sm:px-2 sm:text-sm">{formatTime(t)}</td>
-                {rules.startTees.map((tee) => {
-                  const b = byKey.get(key(t, tee));
-                  const block = blockFor(blocks, t, tee);
-                  const res = reservedAt(reserved, date, t, tee);
-                  return (
-                    <td key={tee} className="px-1 align-top">
-                      {b ? (
-                        <SheetBooking slug={slug} booking={b} freeSlots={free} late={isToday && isLate(rules, now, date, t)} />
-                      ) : block ? (
-                        <div className="rounded-lg bg-neutral-200 px-3 py-2 text-neutral-600">{block.reason}</div>
-                      ) : (
-                        <Link
-                          href={`/${slug}/book?date=${date}&time=${t}&tee=${tee}&staff=1`}
-                          className="block rounded-lg border border-dashed border-neutral-300 px-3 py-2 text-neutral-400 hover:border-brand hover:text-brand"
-                        >
-                          + Book{res ? ` · ${res.group_name} only` : ""}
-                        </Link>
-                      )}
-                    </td>
-                  );
-                })}
-              </tr>
-            ))}
+            {times.map((t, i) => {
+              const past = isToday && nextTime != null && toMinutes(t) < toMinutes(nextTime);
+              const isNext = t === nextTime;
+              return (
+                <tr key={t}>
+                  <td className="px-1 pt-3 align-top sm:px-2">
+                    <span
+                      className={`whitespace-nowrap text-xs font-semibold tabular-nums sm:text-sm ${
+                        isNext ? "rounded-full bg-brand px-2 py-1 text-white" : past ? "text-neutral-400" : "text-ink"
+                      }`}
+                    >
+                      {formatTime(t)}
+                    </span>
+                  </td>
+                  {rules.startTees.map((tee2) => {
+                    const hide = tee2 === tee ? "" : "hidden sm:table-cell";
+                    const b = byKey.get(key(t, tee2));
+                    const span = b ? 0 : blockSpan(i, tee2);
+                    if (span < 0) return null;
+                    const block = span ? blockFor(blocks, t, tee2) : undefined;
+                    const res = reservedAt(reserved, date, t, tee2);
+                    return (
+                      <td key={tee2} rowSpan={span > 1 ? span : undefined} className={`h-px px-1 align-top sm:px-1.5 ${hide}`}>
+                        {b ? (
+                          <SheetBooking slug={slug} booking={b} freeSlots={free} late={isToday && isLate(rules, now, date, t)} />
+                        ) : block ? (
+                          <div className="flex h-full min-h-11 flex-col rounded-[var(--radius-control)] bg-[repeating-linear-gradient(135deg,#f0f1f0_0,#f0f1f0_8px,#e9ebe9_8px,#e9ebe9_16px)] px-3 py-2 text-neutral-600">
+                            <span className="font-medium text-ink">{block.reason}</span>
+                            {span > 1 && (
+                              <span className="text-xs">
+                                {formatTime(block.start_time.slice(0, 5))} to {formatTime(block.end_time.slice(0, 5))}
+                              </span>
+                            )}
+                          </div>
+                        ) : (
+                          <Link
+                            href={`/${slug}/book?date=${date}&time=${t}&tee=${tee2}&staff=1`}
+                            className={`flex min-h-11 items-center gap-1.5 rounded-[var(--radius-control)] border border-dashed px-3 text-neutral-400 transition-colors hover:border-brand hover:bg-brand-soft hover:text-brand ${
+                              past ? "border-neutral-200" : "border-neutral-300"
+                            }`}
+                          >
+                            <Icon name="plus" className="size-4" />
+                            Book{res ? <span className="text-xs"> · {res.group_name} only</span> : ""}
+                          </Link>
+                        )}
+                      </td>
+                    );
+                  })}
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
 
-      <div className="mt-8 grid gap-6 md:grid-cols-2">
+      <div className="mt-10 grid gap-x-6 gap-y-2 md:grid-cols-2">
         <section>
-          <h2 className="font-semibold">Guest fees</h2>
+          <h2 className="section-title mt-0">Guest fees{guests.length ? ` · ${guests.length}` : ""}</h2>
           {guests.length === 0 ? (
-            <p className="mt-2 text-sm text-neutral-600">No guests this day.</p>
+            <p className="muted px-1">No guests this day.</p>
           ) : (
-            <ul className="card mt-2 divide-y divide-neutral-100">
+            <ul className="list">
               {guests.map((g) => (
-                <li key={g.id} className="flex items-center justify-between gap-2 p-3 text-sm">
-                  <div>
-                    <div className="font-medium">{g.name}</div>
-                    <div className="text-neutral-500">
-                      {formatTime(g.time)} · guest of {g.host}
+                <li key={g.id} className="row justify-between text-sm">
+                  <div className="min-w-0">
+                    <div className="truncate font-medium">{g.name}</div>
+                    <div className="truncate text-muted">
+                      {formatTime(g.time)} · on {g.host}&apos;s bill
                     </div>
                   </div>
-                  <div className="text-right">
-                    <div>₹{(g.guest_fee ?? 0).toLocaleString("en-IN")} + GST</div>
-                    <div className="text-xs text-neutral-500">On {g.host}&apos;s bill</div>
+                  <div className="shrink-0 text-right font-medium tabular-nums">
+                    ₹{(g.guest_fee ?? 0).toLocaleString("en-IN")}
+                    <div className="text-xs font-normal text-muted">+ GST</div>
                   </div>
                 </li>
               ))}
@@ -134,22 +217,29 @@ export default async function TeeSheet({
         </section>
 
         <section>
-          <h2 className="font-semibold">Blocked times</h2>
-          <ul className="mt-2 space-y-2">
-            {blocks.map((b) => (
-              <li key={b.id} className="card flex items-center justify-between p-3 text-sm">
-                <span>
-                  {formatTime(b.start_time)} to {formatTime(b.end_time)} · {b.start_tee ? `Hole ${b.start_tee}` : "Both tees"} ·{" "}
-                  {b.closure ? "Course closed: " : ""}
-                  {b.reason}
-                </span>
-                <form action={removeBlock.bind(null, slug, b.id)}>
-                  <button className="text-red-600">Remove</button>
-                </form>
-              </li>
-            ))}
-          </ul>
-          <Fold title="Block times" className="mt-2">
+          <h2 className="section-title">Blocked times</h2>
+          {blocks.length > 0 && (
+            <ul className="list mb-2">
+              {blocks.map((b) => (
+                <li key={b.id} className="row justify-between text-sm">
+                  <div className="min-w-0">
+                    <div className="truncate font-medium">
+                      {b.closure ? "Course closed: " : ""}
+                      {b.reason}
+                    </div>
+                    <div className="text-muted">
+                      {formatTime(b.start_time.slice(0, 5))} to {formatTime(b.end_time.slice(0, 5))} ·{" "}
+                      {b.start_tee ? `Hole ${b.start_tee}` : "Both tees"}
+                    </div>
+                  </div>
+                  <form action={removeBlock.bind(null, slug, b.id)}>
+                    <button className="min-h-11 px-2 text-sm font-medium text-red-700">Remove</button>
+                  </form>
+                </li>
+              ))}
+            </ul>
+          )}
+          <Fold title="Block times">
             <BlockForm slug={slug} date={date} tees={rules.startTees} />
           </Fold>
         </section>
@@ -158,6 +248,23 @@ export default async function TeeSheet({
   );
 }
 
-function plural(n: number, word: string) {
-  return `${n} ${word}${n === 1 ? "" : "s"}`;
+function ToolLink({ href, icon, label, plain }: { href: string; icon: IconName; label: string; plain?: boolean }) {
+  const cls =
+    "inline-flex min-h-10 items-center gap-1.5 rounded-[var(--radius-control)] px-3 text-sm font-medium text-neutral-700 hover:bg-neutral-100";
+  const body = (
+    <>
+      <Icon name={icon} className="size-4 text-muted" />
+      {label}
+    </>
+  );
+  // CSV is a file download, so a plain link rather than a client-side page change.
+  return plain ? (
+    <a className={cls} href={href}>
+      {body}
+    </a>
+  ) : (
+    <Link className={cls} href={href}>
+      {body}
+    </Link>
+  );
 }
