@@ -1,12 +1,12 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireMember } from "@/lib/data";
 import { teeSets } from "@/lib/scores";
 import { courseHeights, courseHoles, gpsPrefs, memberBag } from "@/lib/course-data";
 import { holeReady } from "@/lib/course";
 import { activeGroupId, liveCard } from "@/lib/play-data";
-import HoleGps from "@/components/course/HoleGps";
+import HoleGps, { HoleArrow } from "@/components/course/HoleGps";
 import ScoreBar from "@/components/play/ScoreBar";
+import { courseHandicaps } from "@/lib/card-handicaps";
 
 export default async function HolePage({ params }: { params: Promise<{ club: string; hole: string }> }) {
   const { club: slug, hole: h } = await params;
@@ -23,6 +23,10 @@ export default async function HolePage({ params }: { params: Promise<{ club: str
   const card = groupId ? await liveCard(club.id, groupId) : null;
   // Par and stroke index from the tees the group is playing (the first tees otherwise).
   const tee = tees.find((t) => t.id === card?.teeId) ?? tees[0];
+  // Each member's strokes on these tees, for net scores and Stableford points on the card.
+  const hcps = card
+    ? await courseHandicaps(club.id, card.players.flatMap((p) => (p.memberId ? [p.memberId] : [])), tee, new Map(tees.map((t) => [t.id, t])))
+    : {};
   const ready = holes.filter(holeReady);
   const hole = ready.find((x) => x.hole === n);
 
@@ -34,15 +38,15 @@ export default async function HolePage({ params }: { params: Promise<{ club: str
     return (
       <div className="mx-auto max-w-lg">
         <div className="flex items-center justify-between">
-          <Link href={`/${slug}/course/${prev}`} aria-label="Previous hole" className="btn-quiet">‹</Link>
+          <HoleArrow href={`/${slug}/course/${prev}`} label="Previous hole" show dir="prev" />
           <div className="text-center">
-            <h1 className="text-lg">Hole {n}</h1>
-            <p className="text-xs text-neutral-500">{tee ? `Par ${tee.par[n - 1]}` : ""}</p>
+            <h1 className="text-[1.75rem] leading-tight font-bold">Hole {n}</h1>
+            <p className="text-sm font-medium text-muted">{tee ? `Par ${tee.par[n - 1]}` : ""}</p>
           </div>
-          <Link href={`/${slug}/course/${next}`} aria-label="Next hole" className="btn-quiet">›</Link>
+          <HoleArrow href={`/${slug}/course/${next}`} label="Next hole" show dir="next" />
         </div>
-        <p className="card mt-4 p-4 text-center text-neutral-600">This hole has no map yet.</p>
-        {tee && <ScoreBar slug={slug} memberId={member.id} hole={n} par={tee.par} si={tee.stroke_index} initial={card} />}
+        <p className="card mt-5 p-6 text-center text-muted">This hole has no map yet.</p>
+        {tee && <ScoreBar slug={slug} memberId={member.id} hole={n} par={tee.par} si={tee.stroke_index} initial={card} hcps={hcps} />}
       </div>
     );
   }
@@ -62,6 +66,7 @@ export default async function HolePage({ params }: { params: Promise<{ club: str
       scoreSi={tee?.stroke_index ?? null}
       bag={bag}
       heights={heights}
+      hcps={hcps}
     />
   );
 }

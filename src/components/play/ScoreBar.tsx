@@ -7,6 +7,8 @@ import { agreeHole, fetchCard, finishGroup, leaveGroup, saveHoleScores } from "@
 import { confirmGroupRounds } from "@/lib/score-actions";
 import type { LiveCard, LivePlayer } from "@/lib/play-data";
 import { groupReady, toParText, type HoleScore } from "@/lib/play";
+import ScoreMark, { resultName } from "./ScoreMark";
+import { cardTotals } from "@/lib/card-score";
 
 const POLL_MS = 5000;
 type Row = { playerId: string; strokes: number | null; putts: number | null; assumed?: boolean };
@@ -29,6 +31,13 @@ function writePending(memberId: string, list: Pending[]) {
     if (list.length) localStorage.setItem(pendingKey(memberId), JSON.stringify(list));
     else localStorage.removeItem(pendingKey(memberId));
   } catch {}
+}
+
+/** Agreed strokes per hole for a player. */
+function agreed(p: LivePlayer): Record<number, number> {
+  const out: Record<number, number> = {};
+  for (const [h, s] of Object.entries(p.holes)) if (s.state === "ok") out[Number(h)] = s.strokes;
+  return out;
 }
 
 /** Running totals for a player: strokes and to-par over the holes agreed so far. */
@@ -56,6 +65,7 @@ export default function ScoreBar({
   par,
   si,
   initial,
+  hcps = {},
 }: {
   slug: string;
   memberId: string;
@@ -63,7 +73,10 @@ export default function ScoreBar({
   par: number[];
   si: number[];
   initial: LiveCard | null;
+  /** Course handicap by member id; members without one get gross only. */
+  hcps?: Record<string, number>;
 }) {
+  const hcpOf = (p: LivePlayer) => (p.memberId && p.memberId in hcps ? hcps[p.memberId] : null);
   const router = useRouter();
   const [card, setCard] = useState<LiveCard | null>(initial);
   const [open, setOpen] = useState<"hole" | "card" | "finish" | null>(null);
@@ -101,8 +114,8 @@ export default function ScoreBar({
   if (!card || card.status === "abandoned")
     return (
       <Bar>
-        <span className="text-sm text-neutral-600">Keep score for your group as you play</span>
-        <Link href={`/${slug}/play`} className="btn py-2" data-testid="start-round">Play a round</Link>
+        <span className="min-w-0 pl-2 text-sm text-muted">Keep score for your group as you play</span>
+        <Link href={`/${slug}/play`} className="btn shrink-0 rounded-xl px-4" data-testid="start-round">Play a round</Link>
       </Bar>
     );
 
@@ -135,32 +148,52 @@ export default function ScoreBar({
     setBusy(false);
   }
 
-  if (card.status === "finished") return <Finished slug={slug} card={card} memberId={memberId} par={par} />;
+  const cardView = (onLeave?: () => void) => (
+    <CardView slug={slug} card={card} par={par} si={si} hcpOf={hcpOf} hole={hole} memberId={memberId} onLeave={onLeave} />
+  );
+
+  if (card.status === "finished")
+    return (
+      <>
+        <Finished slug={slug} card={card} memberId={memberId} par={par} onCard={() => setOpen("card")} />
+        {open === "card" && <Sheet onClose={() => setOpen(null)}>{cardView()}</Sheet>}
+      </>
+    );
 
   return (
     <>
       <Bar>
-        <button type="button" className="min-w-0 flex-1 text-left" onClick={() => setOpen("card")} data-testid="running">
-          <span className="block truncate text-sm font-semibold">
-            {card.players
-              .map((p) => {
-                const t = totals(p, par);
-                return `${p.memberId === memberId ? "You" : shortName(p)} ${t.thru ? toParText(t.toPar) : "–"}`;
-              })
-              .join(" · ")}
+        <CardButton onClick={() => setOpen("card")} />
+        <button type="button" className="min-w-0 flex-1 py-1 text-left" onClick={() => setOpen("card")} data-testid="running">
+          <span className="flex gap-3 overflow-hidden whitespace-nowrap text-[15px]">
+            {card.players.map((p) => {
+              const t = totals(p, par);
+              return (
+                <span key={p.id} className="shrink-0">
+                  <span className="text-muted">{p.memberId === memberId ? "You" : shortName(p)}</span>{" "}
+                  <strong className={`tabular-nums ${t.thru && t.toPar < 0 ? "text-brand" : "text-ink"}`}>{t.thru ? toParText(t.toPar) : "–"}</strong>
+                </span>
+              );
+            })}
           </span>
-          <span className={`block text-xs ${check.flagged ? "text-amber-700" : "text-muted"}`}>
+          <span className={`mt-0.5 block truncate text-xs ${check.flagged || offline ? "font-medium text-amber-700" : "text-muted"}`}>
             {check.flagged ? `${check.flagged} ${check.flagged === 1 ? "score" : "scores"} to agree · ` : ""}
             {offline ? "No signal, scores kept on this phone · " : ""}
-            Hole {hole} · par {par[hole - 1]}
+            Hole {hole}, par {par[hole - 1]}
           </span>
         </button>
         {check.ready ? (
-          <button type="button" className="btn shrink-0 py-2" onClick={() => setOpen("finish")} data-testid="finish">
+          <button type="button" className="btn shrink-0 rounded-xl px-4" onClick={() => setOpen("finish")} data-testid="finish">
             Finish round
           </button>
         ) : (
-          <button type="button" className="btn shrink-0 py-2" onClick={() => setOpen("hole")} data-testid="add-score" disabled={!inRound}>
+          <button
+            type="button"
+            className={`btn shrink-0 rounded-xl px-4 ${flaggedHere ? "bg-amber-500 hover:bg-amber-600" : ""}`}
+            onClick={() => setOpen("hole")}
+            data-testid="add-score"
+            disabled={!inRound}
+          >
             {flaggedHere ? "Agree score" : allIn ? "Change" : "Add score"}
           </button>
         )}
@@ -197,37 +230,36 @@ export default function ScoreBar({
             />
           )}
           {open === "card" && (
-            <CardView
-              slug={slug}
-              card={card}
-              par={par}
-              hole={hole}
-              memberId={memberId}
-              onLeave={async () => {
+            cardView(async () => {
                 const alone = me && card.players.filter((p) => p.memberId).length === 1;
                 if (!confirm(alone ? "Throw away this round?" : "Leave this group's card? The others can carry on.")) return;
                 await leaveGroup(slug, card.id);
                 setCard(null);
                 setOpen(null);
                 router.refresh();
-              }}
-            />
+              })
           )}
           {open === "finish" && (
-            <div className="space-y-3" data-testid="finish-form">
-              <h2 className="text-lg font-semibold">Finish the round</h2>
+            <div className="space-y-4" data-testid="finish-form">
+              <h2 className="text-xl font-semibold tracking-tight">Finish the round</h2>
               <ul className="list">
                 {card.players.map((p) => {
-                  const t = totals(p, par);
+                  const t = cardTotals(agreed(p), par, si, hcpOf(p));
                   return (
                     <li key={p.id} className="row justify-between">
-                      <span className="truncate">
-                        {p.name}
-                        {p.guest && <span className="text-xs text-muted"> · guest</span>}
+                      <span className="min-w-0">
+                        <span className="block truncate font-medium">
+                          {p.memberId === memberId ? "You" : p.name}
+                          {p.guest && <span className="text-xs font-normal text-muted"> · guest</span>}
+                        </span>
+                        <span className="block text-xs text-muted" data-testid="finish-net">
+                          {t.net != null ? `Net ${t.net} (${toParText(t.netToPar)}) · ${t.points} pts` : "Gross only: no handicap yet"}
+                        </span>
                       </span>
-                      <strong>
-                        {t.strokes} <span className="font-normal text-muted">({toParText(t.toPar)})</span>
-                      </strong>
+                      <span className="flex shrink-0 items-baseline gap-2">
+                        <strong className="text-2xl tabular-nums">{t.gross}</strong>
+                        <span className={`w-9 text-right text-sm font-medium ${t.grossToPar < 0 ? "text-brand" : "text-muted"}`}>{toParText(t.grossToPar)}</span>
+                      </span>
                     </li>
                   );
                 })}
@@ -240,7 +272,7 @@ export default function ScoreBar({
               {error && <p className="text-sm text-red-700">{error}</p>}
               <button
                 type="button"
-                className="btn w-full"
+                className="btn min-h-14 w-full text-lg"
                 disabled={busy}
                 data-testid="finish-send"
                 onClick={async () => {
@@ -263,7 +295,7 @@ export default function ScoreBar({
   );
 }
 
-function Finished({ slug, card, memberId, par }: { slug: string; card: LiveCard; memberId: string; par: number[] }) {
+function Finished({ slug, card, memberId, par, onCard }: { slug: string; card: LiveCard; memberId: string; par: number[]; onCard: () => void }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const toConfirm = card.players.filter((p) => p.memberId && p.memberId !== memberId && p.roundStatus === "pending" && p.accepted);
@@ -271,9 +303,10 @@ function Finished({ slug, card, memberId, par }: { slug: string; card: LiveCard;
   const mine = card.players.find((p) => p.memberId === memberId && p.roundId && p.roundStatus === "pending" && !p.accepted);
   return (
     <Bar>
-      <span className="min-w-0 text-sm">
+      <CardButton onClick={onCard} />
+      <span className="min-w-0 flex-1 py-1 text-sm">
         <span className="block font-semibold">Round finished</span>
-        <span className="block truncate text-xs text-muted">
+        <span className="mt-0.5 block truncate text-xs text-muted">
           {card.players.map((p) => `${firstName(p.name)} ${totals(p, par).strokes}`).join(" · ")}
         </span>
       </span>
@@ -282,7 +315,7 @@ function Finished({ slug, card, memberId, par }: { slug: string; card: LiveCard;
       ) : inIt && toConfirm.length > 0 ? (
         <button
           type="button"
-          className="btn shrink-0 py-2"
+          className="btn shrink-0 rounded-xl px-4"
           disabled={busy}
           data-testid="confirm-group"
           onClick={async () => {
@@ -295,21 +328,43 @@ function Finished({ slug, card, memberId, par }: { slug: string; card: LiveCard;
           Confirm their scores
         </button>
       ) : (
-        <Link href={`/${slug}/golf`} className="btn-quiet shrink-0">My golf</Link>
+        <Link href={`/${slug}/golf`} className="btn-quiet shrink-0 rounded-xl">My golf</Link>
       )}
     </Bar>
+  );
+}
+
+/** The scorecard icon: opens the group's card from any hole. */
+function CardButton({ onClick }: { onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label="See the card"
+      className="flex size-12 shrink-0 flex-col items-center justify-center rounded-[var(--radius-control)] bg-brand-soft text-brand active:bg-brand-tint"
+      data-testid="card-button"
+    >
+      <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+        <rect x="3.5" y="4" width="17" height="16" rx="2.5" />
+        <path d="M3.5 9h17M3.5 14.5h17M9 4v16M14.5 4v16" />
+      </svg>
+      <span className="text-[10px] leading-none font-semibold">Card</span>
+    </button>
   );
 }
 
 function Bar({ children }: { children: React.ReactNode }) {
   return (
     <>
-      <div className="h-20" aria-hidden />
+      <div className="h-24" aria-hidden />
+      {/* Floats just above the tab bar, clear of the round Play button, so nothing sits under it. */}
       <div
-        className="fixed inset-x-0 bottom-[calc(var(--nav-h)+env(safe-area-inset-bottom))] z-30 border-t border-line bg-white/95 backdrop-blur md:bottom-0 print:hidden"
+        className="pointer-events-none fixed inset-x-0 bottom-[calc(var(--nav-h)+env(safe-area-inset-bottom)+2.25rem)] z-30 px-3 md:bottom-4 print:hidden"
         data-testid="score-bar"
       >
-        <div className="mx-auto flex max-w-2xl items-center justify-between gap-3 px-4 py-2">{children}</div>
+        <div className="pointer-events-auto mx-auto flex max-w-2xl items-center justify-between gap-3 rounded-[var(--radius-card)] border border-line/70 bg-white/95 p-2 shadow-[var(--shadow-raised)] backdrop-blur-xl">
+          {children}
+        </div>
       </div>
     </>
   );
@@ -317,13 +372,19 @@ function Bar({ children }: { children: React.ReactNode }) {
 
 function Sheet({ onClose, children }: { onClose: () => void; children: React.ReactNode }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40" onClick={onClose} role="dialog" aria-modal="true">
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/45" onClick={onClose} role="dialog" aria-modal="true">
       <div
-        className="relative max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-t-2xl bg-white p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))]"
+        className="relative max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-t-[1.75rem] bg-white px-5 pt-3 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-2xl"
         onClick={(e) => e.stopPropagation()}
         data-testid="score-sheet"
       >
-        <button type="button" aria-label="Close" className="absolute top-2 right-2 size-11 text-2xl text-neutral-400" onClick={onClose}>
+        <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-line-strong" aria-hidden />
+        <button
+          type="button"
+          aria-label="Close"
+          className="absolute top-3 right-3 flex size-10 items-center justify-center rounded-full bg-sunken text-xl text-muted"
+          onClick={onClose}
+        >
           ×
         </button>
         {children}
@@ -370,19 +431,28 @@ function HoleEntry({
 
   return (
     <div className="space-y-4">
-      <h2 className="text-lg font-semibold">
-        Hole {hole} <span className="text-sm font-normal text-muted">· Par {par} · Index {si}</span>
-      </h2>
+      <div className="flex items-center gap-2 pr-12">
+        <h2 className="text-2xl font-semibold tracking-tight">Hole {hole}</h2>
+        <span className="pill">Par {par}</span>
+        <span className="pill bg-sunken text-muted">Index {si}</span>
+      </div>
 
       {flagged.map((p) => {
         const s = p.holes[hole] as Extract<HoleScore, { state: "flagged" }>;
         return (
-          <div key={p.id} className="rounded-xl bg-amber-50 p-3" data-testid="flag">
-            <p className="text-sm text-amber-900">Two scores for {p.memberId === memberId ? "you" : firstName(p.name)}. Tap the right one:</p>
-            <div className="mt-2 flex gap-2">
+          <div key={p.id} className="rounded-2xl border border-amber-200 bg-amber-50 p-4" data-testid="flag">
+            <p className="text-sm font-medium text-amber-900">Two scores for {p.memberId === memberId ? "you" : firstName(p.name)}. Tap the right one:</p>
+            <div className="mt-3 flex gap-2">
               {s.options.map((o) => (
-                <button key={o.strokes} type="button" className="btn-quiet flex-1 text-lg" disabled={busy} onClick={() => onAgree(p.id, o.strokes)}>
-                  {o.strokes}
+                <button
+                  key={o.strokes}
+                  type="button"
+                  className="flex min-h-16 flex-1 flex-col items-center justify-center rounded-xl border border-amber-300 bg-white font-semibold text-ink active:bg-amber-100 disabled:opacity-50"
+                  disabled={busy}
+                  onClick={() => onAgree(p.id, o.strokes)}
+                >
+                  <span className="text-3xl leading-none tabular-nums">{o.strokes}</span>
+                  <span className="mt-1 text-xs font-medium text-muted">{resultName(o.strokes, par)}</span>
                 </button>
               ))}
             </div>
@@ -393,17 +463,28 @@ function HoleEntry({
       {list
         .filter((p) => p.holes[hole]?.state !== "flagged")
         .map((p) => (
-          <div key={p.id} className="border-b border-line pb-3 last:border-0" data-testid="player-row">
-            <div className="mb-1 flex items-baseline justify-between">
-              <span className="font-medium">
+          <div key={p.id} className="card px-2.5 py-3" data-testid="player-row">
+            <div className="mb-2 flex items-baseline justify-between gap-2 px-1.5">
+              <span className="min-w-0 truncate font-semibold">
                 {p.memberId === memberId ? "You" : p.name}
-                {p.guest && <span className="text-xs text-muted"> · guest</span>}
+                {p.guest && <span className="text-xs font-normal text-muted"> · guest</span>}
               </span>
-              {p.holes[hole]?.state === "ok" && !touched.includes(p.id) && <span className="text-xs text-green-700">entered</span>}
+              {p.holes[hole]?.state === "ok" && !touched.includes(p.id) && (
+                <span className="pill shrink-0">Entered</span>
+              )}
             </div>
             <div className="flex items-center justify-between gap-2">
-              <Stepper label="Strokes" value={vals[p.id].strokes} min={1} max={20} big onChange={(v) => set(p.id, { ...vals[p.id], strokes: v })} />
-              <Stepper label="Putts" value={vals[p.id].putts} min={0} max={Math.min(10, vals[p.id].strokes)} onChange={(v) => set(p.id, { ...vals[p.id], putts: v })} />
+              <Stepper
+                label="Strokes"
+                value={vals[p.id].strokes}
+                min={1}
+                max={20}
+                big
+                caption={resultName(vals[p.id].strokes, par)}
+                under={vals[p.id].strokes < par}
+                onChange={(v) => set(p.id, { ...vals[p.id], strokes: v })}
+              />
+              <Stepper label="Putts" value={vals[p.id].putts} min={0} max={Math.min(10, vals[p.id].strokes)} caption="Putts" onChange={(v) => set(p.id, { ...vals[p.id], putts: v })} />
             </div>
           </div>
         ))}
@@ -411,7 +492,7 @@ function HoleEntry({
       {error && <p className="text-sm text-red-700">{error}</p>}
       <button
         type="button"
-        className="btn w-full text-lg"
+        className="btn min-h-14 w-full text-lg"
         disabled={busy}
         data-testid="save-hole"
         onClick={() =>
@@ -431,24 +512,47 @@ function HoleEntry({
       >
         {busy ? "Saving…" : "Save · next hole"}
       </button>
-      <button type="button" className="w-full text-center text-sm text-brand" onClick={onCard}>
+      <button type="button" className="min-h-11 w-full text-center text-sm font-medium text-brand" onClick={onCard}>
         See the card
       </button>
     </div>
   );
 }
 
-function Stepper({ label, value, min, max, onChange, big }: { label: string; value: number; min: number; max: number; onChange: (v: number) => void; big?: boolean }) {
+function Stepper({
+  label,
+  value,
+  min,
+  max,
+  onChange,
+  big,
+  caption,
+  under,
+}: {
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  onChange: (v: number) => void;
+  big?: boolean;
+  caption: string;
+  under?: boolean;
+}) {
+  const btn = `flex shrink-0 items-center justify-center rounded-full border border-line-strong bg-white text-2xl font-medium text-ink shadow-[var(--shadow-card)] active:bg-sunken disabled:opacity-30 ${
+    big ? "size-14" : "size-10"
+  }`;
   return (
-    <div className="flex items-center gap-1.5" data-testid={label.toLowerCase()}>
-      <span className="w-10 text-xs text-muted">{label}</span>
-      <button type="button" aria-label={`${label}: one less`} className={`btn-quiet px-0 text-xl ${big ? "size-12" : "size-10"}`} disabled={value <= min} onClick={() => onChange(Math.max(min, value - 1))}>
+    <div className="flex items-center gap-1" data-testid={label.toLowerCase()}>
+      <button type="button" aria-label={`${label}: one less`} className={btn} disabled={value <= min} onClick={() => onChange(Math.max(min, value - 1))}>
         −
       </button>
-      <span className={`text-center font-semibold ${big ? "w-8 text-3xl" : "w-6 text-xl"}`} data-testid={`${label.toLowerCase()}-value`}>
-        {value}
+      <span className={`flex flex-col items-center ${big ? "w-16" : "w-10"}`}>
+        <span className={`font-semibold leading-none tabular-nums ${big ? "text-[2.5rem]" : "text-2xl"}`} data-testid={`${label.toLowerCase()}-value`}>
+          {value}
+        </span>
+        <span className={`mt-1 whitespace-nowrap text-[11px] font-medium ${under ? "text-brand" : "text-muted"}`}>{caption}</span>
       </span>
-      <button type="button" aria-label={`${label}: one more`} className={`btn-quiet px-0 text-xl ${big ? "size-12" : "size-10"}`} disabled={value >= max} onClick={() => onChange(Math.min(max, value + 1))}>
+      <button type="button" aria-label={`${label}: one more`} className={btn} disabled={value >= max} onClick={() => onChange(Math.min(max, value + 1))}>
         +
       </button>
     </div>
@@ -459,6 +563,8 @@ function CardView({
   slug,
   card,
   par,
+  si,
+  hcpOf,
   hole,
   memberId,
   onLeave,
@@ -466,56 +572,103 @@ function CardView({
   slug: string;
   card: LiveCard;
   par: number[];
+  si: number[];
+  hcpOf: (p: LivePlayer) => number | null;
   hole: number;
   memberId: string;
-  onLeave: () => void;
+  onLeave?: () => void;
 }) {
   const nines = card.holes === 18 ? [card.order.slice(0, 9), card.order.slice(9)] : [card.order];
+  const sum = (p: LivePlayer, hs: number[]) => hs.reduce((t, h) => t + (p.holes[h]?.state === "ok" ? (p.holes[h] as { strokes: number }).strokes : 0), 0);
   return (
-    <div className="space-y-3" data-testid="card-view">
-      <h2 className="text-lg font-semibold">The card</h2>
+    <div className="space-y-4" data-testid="card-view">
+      <h2 className="text-xl font-semibold tracking-tight">The card</h2>
       {nines.map((nine, n) => (
-        <table key={n} className="w-full table-fixed text-center text-[13px]">
-          <thead>
-            <tr className="text-[11px] text-muted">
-              <th className="w-14" />
-              {nine.map((h) => (
-                <th key={h} className={`py-1 font-normal ${h === hole ? "font-bold text-brand" : ""}`}>
-                  <Link href={`/${slug}/course/${h}`}>{h}</Link>
-                </th>
-              ))}
-            </tr>
-            <tr className="text-[11px] text-muted">
-              <th className="text-left font-normal">Par</th>
-              {nine.map((h) => (
-                <td key={h}>{par[h - 1]}</td>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {card.players.map((p) => (
-              <tr key={p.id} className="border-t border-line">
-                <th className="truncate py-1.5 text-left text-xs font-medium">{p.memberId === memberId ? "You" : shortName(p)}</th>
-                {nine.map((h) => {
-                  const s = p.holes[h];
-                  return (
-                    <td
-                      key={h}
-                      className={s?.state === "flagged" ? "bg-amber-100 font-bold text-amber-900" : s?.state === "ok" && s.strokes < par[h - 1] ? "text-green-700" : ""}
-                    >
-                      {s?.state === "ok" ? s.strokes : s?.state === "flagged" ? "!" : "·"}
-                    </td>
-                  );
-                })}
+        <div key={n} className="-mx-1 overflow-x-auto">
+          <table className="w-full min-w-[22rem] table-fixed text-center text-sm">
+            <thead>
+              <tr className="bg-sunken/70 text-xs font-semibold text-muted">
+                <th className="w-16 rounded-l-lg py-2 pl-2 text-left font-semibold">Hole</th>
+                {nine.map((h) => (
+                  <th key={h} className={`py-2 ${h === hole ? "bg-brand text-white" : ""}`}>
+                    <Link href={`/${slug}/course/${h}`} className="block">{h}</Link>
+                  </th>
+                ))}
+                <th className="w-10 rounded-r-lg py-2">{nines.length > 1 ? (n ? "In" : "Out") : "Tot"}</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+              <tr className="text-xs text-muted">
+                <th className="py-1.5 pl-2 text-left font-normal">Par</th>
+                {nine.map((h) => (
+                  <td key={h} className={h === hole ? "bg-brand-soft" : ""}>{par[h - 1]}</td>
+                ))}
+                <td className="font-medium">{nine.reduce((t, h) => t + par[h - 1], 0)}</td>
+              </tr>
+            </thead>
+            <tbody>
+              {card.players.map((p) => (
+                <tr key={p.id} className="border-t border-line">
+                  <th className="truncate py-1.5 pl-2 text-left text-[13px] font-semibold">{p.memberId === memberId ? "You" : shortName(p)}</th>
+                  {nine.map((h) => {
+                    const s = p.holes[h];
+                    return (
+                      <td key={h} className={`py-1 ${h === hole ? "bg-brand-soft" : ""}`}>
+                        {s?.state === "ok" ? (
+                          <ScoreMark strokes={s.strokes} par={par[h - 1]} />
+                        ) : s?.state === "flagged" ? (
+                          <span className="inline-flex size-7 items-center justify-center rounded-md bg-amber-400 font-bold text-amber-950">!</span>
+                        ) : (
+                          <span className="text-neutral-300">–</span>
+                        )}
+                      </td>
+                    );
+                  })}
+                  <td className="font-semibold tabular-nums">{sum(p, nine) || <span className="text-neutral-300">–</span>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       ))}
-      <p className="text-xs text-muted">! means two different scores; open that hole to agree.</p>
-      <button type="button" className="w-full text-center text-sm text-red-700" onClick={onLeave}>
-        Leave this round
-      </button>
+      <CardTotalsTable
+        rows={card.players.map((p) => ({ id: p.id, name: p.memberId === memberId ? "You" : shortName(p), hcp: hcpOf(p), t: cardTotals(agreed(p), par, si, hcpOf(p)) }))}
+      />
+      <p className="text-xs text-muted">
+        <span className="mr-1 inline-flex size-4 items-center justify-center rounded bg-amber-400 text-[10px] font-bold text-amber-950">!</span>
+        means two different scores; open that hole to agree.
+      </p>
+      {onLeave && (
+        <button type="button" className="min-h-11 w-full text-center text-sm font-medium text-red-700" onClick={onLeave}>
+          Leave this round
+        </button>
+      )}
     </div>
+  );
+}
+
+/** Gross, net and Stableford points for everyone on the card, with the handicap the net comes from. */
+export function CardTotalsTable({ rows }: { rows: { id: string; name: string; hcp: number | null; t: import("@/lib/card-score").CardTotals }[] }) {
+  return (
+    <table className="w-full text-sm" data-testid="card-totals">
+      <thead>
+        <tr className="eyebrow text-muted">
+          <th className="py-1.5 pl-2 text-left font-semibold" />
+          <th className="w-12 py-1.5 font-semibold">HC</th>
+          <th className="w-16 py-1.5 font-semibold">Gross</th>
+          <th className="w-16 py-1.5 font-semibold">Net</th>
+          <th className="w-12 py-1.5 font-semibold">Pts</th>
+        </tr>
+      </thead>
+      <tbody className="text-center tabular-nums">
+        {rows.map(({ id, name, hcp, t }) => (
+          <tr key={id} className="border-t border-line">
+            <th className="truncate py-2 pl-2 text-left text-[13px] font-semibold">{name}</th>
+            <td className="text-muted">{hcp ?? "–"}</td>
+            <td className="text-base font-bold">{t.thru ? t.gross : "–"}</td>
+            <td className="text-base font-semibold">{t.thru && t.net != null ? t.net : <span className="text-faint">–</span>}</td>
+            <td className="text-base font-semibold text-brand">{t.thru && t.points != null ? t.points : <span className="text-faint">–</span>}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 }

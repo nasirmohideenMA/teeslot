@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { cardComplete, confirmerFor, groupReady, resolveHole, nextInRound, playOrder, puttsFor, running, startChoices, toParText, trend, type PlaySetup } from "../src/lib/play";
+import { cardTotals } from "../src/lib/card-score";
 
 const setup = (o: Partial<PlaySetup>): PlaySetup => ({ tee: "t", holes: 18, nine: 1, start: 1, players: [], ...o });
 const all = (from: number, to: number, v = 4) => Object.fromEntries(Array.from({ length: to - from + 1 }, (_, i) => [from + i, v]));
@@ -89,4 +90,17 @@ test("who confirms a round from a group card", () => {
   assert.equal(confirmerFor("a", ["a", "b", "c"], "c"), "c");
   assert.equal(confirmerFor("a", ["a", "b"], "a"), "b");
   assert.equal(confirmerFor("a", ["a"], "a"), null); // only guests with him: the secretary approves
+});
+
+test("card totals: gross, net and Stableford points from the course handicap", () => {
+  const par = Array(18).fill(4);
+  const si = Array.from({ length: 18 }, (_, i) => i + 1);
+  // Two holes: a 5 on stroke index 1 and a 4 on stroke index 2, with a handicap of 1 (a stroke on SI 1 only).
+  const t = cardTotals({ 1: 5, 2: 4 }, par, si, 1);
+  assert.deepEqual(t, { thru: 2, gross: 9, grossToPar: 1, net: 8, netToPar: 0, points: 4 });
+  // No handicap (a guest): gross only.
+  const g = cardTotals({ 1: 5 }, par, si, null);
+  assert.equal(g.gross, 5);
+  assert.equal(g.net, null);
+  assert.equal(g.points, null);
 });

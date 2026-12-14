@@ -6,6 +6,7 @@ import { formatDate, formatTime } from "@/lib/time";
 import { handicapOf, roundsOf, roundsToAccept, roundsToConfirm, teeMap, teeSets } from "@/lib/scores";
 import { formatIndex, stats } from "@/lib/handicap";
 import { carryOn, trend, toParText } from "@/lib/play";
+import { roundTotals } from "@/lib/card-score";
 import { activeGroupId, liveCard } from "@/lib/play-data";
 import { listCompetitions } from "@/lib/tournaments";
 import { accountOf, getAccount } from "@/lib/ledger";
@@ -47,6 +48,7 @@ export default async function MyGolf({
   const lastTee = last ? tees.get(last.tee_set_id) : undefined;
   const lastPar = last && lastTee ? (last.holes === 18 ? lastTee.par : lastTee.par.slice(last.start_hole - 1, last.start_hole + 8)).reduce((a, b) => a + b, 0) : null;
   const lastGross = last ? last.scores.reduce((a, b) => a + b, 0) : 0;
+  const lastNet = last && lastTee ? roundTotals(last, lastTee, history) : null;
   const myComp = new Map(entries.map((e) => [e.competition_id as string, e.status as string]));
   const comp = comps.find((c) => !c.results_published && c.play_date >= now.date);
   const compStatus = comp ? myComp.get(comp.id) : undefined;
@@ -119,6 +121,11 @@ export default async function MyGolf({
                 {lastGross}
                 {lastPar != null && <span className="ml-1 text-base font-normal text-muted">({toParText(lastGross - lastPar)})</span>}
               </span>
+              {lastNet?.net != null && (
+                <span className="block text-sm text-muted" data-testid="last-net">
+                  Net {lastNet.net} · {lastNet.points} pts
+                </span>
+              )}
               {last.status !== "confirmed" && (
                 <span className="text-sm text-amber-700">{last.status === "pending" ? (last.marker_name ? `Waiting for a partner to confirm` : "Waiting for the secretary to approve") : "Not confirmed"}</span>
               )}
@@ -158,6 +165,12 @@ export default async function MyGolf({
         <span className={"num ml-auto " + (balance > 0 ? (account.status.overdueDues > 0 ? "font-semibold text-red-700" : "font-semibold") : "text-muted")}>
           {balance > 0 ? `${formatMoney(balance)} due` : balance < 0 ? `${formatMoney(-balance)} credit` : "Paid up"}
         </span>
+        <Icon name="chevron" className="chev -ml-1 size-4" />
+      </Link>
+
+      <Link href={`/${slug}/bag`} className="card flex items-center justify-between gap-3 p-4" data-testid="my-bag">
+        <span className="font-medium">My bag</span>
+        <span className="ml-auto text-sm text-muted">Clubs for suggestions</span>
         <Icon name="chevron" className="chev -ml-1 size-4" />
       </Link>
     </div>

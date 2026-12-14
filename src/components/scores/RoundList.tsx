@@ -1,3 +1,4 @@
+import ScoreMark from "@/components/play/ScoreMark";
 import Link from "next/link";
 import { formatDate } from "@/lib/time";
 import { formatIndex, type ScoredRound } from "@/lib/handicap";
@@ -42,17 +43,13 @@ export default function RoundList({ rounds, tees, slug }: { rounds: ScoredRound[
 export function Scorecard({ scores, start, holes, par }: { scores: number[]; start: number; holes: number; par: number[] }) {
   const first = holes === 9 && start === 10 ? 9 : 0;
   return (
-    <div className="mt-2 flex flex-wrap gap-1 text-center text-xs">
-      {scores.map((s, i) => {
-        const p = par[first + i];
-        const tone = s < p ? "bg-green-100 text-green-800" : s > p + 1 ? "bg-red-50 text-red-700" : s > p ? "bg-neutral-100" : "bg-white";
-        return (
-          <span key={i} className={`w-8 rounded border border-neutral-200 py-0.5 ${tone}`}>
-            <span className="block text-[10px] text-neutral-400">{first + i + 1}</span>
-            {s}
-          </span>
-        );
-      })}
+    <div className="mt-3 grid grid-cols-9 gap-y-1 text-center">
+      {scores.map((s, i) => (
+        <span key={i} className="flex flex-col items-center">
+          <span className="text-[10px] font-medium text-muted">{first + i + 1}</span>
+          <ScoreMark strokes={s} par={par[first + i]} />
+        </span>
+      ))}
     </div>
   );
 }
