@@ -1,4 +1,4 @@
-import Link from "next/link";
+import BackLink from "@/components/ui/BackLink";
 import { requireMember } from "@/lib/data";
 import { db } from "@/lib/db";
 import { addDays } from "@/lib/rules";
@@ -18,8 +18,8 @@ export default async function NoShows({ params }: { params: Promise<{ club: stri
     group by m.id order by n desc, m.name`;
   return (
     <div className="mx-auto max-w-2xl">
-      <Link href={`/${slug}/admin`} className="inline-flex min-h-11 items-center text-sm text-muted">← Club settings</Link>
-      <h1 className="mt-2">No-shows</h1>
+      <BackLink href={`/${slug}/admin`} label="Club settings" />
+      <h1>No-shows</h1>
       <p className="muted mt-1">Since {formatDate(since)} (90 days).</p>
       {rows.length === 0 ? (
         <p className="mt-4 text-neutral-600">No no-shows in the last 90 days.</p>

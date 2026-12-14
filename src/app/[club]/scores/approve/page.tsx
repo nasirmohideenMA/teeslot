@@ -1,3 +1,4 @@
+import BackLink from "@/components/ui/BackLink";
 import Link from "next/link";
 import { requirePermission } from "@/lib/data";
 import { roundsForApproval, teeMap } from "@/lib/scores";
@@ -14,7 +15,7 @@ export default async function ApproveScores({ params }: { params: Promise<{ club
 
   return (
     <div className="mx-auto max-w-lg">
-      <Link href={`/${slug}/manage`} className="inline-flex min-h-11 items-center text-sm text-muted">← Manage</Link>
+      <BackLink href={`/${slug}/manage`} label="Manage" />
       <h1>Scores to approve</h1>
       <p className="muted mt-1">
         Rounds no partner confirmed within {club.rules.confirmDays} {club.rules.confirmDays === 1 ? "day" : "days"}, or played with no other member.

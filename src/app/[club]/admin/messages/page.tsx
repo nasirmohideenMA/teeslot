@@ -1,4 +1,4 @@
-import Link from "next/link";
+import BackLink from "@/components/ui/BackLink";
 import { requireMember } from "@/lib/data";
 import { recentMessages } from "@/lib/notify";
 
@@ -9,8 +9,8 @@ export default async function Messages({ params }: { params: Promise<{ club: str
   const live = process.env.MESSAGES_MODE === "live";
   return (
     <div className="mx-auto max-w-2xl">
-      <Link href={`/${slug}/admin`} className="inline-flex min-h-11 items-center text-sm text-muted">← Club settings</Link>
-      <h1 className="mt-2">Messages</h1>
+      <BackLink href={`/${slug}/admin`} label="Club settings" />
+      <h1>Messages</h1>
       <p className="mt-1 text-sm text-neutral-600">
         {live
           ? "WhatsApp and SMS messages the app has sent."
