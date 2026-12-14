@@ -1,4 +1,4 @@
-import Link from "next/link";
+import BackLink from "@/components/ui/BackLink";
 import { requireMember } from "@/lib/data";
 import { clubExtras } from "@/lib/extras-data";
 import { saveExtras } from "@/lib/extras-actions";
@@ -18,8 +18,8 @@ export default async function ExtrasSettings({ params }: { params: Promise<{ clu
   );
   return (
     <div className="mx-auto max-w-lg">
-      <Link href={`/${slug}/admin`} className="inline-flex min-h-11 items-center text-sm text-muted">← Club settings</Link>
-      <h1 className="mt-2">Lesson and range settings</h1>
+      <BackLink href={`/${slug}/admin`} label="Club settings" />
+      <h1>Lesson and range settings</h1>
       <ActionForm action={saveExtras.bind(null, slug)} submit="Save" className="mt-4 space-y-6">
         <section className="card space-y-3 p-4">
           <h2 className="font-semibold">Lessons</h2>

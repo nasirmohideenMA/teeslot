@@ -1,9 +1,10 @@
+import BackLink from "@/components/ui/BackLink";
 import Link from "next/link";
 import { requirePermission } from "@/lib/data";
 import { can } from "@/lib/permissions";
 import { db } from "@/lib/db";
 import { allAccounts } from "@/lib/ledger";
-import { financialYear, fyStart, formatMoney, formatMoneyShort } from "@/lib/billing";
+import { financialYear, fyStart, formatMoneyShort } from "@/lib/billing";
 import { pct, revenueByKind, teeSheetUse, unpaidByLine, type Use } from "@/lib/dashboard";
 import { addDays, type Block } from "@/lib/rules";
 import { formatDate } from "@/lib/time";
@@ -11,7 +12,6 @@ import { formatDate } from "@/lib/time";
 export default async function Dashboard({ params }: { params: Promise<{ club: string }> }) {
   const slug = (await params).club;
   const { club, member, now } = await requirePermission(slug, "reports"); // committee: view only
-  const admin = member.role === "admin";
   const money = can(member, "billing");
   const sql = db();
   const today = now.date;
@@ -82,37 +82,35 @@ export default async function Dashboard({ params }: { params: Promise<{ club: st
   return (
     <div className="space-y-8">
       <div>
-        <Link href={`/${slug}${admin ? "/admin" : "/manage"}`} className="inline-flex min-h-11 items-center text-sm text-muted">
-          ← {admin ? "Club settings" : "Club at a glance"}
-        </Link>
-        <h1 className="mt-2">Committee dashboard</h1>
-        <p className="text-sm text-neutral-600">As of {formatDate(today, "long")}. Money is before GST unless marked.</p>
+        <BackLink href={`/${slug}/manage`} label="Manage" />
+        <h1>Committee dashboard</h1>
+        <p className="muted mt-1">As of {formatDate(today, "long")}. Money is before GST unless marked.</p>
       </div>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="Tee sheet used, last 30 days" value={`${pct(use.total.booked, use.total.available)}%`} sub={`${use.total.booked} of ${use.total.available} tee times`} />
-        <Stat label={`Charged this month`} value={formatMoney(sumOf(monthRevenue))} sub={`${formatMoney(sumOf(fyRevenue))} this year (${fy})`} />
-        <Stat label={`Dues paid, ${fy}`} value={`${pct(collected, invoiced)}%`} sub={`${formatMoney(collected)} of ${formatMoney(invoiced)} incl. GST`} />
+        <Stat label="Tee sheet used" value={`${pct(use.total.booked, use.total.available)}%`} sub={`${use.total.booked} of ${use.total.available}, last 30 days`} />
+        <Stat label={`Charged this month`} value={formatMoneyShort(sumOf(monthRevenue))} sub={`${formatMoneyShort(sumOf(fyRevenue))} this year`} />
+        <Stat label={`Dues paid, ${fy}`} value={`${pct(collected, invoiced)}%`} sub={`${formatMoneyShort(collected)} of ${formatMoneyShort(invoiced)}`} />
         <Stat label="Owed to the club" value={formatMoneyShort(outstanding)} sub={`${owing.length} ${owing.length === 1 ? "account" : "accounts"}, incl. GST`} />
       </div>
 
       <div className="grid gap-8 lg:grid-cols-2">
         <section>
-          <h2 className="font-semibold">Tee sheet use by day (last 30 days)</h2>
+          <h2 className="section-title !mt-0">Tee sheet use by day (last 30 days)</h2>
           <Bars rows={use.byWeekday} />
         </section>
         <section>
-          <h2 className="font-semibold">Tee sheet use by hour</h2>
+          <h2 className="section-title !mt-0">Tee sheet use by hour</h2>
           <Bars rows={use.byHour} />
         </section>
         <section>
-          <h2 className="font-semibold">Charges by kind</h2>
+          <h2 className="section-title !mt-0">Charges by kind</h2>
           <MoneyBars title="This month" rows={monthRevenue} />
           <MoneyBars title={`This financial year (${fy})`} rows={fyRevenue} />
         </section>
         <section>
-          <h2 className="font-semibold">Members who have stopped playing</h2>
-          <p className="text-sm text-neutral-500">No booking in the last 60 days.</p>
+          <h2 className="section-title !mt-0">Members who have stopped playing</h2>
+          <p className="muted px-1">No booking in the last 60 days.</p>
           <ul className="card mt-2 max-h-96 divide-y divide-neutral-100 overflow-y-auto text-sm">
             {stopped.map((m) => (
               <li key={m.id} className="flex justify-between gap-2 p-3">
@@ -140,24 +138,24 @@ export default async function Dashboard({ params }: { params: Promise<{ club: st
 function Stat({ label, value, sub }: { label: string; value: string; sub: string }) {
   return (
     <div className="card p-4">
-      <div className="text-xs text-neutral-500">{label}</div>
-      <div className="text-2xl font-semibold">{value}</div>
-      <div className="text-xs text-neutral-500">{sub}</div>
+      <div className="text-[0.6875rem] font-semibold tracking-wide text-muted uppercase">{label}</div>
+      <div className="mt-1 truncate text-[1.625rem] leading-tight font-semibold tracking-tight tabular-nums">{value}</div>
+      <div className="truncate text-xs text-muted">{sub}</div>
     </div>
   );
 }
 
 function Bars({ rows }: { rows: Use[] }) {
   return (
-    <ul className="card mt-2 space-y-1.5 p-3 text-sm">
+    <ul className="card mt-2 space-y-2.5 p-4 text-sm">
       {rows.map((r) => (
-        <li key={r.label} className="grid grid-cols-[3.5rem_1fr_5.5rem] items-center gap-2">
+        <li key={r.label} className="grid grid-cols-[3.25rem_1fr_2.75rem] items-center gap-3" title={`${r.booked} of ${r.available}`}>
           <span className="text-neutral-600">{r.label}</span>
-          <span className="h-4 overflow-hidden rounded bg-neutral-100">
-            <span className="block h-full rounded bg-brand" style={{ width: `${pct(r.booked, r.available)}%` }} />
+          <span className="h-2.5 overflow-hidden rounded-full bg-neutral-100">
+            <span className="block h-full rounded-full bg-brand" style={{ width: `${pct(r.booked, r.available)}%` }} />
           </span>
           <span className="text-right tabular-nums text-neutral-600">
-            {pct(r.booked, r.available)}% <span className="text-xs text-neutral-400">({r.booked}/{r.available})</span>
+            {pct(r.booked, r.available)}%
           </span>
         </li>
       ))}
@@ -169,16 +167,16 @@ function Bars({ rows }: { rows: Use[] }) {
 function MoneyBars({ title, rows }: { title: string; rows: { kind: string; label: string; amount: number }[] }) {
   const max = Math.max(1, ...rows.map((r) => r.amount));
   return (
-    <div className="card mt-2 p-3 text-sm">
+    <div className="card mt-2 p-4 text-sm">
       <div className="mb-2 text-xs font-medium text-neutral-500">{title}</div>
-      <ul className="space-y-1.5">
+      <ul className="space-y-2.5">
         {rows.map((r) => (
-          <li key={r.kind} className="grid grid-cols-[7.5rem_1fr_6rem] items-center gap-2">
+          <li key={r.kind} className="grid grid-cols-[6.5rem_1fr_5rem] gap-3 items-center">
             <span className="truncate text-neutral-600">{r.label}</span>
-            <span className="h-4 overflow-hidden rounded bg-neutral-100">
-              <span className="block h-full rounded bg-brand" style={{ width: `${Math.max(0, (r.amount / max) * 100)}%` }} />
+            <span className="h-2.5 overflow-hidden rounded-full bg-neutral-100">
+              <span className="block h-full rounded-full bg-brand" style={{ width: `${Math.max(0, (r.amount / max) * 100)}%` }} />
             </span>
-            <span className="text-right tabular-nums">{formatMoney(r.amount)}</span>
+            <span className="text-right tabular-nums">{formatMoneyShort(r.amount)}</span>
           </li>
         ))}
         {!rows.length && <li className="text-neutral-500">Nothing charged yet.</li>}
