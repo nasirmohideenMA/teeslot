@@ -10,7 +10,8 @@ import { Message } from "../Message";
 export default function BookingSettingsForm({ slug, rules }: { slug: string; rules: Rules }) {
   const [state, action, pending] = useActionState(saveBookingSettings.bind(null, slug), undefined);
   return (
-    <form action={action} className="space-y-3">
+    // Keyed on the saved rules, so after Save the boxes show what was saved.
+    <form key={JSON.stringify(rules)} action={action} className="space-y-3">
       <Group title="Guests" open>
         <Area
           label="Times guests may not play (optional)"
@@ -20,6 +21,13 @@ export default function BookingSettingsForm({ slug, rules }: { slug: string; rul
           help='One per line, e.g. "Sat, Sun 05:30-08:00". Empty = any time.'
         />
         <Field label="Rounds per month for the same guest (0 = no limit)" name="guestMonthlyLimit" defaultValue={rules.guestMonthlyLimit} wide />
+        <div className="sm:col-span-2">
+          <label className="label" htmlFor="lateGuestRefund">Guest removed less than {rules.cancelCutoffHours} hours before tee time</label>
+          <select id="lateGuestRefund" name="lateGuestRefund" className="input" defaultValue={rules.lateGuestRefund === false ? "0" : "1"}>
+            <option value="1">Take the guest fee off the bill</option>
+            <option value="0">Keep the guest fee on the bill</option>
+          </select>
+        </div>
       </Group>
 
       <Group title="Juniors">

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { clubMembers, getBooking, isStaff, requireMember } from "@/lib/data";
-import { canMemberCancel, guestFeeFor, minutesUntil } from "@/lib/rules";
+import { canMemberCancel, guestFeeFor, minutesUntil, refundsGuestFee } from "@/lib/rules";
 import { formatDate, formatTime } from "@/lib/time";
 import ManageBooking from "@/components/ManageBooking";
 import DropOut from "@/components/booking/DropOut";
@@ -92,6 +92,7 @@ export default async function BookingPage({
           maxGuests={staff ? club.rules.maxPlayers : club.rules.maxGuests}
           guestFee={fee}
           canCancel={canCancel}
+          guestFeeKept={fee > 0 && !refundsGuestFee(club.rules, now, b.play_date, b.tee_time, staff)}
           cutoffHours={club.rules.cancelCutoffHours}
           deskPhone={club.desk_phone}
         />

@@ -7,6 +7,7 @@ import {
   canMemberCancel,
   checkBooking,
   normalizeRules,
+  refundsGuestFee,
   slotTimes,
   type BookingCheck,
 } from "../src/lib/rules";
@@ -95,4 +96,15 @@ test("Pilikula defaults: day opens at midnight, no upcoming limit", () => {
   assert.equal(bookableDates(r, { date: "2026-12-01", minutes: 0 }).at(-1), "2026-12-08");
   assert.deepEqual(checkBooking({ ...base, rules: r, bookerUpcoming: 50 }), []);
   assert.equal(r.maxGuests, 3);
+});
+
+test("guest removed inside the cancel limit: fee off by default, kept if the club says so", () => {
+  const base = normalizeRules({});
+  const now = { date: "2026-12-15", minutes: 6 * 60 }; // 6:00 AM
+  assert.equal(base.lateGuestRefund, true);
+  assert.equal(refundsGuestFee(base, now, "2026-12-15", "07:00"), true);
+  const keep = normalizeRules({ lateGuestRefund: false });
+  assert.equal(refundsGuestFee(keep, now, "2026-12-15", "07:00"), false, "inside 2 hours: fee stays");
+  assert.equal(refundsGuestFee(keep, now, "2026-12-15", "09:00"), true, "3 hours ahead: fee comes off");
+  assert.equal(refundsGuestFee(keep, now, "2026-12-15", "07:00", true), true, "staff can always take it off");
 });

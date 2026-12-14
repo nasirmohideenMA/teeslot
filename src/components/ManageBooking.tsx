@@ -15,6 +15,7 @@ export default function ManageBooking({
   maxGuests,
   guestFee,
   canCancel,
+  guestFeeKept = false,
   cutoffHours,
   deskPhone,
 }: {
@@ -27,6 +28,8 @@ export default function ManageBooking({
   maxGuests: number;
   guestFee: number;
   canCancel: boolean;
+  /** Inside the cancel limit the club keeps the fee of a removed guest. */
+  guestFeeKept?: boolean;
   cutoffHours: number;
   deskPhone: string | null;
 }) {
@@ -72,6 +75,9 @@ export default function ManageBooking({
               )}
             </label>
           ))}
+          {guestFeeKept && players.some((p) => p.guest) && (
+            <p className="text-xs text-neutral-500">A guest removed now still pays the guest fee.</p>
+          )}
           <PlayerPicker
             key={players.map((p) => p.id).join()}
             members={members}
