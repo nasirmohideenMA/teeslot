@@ -7,6 +7,7 @@ import { clearShots } from "@/lib/shot-actions";
 import { MIN_SHOTS, type ShotStat } from "@/lib/shots";
 import type { FormState } from "@/lib/actions";
 import { Message } from "../Message";
+import { NumberInput } from "../ui/NumberInput";
 
 export default function BagForm({ slug, initial, shots = [] }: { slug: string; initial: BagClub[]; shots?: ShotStat[] }) {
   const [bag, setBag] = useState(initial);
@@ -68,14 +69,12 @@ export default function BagForm({ slug, initial, shots = [] }: { slug: string; i
                   <span className="pr-1 text-sm text-faint">No distance</span>
                 ) : (
                   <>
-                    <input
-                      type="number"
-                      inputMode="numeric"
+                    <NumberInput
                       className="input num w-20 flex-none py-1 text-right"
                       value={c.yards}
                       min={10}
                       max={400}
-                      onChange={(e) => set(c.name, { yards: Math.round(Number(e.target.value)) || 0 })}
+                      onChange={(n) => set(c.name, { yards: Math.round(n) })}
                       aria-label={`${c.name} yards`}
                     />
                     <span className="w-5 text-sm text-muted">yd</span>
@@ -162,7 +161,7 @@ export default function BagForm({ slug, initial, shots = [] }: { slug: string; i
         <summary className="cursor-pointer text-muted">Don&apos;t know your distances?</summary>
         <div className="mt-2 flex items-center gap-2">
           <span>My 7 iron goes</span>
-          <input className="input flex-none py-1 text-right" style={{ width: "5rem" }} inputMode="numeric" value={seven} onChange={(e) => setSeven(e.target.value)} aria-label="7 iron yards" />
+          <input className="input flex-none py-1 text-right" style={{ width: "5rem" }} inputMode="numeric" pattern="[0-9]*" value={seven} onChange={(e) => setSeven(e.target.value.replace(/\D/g, ""))} aria-label="7 iron yards" />
           <span>yd</span>
           <button
             type="button"

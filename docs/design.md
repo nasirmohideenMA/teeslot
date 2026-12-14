@@ -30,7 +30,7 @@ captions `text-xs`. `.section-title` / `.eyebrow` for the small capitals label a
 ## Components
 
 - Buttons: `.btn` (main), `.btn-quiet` (secondary), `.btn-ghost` (text), add `.btn-sm` for compact.
-- Inputs: `.label` + `.input`.
+- Inputs: `.label` + `.input`. For a number box whose value lives in React state, use `components/ui/NumberInput.tsx` (never `value={n}` with `Number(e.target.value) || 0`: clearing the box turns into 0 and typing gives "0150"). Boxes in plain forms use `defaultValue` and are fine.
 - Surfaces: `.card`, `.card-hero` (the one branded highlight on a screen), `.list` of `.row`s (`LinkRow`, `RowGroup`, `PageHead` in `components/ui/Rows.tsx`).
 - `.chip` for dates and filters; mark the chosen one with `aria-pressed="true"`, `aria-current` or `data-on`.
 - `.seg` segmented control (`SubTabs`).
