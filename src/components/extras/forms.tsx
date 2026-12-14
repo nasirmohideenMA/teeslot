@@ -178,8 +178,8 @@ export function SlipForm({
   }, [state]);
   const total = Math.max(0, Number(price) || 0) * Math.max(0, Math.round(Number(qty) || 0));
   return (
-    <form ref={ref} onSubmit={submitWith(run)} className="card space-y-3 p-4">
-      <h2 className="font-semibold">New charge slip</h2>
+    <form ref={ref} onSubmit={submitWith(run)} className="card space-y-4 p-5">
+      <h2 className="text-lg font-semibold">New charge slip</h2>
       <MemberSearch id="slip-member" members={members.map((m) => ({ id: m.id, name: m.name, sub: m.phone }))} resetKey={state?.ok ? state : null} />
       {items.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
@@ -187,7 +187,8 @@ export function SlipForm({
             <button
               key={i.id}
               type="button"
-              className={`rounded-full border px-3 py-1 text-sm ${item === i.name ? "border-brand bg-brand text-white" : "border-neutral-300 bg-white"}`}
+              className="chip min-h-10"
+              aria-pressed={item === i.name}
               onClick={() => {
                 setItem(i.name);
                 setPrice(String(i.price / 100));
@@ -212,7 +213,7 @@ export function SlipForm({
           <input id="slip-qty" name="quantity" inputMode="numeric" className="input" value={qty} onChange={(e) => setQty(e.target.value)} />
         </div>
       </div>
-      <p className="text-sm text-neutral-600">Total ₹{total.toLocaleString("en-IN")} plus GST, added to the member&apos;s bill.</p>
+      <p className="text-sm text-muted">Total ₹{total.toLocaleString("en-IN")} plus GST, added to the member&apos;s bill.</p>
       <Message state={state} />
       <button className="btn" disabled={pending}>{pending ? "Saving…" : "Add to bill"}</button>
     </form>
@@ -238,12 +239,12 @@ export function RangeDeskForm({
   const [state, run, pending] = useActionState(action, undefined);
   const [who, setWho] = useState<"member" | "walkin">("walkin");
   return (
-    <form onSubmit={submitWith(run)} className="card space-y-3 p-4">
-      <h2 className="font-semibold">Book a bay</h2>
+    <form onSubmit={submitWith(run)} className="card space-y-4 p-5">
+      <h2 className="text-lg font-semibold">Book a bay</h2>
       <input type="hidden" name="date" value={date} />
-      <div className="inline-flex rounded-lg border border-neutral-200 p-1 text-sm">
+      <div className="seg">
         {(["walkin", "member"] as const).map((w) => (
-          <button key={w} type="button" onClick={() => setWho(w)} className={`rounded-md px-3 py-1 ${who === w ? "bg-brand text-white" : ""}`}>
+          <button key={w} type="button" onClick={() => setWho(w)} aria-pressed={who === w}>
             {w === "walkin" ? "Visitor (pays at desk)" : "Member (on bill)"}
           </button>
         ))}
