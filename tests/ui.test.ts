@@ -105,3 +105,19 @@ test("wind for the hole map: degrees, or the compass point from an older cached 
   assert.deepEqual(windOf({ windKmh: 11, windFrom: "NW" }), { kmh: 11, fromDeg: 315 });
   assert.equal(windOf(null), null);
 });
+
+test("rain warning: the next hour or so with real rain", async () => {
+  const { rainSoon } = await import("../src/lib/weather");
+  const p = (t: string, rainMm: number, hours: 1 | 6 = 1) => ({ t, hours, rainMm, temp: 25, humidity: 80, windKmh: 10, windFrom: "W", sky: "Rain" });
+  const now = Date.parse("2026-12-14T10:20:00Z");
+  const series = [p("2026-12-14T10:00:00Z", 0), p("2026-12-14T11:00:00Z", 1.2), p("2026-12-14T12:00:00Z", 3)];
+  assert.deepEqual(rainSoon(series, now), { at: "2026-12-14T11:00:00Z", mm: 1.2 });
+  // Under way now.
+  assert.equal(rainSoon([p("2026-12-14T10:00:00Z", 0.5)], now)?.mm, 0.5);
+  // Drizzle under 0.3 mm, too far ahead, already over, or 6-hour steps: no warning.
+  assert.equal(rainSoon([p("2026-12-14T11:00:00Z", 0.1)], now), null);
+  assert.equal(rainSoon([p("2026-12-14T13:00:00Z", 5)], now), null);
+  assert.equal(rainSoon([p("2026-12-14T08:00:00Z", 5)], now), null);
+  assert.equal(rainSoon([p("2026-12-14T11:00:00Z", 5, 6)], now), null);
+  assert.equal(rainSoon([], now), null);
+});

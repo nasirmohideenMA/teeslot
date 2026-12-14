@@ -78,6 +78,7 @@ export default async function HolePage({ params }: { params: Promise<{ club: str
       heights={heights}
       wind={wind}
       temp={weather?.now.temp ?? null}
+      rain={weather?.series ?? []}
       hcps={hcps}
       hcpNote={hcpNote}
     />

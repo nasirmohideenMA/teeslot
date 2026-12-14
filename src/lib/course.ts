@@ -378,6 +378,23 @@ export function inReach(metres: number | null | undefined, bag: BagClub[]): bool
   return metres / 0.9144 <= longest + 4;
 }
 
+/** GPS strength as 0 to 4 bars from the accuracy the phone reports: 4 within 5 m, 3 within 10, 2 within 20, 1 within 50. */
+export function gpsBars(accuracy: number | null | undefined): 0 | 1 | 2 | 3 | 4 {
+  if (accuracy == null || !Number.isFinite(accuracy) || accuracy < 0) return 0;
+  return accuracy <= 5 ? 4 : accuracy <= 10 ? 3 : accuracy <= 20 ? 2 : accuracy <= WEAK_GPS_METRES ? 1 : 0;
+}
+
+/**
+ * Up to three clubs to draw as reach arcs from where the player stands: the longest, one in the middle and the
+ * shortest full club, keeping only those that land short of the green (an arc past the green tells nothing).
+ */
+export function reachClubs(bag: BagClub[], toGreen: number | null): { name: string; metres: number }[] {
+  const clubs = bag.filter((c) => c.inBag && c.name !== "Putter" && c.yards > 0).sort((a, b) => b.yards - a.yards);
+  if (!clubs.length || toGreen == null || !Number.isFinite(toGreen)) return [];
+  const picks = [...new Set([0, Math.floor((clubs.length - 1) / 2), clubs.length - 1])].map((i) => clubs[i]);
+  return picks.map((c) => ({ name: c.name, metres: c.yards * 0.9144 })).filter((c) => c.metres < toGreen - 10);
+}
+
 /** The club for a distance, for a player whose 7 iron carries `sevenIron` yards and who carries the standard bag. */
 export function suggestClub(metres: number | null | undefined, sevenIron = DEFAULT_SEVEN_IRON): string | null {
   return clubFromBag(metres, defaultBag(sevenIron));

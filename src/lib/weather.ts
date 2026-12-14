@@ -116,3 +116,19 @@ export function parseMetSeries(json: unknown): ForecastPoint[] {
   }
   return out;
 }
+
+/**
+ * Rain worth a warning on the course: the first hourly step that starts within the next `withinMin` minutes
+ * (or is under way now) with at least 0.3 mm. Null when none, or when the forecast has no hourly steps.
+ */
+export function rainSoon(series: ForecastPoint[], nowMs: number, withinMin = 90): { at: string; mm: number } | null {
+  for (const p of series ?? []) {
+    if (!p || p.hours !== 1 || !(p.rainMm >= 0.3)) continue;
+    const start = Date.parse(p.t);
+    if (!Number.isFinite(start)) continue;
+    if (start + 60 * 60_000 <= nowMs) continue; // already over
+    if (start > nowMs + withinMin * 60_000) break;
+    return { at: p.t, mm: p.rainMm };
+  }
+  return null;
+}
