@@ -99,7 +99,7 @@ export function trend(indexes: (number | null)[]): "up" | "down" | "same" | null
 // ---------- the shared group card ----------
 
 /** One person's entry for a player on a hole. */
-export type Entry = { by: string; strokes: number; putts: number | null; at: string };
+export type Entry = { by: string; strokes: number; putts: number | null; at: string; assumed?: boolean };
 
 /** What the card shows for a player on a hole: agreed strokes, or a flag when two people entered different numbers. */
 export type HoleScore =
@@ -107,7 +107,10 @@ export type HoleScore =
   | { state: "ok"; strokes: number; putts: number | null }
   | { state: "flagged"; options: { strokes: number; by: string[] }[] };
 
-export function resolveHole(entries: Entry[]): HoleScore {
+export function resolveHole(all: Entry[]): HoleScore {
+  // Scores someone left at par without touching only count when nobody entered a real one.
+  const real = all.filter((e) => !e.assumed);
+  const entries = real.length ? real : all;
   if (!entries.length) return { state: "empty" };
   const distinct = [...new Set(entries.map((e) => e.strokes))];
   if (distinct.length > 1)

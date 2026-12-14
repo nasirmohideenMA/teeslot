@@ -52,14 +52,14 @@ export async function liveCard(clubId: string, groupId: string): Promise<LiveCar
     from play_players p left join members m on m.id = p.member_id left join rounds r on r.id = p.round_id
     where p.group_id = ${groupId} order by p.position, p.id`;
   const scores = await sql`
-    select s.player_id, s.hole, s.entered_by, s.strokes, s.putts, s.updated_at::text as at
+    select s.player_id, s.hole, s.entered_by, s.strokes, s.putts, s.assumed, s.updated_at::text as at
     from play_scores s join play_players p on p.id = s.player_id where p.group_id = ${groupId}`;
   const setup = { holes: g.holes as 9 | 18, nine: g.nine as 1 | 10, start: g.start_hole as number };
   const byKey = new Map<string, Entry[]>();
   let version = "";
   for (const s of scores) {
     const k = `${s.player_id}:${s.hole}`;
-    byKey.set(k, [...(byKey.get(k) ?? []), { by: s.entered_by, strokes: s.strokes, putts: s.putts, at: s.at }]);
+    byKey.set(k, [...(byKey.get(k) ?? []), { by: s.entered_by, strokes: s.strokes, putts: s.putts, at: s.at, assumed: s.assumed }]);
     if (s.at > version) version = s.at;
   }
   return {

@@ -132,6 +132,7 @@ export async function correctRound(slug: string, id: string, _: FormState, form:
   if (!can(member, "scores")) return { error: "Only the secretary can change a confirmed score." };
   const r = await getRound(club.id, id);
   if (!r) return { error: "Round not found." };
+  if (r.member_id === member.id) return { error: "Someone else must correct your own score." };
   const first = r.holes === 9 && r.start_hole === 10 ? 10 : 1;
   const scores: number[] = [];
   const putts: number[] = [];
