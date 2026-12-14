@@ -264,7 +264,7 @@ test("membership settings and statuses", () => {
   assert.equal(nextStatus("approved", "pending"), "sponsors");
   assert.equal(nextStatus("approved", "approved"), "committee");
   assert.equal(nextStatus("declined", "approved"), "declined");
-  assert.equal(statusText({ status: "sponsors", proposer_status: "approved", seconder_status: "pending" }), "Waiting for your seconder");
+  assert.equal(statusText({ status: "sponsors", proposer_status: "approved", seconder_status: "pending" }), "Waiting for the seconder");
   assert.equal(statusText({ status: "approved", proposer_status: "approved", seconder_status: "approved" }), "Approved");
 });
 

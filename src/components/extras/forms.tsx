@@ -4,6 +4,7 @@ import { startTransition, useActionState, useEffect, useRef, useState, useTransi
 import type { FormState } from "@/lib/actions";
 import { confirmVisitorPayment, joinRequest, joinVerify, startVisitorPayment } from "@/lib/extras-actions";
 import { Message } from "../Message";
+import MemberSearch from "../MemberSearch";
 
 type Act = (state: FormState, form: FormData) => Promise<FormState>;
 
@@ -175,19 +176,11 @@ export function SlipForm({
       setQty("1");
     }
   }, [state]);
-  const total = (Number(price) || 0) * (Number(qty) || 0);
+  const total = Math.max(0, Number(price) || 0) * Math.max(0, Math.round(Number(qty) || 0));
   return (
     <form ref={ref} onSubmit={submitWith(run)} className="card space-y-3 p-4">
       <h2 className="font-semibold">New charge slip</h2>
-      <div>
-        <label className="label" htmlFor="slip-member">Member</label>
-        <select id="slip-member" name="memberId" className="input" required defaultValue="">
-          <option value="" disabled>Choose a member</option>
-          {members.map((m) => (
-            <option key={m.id} value={m.id}>{m.name} · {m.phone}</option>
-          ))}
-        </select>
-      </div>
+      <MemberSearch id="slip-member" members={members.map((m) => ({ id: m.id, name: m.name, sub: m.phone }))} resetKey={state?.ok ? state : null} />
       {items.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
           {items.map((i) => (
@@ -256,15 +249,7 @@ export function RangeDeskForm({
         ))}
       </div>
       {who === "member" ? (
-        <div>
-          <label className="label" htmlFor="rd-member">Member</label>
-          <select id="rd-member" name="memberId" className="input" required defaultValue="">
-            <option value="" disabled>Choose a member</option>
-            {members.map((m) => (
-              <option key={m.id} value={m.id}>{m.name}</option>
-            ))}
-          </select>
-        </div>
+        <MemberSearch id="rd-member" members={members} />
       ) : (
         <div className="grid grid-cols-2 gap-2">
           <div>

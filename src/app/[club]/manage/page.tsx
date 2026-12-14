@@ -4,7 +4,7 @@ import { requireMember } from "@/lib/data";
 import { can } from "@/lib/permissions";
 import { clubExtras } from "@/lib/extras-data";
 import { clubGlance, type Glance } from "@/lib/glance";
-import { formatMoney } from "@/lib/billing";
+import { formatMoneyShort } from "@/lib/billing";
 import { formatDate } from "@/lib/time";
 import { LinkRow, RowGroup } from "@/components/ui/Rows";
 import type { IconName } from "@/components/ui/Icon";
@@ -91,7 +91,7 @@ function GlanceCard({ slug, g, today, desk, money }: { slug: string; g: Glance; 
     { label: "Today", value: `${g.todayBookings}`, sub: `${g.todayBookings === 1 ? "group" : "groups"} · ${g.todayPlayers} players`, href: desk ? "/staff" : undefined },
     { label: "Next 7 days", value: `${g.weekBookings}`, sub: g.weekBookings === 1 ? "booking" : "bookings" },
     { label: "Dues overdue", value: `${g.overdue}`, sub: g.overdue === 1 ? "account" : "accounts", href: money ? "/billing?show=overdue" : undefined },
-    { label: "Owed to the club", value: formatMoney(g.owing), sub: "incl. GST", href: money ? "/billing" : undefined },
+    { label: "Owed to the club", value: formatMoneyShort(g.owing), sub: "incl. GST", href: money ? "/billing" : undefined },
   ];
   return (
     <div className="mt-3 space-y-4" data-testid="glance">

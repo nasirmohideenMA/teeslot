@@ -67,7 +67,7 @@ export default async function BillingPage({
                   rel="noreferrer"
                   href={`https://wa.me/91${a.phone}?text=${encodeURIComponent(reminder)}`}
                 >
-                  WhatsApp reminder
+                  Remind
                 </a>
               )}
               <span className={`shrink-0 font-medium ${a.status.overdueDues > 0 ? "text-red-700" : ""}`}>
@@ -95,7 +95,7 @@ export default async function BillingPage({
       <h2 className="section-title">More</h2>
       <div className="list">
         <LinkRow href={`/${slug}/billing/accounts`} icon="doc" title="Tally export and UPI Autopay" />
-        {member.role === "admin" && (
+        {(
           <a className="row" href={`/${slug}/billing/export?fy=${financialYear(now.date)}`}>
             <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-brand-soft text-brand">
               <Icon name="doc" className="size-5" />

@@ -3,7 +3,7 @@ import { requirePermission } from "@/lib/data";
 import { can } from "@/lib/permissions";
 import { db } from "@/lib/db";
 import { allAccounts } from "@/lib/ledger";
-import { financialYear, fyStart, formatMoney } from "@/lib/billing";
+import { financialYear, fyStart, formatMoney, formatMoneyShort } from "@/lib/billing";
 import { pct, revenueByKind, teeSheetUse, unpaidByLine, type Use } from "@/lib/dashboard";
 import { addDays, type Block } from "@/lib/rules";
 import { formatDate } from "@/lib/time";
@@ -93,7 +93,7 @@ export default async function Dashboard({ params }: { params: Promise<{ club: st
         <Stat label="Tee sheet used, last 30 days" value={`${pct(use.total.booked, use.total.available)}%`} sub={`${use.total.booked} of ${use.total.available} tee times`} />
         <Stat label={`Charged this month`} value={formatMoney(sumOf(monthRevenue))} sub={`${formatMoney(sumOf(fyRevenue))} this year (${fy})`} />
         <Stat label={`Dues paid, ${fy}`} value={`${pct(collected, invoiced)}%`} sub={`${formatMoney(collected)} of ${formatMoney(invoiced)} incl. GST`} />
-        <Stat label="Owed to the club" value={formatMoney(outstanding)} sub={`${owing.length} ${owing.length === 1 ? "account" : "accounts"}, incl. GST`} />
+        <Stat label="Owed to the club" value={formatMoneyShort(outstanding)} sub={`${owing.length} ${owing.length === 1 ? "account" : "accounts"}, incl. GST`} />
       </div>
 
       <div className="grid gap-8 lg:grid-cols-2">

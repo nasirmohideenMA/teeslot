@@ -6,7 +6,7 @@ import { db } from "./db";
 import { requireMember, requirePermission } from "./data";
 import { can } from "./permissions";
 import { accountOf, addCharge, creditCharge } from "./ledger";
-import { formatMoney, rupeesToPaise } from "./billing";
+import { formatMoney, paiseFromInput } from "./billing";
 import { checkRsvp, parseGuestNames, repliesOpen, rsvpAmount } from "./club-events";
 import { familyOf, getEvent } from "./events-data";
 import { notify } from "./notify";
@@ -15,7 +15,6 @@ import { formatDate, formatTime } from "./time";
 import { siteUrl } from "./url";
 import type { FormState } from "./actions";
 
-const rupees = (v: FormDataEntryValue | null) => Number(String(v ?? "").replace(/[^\d.]/g, "") || 0);
 const isDate = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s);
 const isTime = (s: string) => /^\d{2}:\d{2}$/.test(s);
 
@@ -29,7 +28,7 @@ export async function saveEvent(slug: string, id: string | null, _: FormState, f
   const end = str("end");
   const rsvpBy = str("rsvpBy") || date;
   const capacity = Number(str("capacity") || 0);
-  const prices = { member: rupees(form.get("priceMember")), family: rupees(form.get("priceFamily")), guest: rupees(form.get("priceGuest")) };
+  const prices = { member: paiseFromInput(form.get("priceMember")), family: paiseFromInput(form.get("priceFamily")), guest: paiseFromInput(form.get("priceGuest")) };
   if (!title) return { error: "Give the event a name." };
   if (!isDate(date)) return { error: "Choose the date of the event." };
   if (!isTime(start)) return { error: "Choose the start time." };
@@ -46,9 +45,9 @@ export async function saveEvent(slug: string, id: string | null, _: FormState, f
     end_time: end || null,
     venue: str("venue") || null,
     capacity,
-    price_member: rupeesToPaise(prices.member),
-    price_family: rupeesToPaise(prices.family),
-    price_guest: rupeesToPaise(prices.guest),
+    price_member: prices.member,
+    price_family: prices.family,
+    price_guest: prices.guest,
     rsvp_by: rsvpBy,
   };
   let eventId = id;

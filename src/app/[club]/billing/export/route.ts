@@ -1,13 +1,14 @@
 import { db } from "@/lib/db";
 import { getClub, currentMember } from "@/lib/data";
 import { financialYear } from "@/lib/billing";
+import { can } from "@/lib/permissions";
 
 /** All invoices and credit notes of a financial year as a CSV the accountant can open in Excel. */
 export async function GET(req: Request, { params }: { params: Promise<{ club: string }> }) {
   const slug = (await params).club;
   const club = await getClub(slug);
   const { member } = club ? await currentMember(slug) : { member: null };
-  if (!club || member?.role !== "admin") return new Response("Not allowed", { status: 403 });
+  if (!club || !can(member, "billing")) return new Response("Not allowed", { status: 403 });
   const url = new URL(req.url);
   const fy = /^\d{4}-\d{2}$/.test(url.searchParams.get("fy") ?? "") ? url.searchParams.get("fy")! : financialYear(new Date().toISOString().slice(0, 10));
   const from = `${fy.slice(0, 4)}-04-01`;

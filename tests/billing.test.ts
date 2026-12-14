@@ -10,6 +10,8 @@ import {
   normalizeBilling,
   parseFees,
   formatMoney,
+  paiseFromInput,
+  formatMoneyShort,
 } from "../src/lib/billing";
 
 const s = normalizeBilling({ graceDays: 30, lateInterestPct: 1.5, balanceCap: 10000 });
@@ -85,4 +87,22 @@ test("fee list parses from the settings box", () => {
     "Life Member": { joining: 0, yearly: 12000 },
     Junior: { joining: 5000, yearly: 3000 },
   });
+});
+
+test("typed amounts: minus signs, letters and huge numbers are refused, not quietly changed", () => {
+  assert.equal(paiseFromInput("1500"), 150000);
+  assert.equal(paiseFromInput("₹1,500.50"), 150050);
+  assert.equal(paiseFromInput(" 12.5 "), 1250);
+  assert.equal(paiseFromInput(""), 0);
+  assert.ok(Number.isNaN(paiseFromInput("-50")));
+  assert.ok(Number.isNaN(paiseFromInput("abc")));
+  assert.ok(Number.isNaN(paiseFromInput("12.345")));
+  assert.ok(Number.isNaN(paiseFromInput("99999999")));
+  assert.equal(paiseFromInput("10000000"), 1_00_00_000_00);
+});
+
+test("summary tiles show big totals short", () => {
+  assert.equal(formatMoneyShort(1_27_703_588), "₹12.8 lakh");
+  assert.equal(formatMoneyShort(2_50_00_000_00), "₹2.5 crore");
+  assert.equal(formatMoneyShort(84_480), "₹845");
 });

@@ -58,7 +58,7 @@ export function statusText(a: { status: AppStatus; proposer_status: string; seco
   if (a.status === "declined") return "Not approved";
   if (a.status === "committee") return "With the committee";
   const waiting = [a.proposer_status === "pending" && "proposer", a.seconder_status === "pending" && "seconder"].filter(Boolean);
-  return waiting.length ? `Waiting for your ${waiting.join(" and ")}` : "With the committee";
+  return waiting.length ? `Waiting for the ${waiting.join(" and ")}` : "With the committee";
 }
 
 /** After a sponsor answers: who still has to act. */

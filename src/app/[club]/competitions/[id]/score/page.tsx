@@ -5,7 +5,7 @@ import { can } from "@/lib/permissions";
 import { compBoard, compCards, compGroups, getCompetition } from "@/lib/tournaments";
 import { holeOrder } from "@/lib/tournament";
 import { strokesOnHole } from "@/lib/handicap";
-import { formatTime } from "@/lib/time";
+import { clubNow, formatDate, formatTime } from "@/lib/time";
 import ScoreEntry, { type ScoreRow } from "@/components/competitions/ScoreEntry";
 import ConfirmCard from "@/components/competitions/ConfirmCard";
 
@@ -34,6 +34,13 @@ export default async function ScorePage({
       <div className="mx-auto max-w-lg space-y-2">
         {back}
         <p>Results are published, so scoring is closed.</p>
+      </div>
+    );
+  if (comp.play_date > clubNow(club.timezone).date)
+    return (
+      <div className="mx-auto max-w-lg space-y-2">
+        {back}
+        <p>Scoring opens on {formatDate(comp.play_date, "long")}.</p>
       </div>
     );
   if (!tee) return <div className="mx-auto max-w-lg">{back}<p className="mt-2">The tees for this competition are not set yet.</p></div>;

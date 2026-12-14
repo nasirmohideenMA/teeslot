@@ -20,7 +20,7 @@ function loadCheckout(): Promise<void> {
 }
 
 /** Non-member entry through the public link: details, then pay online or at the desk. */
-export default function VisitorForm({ slug, compId, fee, online }: { slug: string; compId: string; fee: number; online: boolean }) {
+export default function VisitorForm({ slug, compId, fee, online, full = false }: { slug: string; compId: string; fee: number; online: boolean; full?: boolean }) {
   const [state, action, pending] = useActionState(registerVisitor.bind(null, slug, compId), undefined);
   const [paid, setPaid] = useState<FormState>();
   const [busy, start] = useTransition();
@@ -101,7 +101,7 @@ export default function VisitorForm({ slug, compId, fee, online }: { slug: strin
         <p className="mt-1 text-xs text-neutral-500">The club checks it before the day.</p>
       </div>
       <Message state={state} />
-      <button className="btn w-full" disabled={pending}>{pending ? "Sending…" : "Enter"}</button>
+      <button className="btn w-full" disabled={pending}>{pending ? "Sending…" : full ? "Join the waiting list" : "Enter"}</button>
     </form>
   );
 }

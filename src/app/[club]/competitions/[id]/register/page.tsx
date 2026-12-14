@@ -1,5 +1,5 @@
-import { notFound } from "next/navigation";
-import { getClubOr404 } from "@/lib/data";
+import { notFound, redirect } from "next/navigation";
+import { currentMember } from "@/lib/data";
 import { getCompetition, rupees } from "@/lib/tournaments";
 import { formatName } from "@/lib/tournament";
 import { razorpayEnabled } from "@/lib/razorpay";
@@ -10,9 +10,11 @@ import Sponsor from "@/components/competitions/Sponsor";
 /** Public page for non-members to enter an open competition. No sign-in. */
 export default async function RegisterPage({ params }: { params: Promise<{ club: string; id: string }> }) {
   const { club: slug, id } = await params;
-  const club = await getClubOr404(slug);
+  const { club, member } = await currentMember(slug);
   const comp = await getCompetition(club.id, id);
   if (!comp || !comp.open) notFound();
+  // Members enter from the competition page, onto their club bill.
+  if (member) redirect(`/${slug}/competitions/${comp.id}`);
   const today = clubNow(club.timezone).date;
   const closed = !comp.entries_open || comp.draw_published || comp.play_date < today;
   const full = comp.max_field != null && comp.entered >= comp.max_field;
@@ -35,7 +37,7 @@ export default async function RegisterPage({ params }: { params: Promise<{ club:
       {closed ? (
         <p className="card p-4">Entries are closed. {club.desk_phone ? `Please call the club on ${club.desk_phone}.` : "Please call the club."}</p>
       ) : (
-        <VisitorForm slug={slug} compId={comp.id} fee={comp.visitor_fee} online={razorpayEnabled()} />
+        <VisitorForm slug={slug} compId={comp.id} fee={comp.visitor_fee} online={razorpayEnabled()} full={full} />
       )}
       <p className="text-xs text-neutral-500">Members: sign in to the club app and tap Enter instead.</p>
     </div>

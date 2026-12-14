@@ -16,7 +16,7 @@ export default async function SponsorPage({ params }: { params: Promise<{ club: 
 
   return (
     <div className="mx-auto max-w-lg">
-      <Link href={`/${slug}/account`} className="inline-flex min-h-11 items-center text-sm text-muted">← My account</Link>
+      <Link href={`/${slug}/me`} className="inline-flex min-h-11 items-center text-sm text-muted">← Me</Link>
       <h1 className="mt-2">Membership applications</h1>
       <ul className="mt-4 space-y-3">
         {apps.map((a) => (
