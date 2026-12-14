@@ -414,15 +414,38 @@ export function gpsBars(accuracy: number | null | undefined): 0 | 1 | 2 | 3 | 4 
   return accuracy <= 5 ? 4 : accuracy <= 10 ? 3 : accuracy <= 20 ? 2 : accuracy <= WEAK_GPS_METRES ? 1 : 0;
 }
 
+/** Short club names for small labels on the map: Dr, 3W, 4H, 5i, PW, GW, SW, LW, 52°. */
+export function clubShort(name: string): string {
+  const fixed: Record<string, string> = {
+    Driver: "Dr",
+    "Mini driver": "MD",
+    "Pitching wedge": "PW",
+    "Gap wedge": "GW",
+    "Sand wedge": "SW",
+    "Lob wedge": "LW",
+    "High-lob wedge": "HL",
+    Chipper: "Ch",
+    Putter: "Pt",
+  };
+  if (fixed[name]) return fixed[name];
+  const m = /^(\d+)(°)? (wood|hybrid|iron|wedge)$/.exec(name);
+  if (m) return m[2] ? `${m[1]}°` : `${m[1]}${m[3] === "wood" ? "W" : m[3] === "hybrid" ? "H" : "i"}`;
+  return name.slice(0, 3);
+}
+
 /**
- * Up to three clubs to draw as reach arcs from where the player stands: the longest, one in the middle and the
- * shortest full club, keeping only those that land short of the green (an arc past the green tells nothing).
+ * Clubs to draw as reach arcs from where the player stands, changing with the distance left: the longest clubs in the
+ * bag that don't fly more than 10 yards past the green, at most `max` of them. From the tee of a long hole that is
+ * the driver, woods, hybrids and long irons; near the green, the short irons and wedges. Clubs under 30 yards are left out.
  */
-export function reachClubs(bag: BagClub[], toGreen: number | null): { name: string; metres: number }[] {
-  const clubs = bag.filter((c) => c.inBag && c.name !== "Putter" && c.yards > 0).sort((a, b) => b.yards - a.yards);
-  if (!clubs.length || toGreen == null || !Number.isFinite(toGreen)) return [];
-  const picks = [...new Set([0, Math.floor((clubs.length - 1) / 2), clubs.length - 1])].map((i) => clubs[i]);
-  return picks.map((c) => ({ name: c.name, metres: c.yards * 0.9144 })).filter((c) => c.metres < toGreen - 10);
+export function reachClubs(bag: BagClub[], toGreen: number | null, max = 6): { name: string; metres: number }[] {
+  if (toGreen == null || !Number.isFinite(toGreen)) return [];
+  const limit = toGreen / 0.9144 + 10;
+  return bag
+    .filter((c) => c.inBag && c.name !== "Putter" && c.yards >= 30 && c.yards <= limit)
+    .sort((a, b) => b.yards - a.yards)
+    .slice(0, max)
+    .map((c) => ({ name: c.name, metres: c.yards * 0.9144 }));
 }
 
 /** The club for a distance, for a player whose 7 iron carries `sevenIron` yards and who carries the standard bag. */
