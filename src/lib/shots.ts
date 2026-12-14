@@ -1,5 +1,5 @@
 // Optional one-tap shot marking: pure helpers (no database), shared by the phone and the server.
-import { CLUBS, haversine, type HoleMap, type LatLng } from "./course";
+import { CLUBS, clubName, haversine, type HoleMap, type LatLng } from "./course";
 
 /** A tee counts as "where you hit from" when the phone was this close to it. */
 export const AT_TEE_METRES = 25;
@@ -26,7 +26,7 @@ export function shotMetres(from: LatLng | null, to: Fix | null): number | null {
   return m >= MIN_SHOT_METRES && m <= MAX_SHOT_METRES ? Math.round(m * 10) / 10 : null;
 }
 
-export const isClubName = (s: unknown): s is string => typeof s === "string" && CLUBS.some(([n]) => n === s);
+export const isClubName = (s: unknown): s is string => clubName(s) != null;
 
 /** Middle value: one topped or flushed shot doesn't move it much. */
 export function median(xs: number[]): number | null {
@@ -42,7 +42,10 @@ export type ShotStat = { club: string; yards: number; shots: number };
 export function clubStats(shots: { club: string | null; metres: number | null }[]): ShotStat[] {
   const by = new Map<string, number[]>();
   for (const s of shots)
-    if (s.club && isClubName(s.club) && s.metres != null) by.set(s.club, [...(by.get(s.club) ?? []), s.metres]);
+    if (s.club && isClubName(s.club) && s.metres != null) {
+      const n = clubName(s.club)!;
+      by.set(n, [...(by.get(n) ?? []), s.metres]);
+    }
   return CLUBS.filter(([n]) => by.has(n)).map(([n]) => {
     const m = by.get(n)!;
     return { club: n, yards: Math.round(median(m)! / 0.9144), shots: m.length };

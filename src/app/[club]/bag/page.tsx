@@ -8,7 +8,7 @@ export default async function BagPage({ params }: { params: Promise<{ club: stri
   const [bag, shots] = await Promise.all([memberBag(member.id), memberShotStats(member.id)]);
   return (
     <div className="mx-auto max-w-lg">
-      <h1 className="text-xl font-semibold">My bag</h1>
+      <h1>My bag</h1>
       <p className="text-sm text-muted">Tick the clubs you carry and how far each goes. The course map uses them to suggest a club.</p>
       <BagForm slug={slug} initial={bag} shots={shots} />
     </div>

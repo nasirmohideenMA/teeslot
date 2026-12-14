@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "./db";
 import { requireMember } from "./data";
 import { courseHoles } from "./course-data";
-import { nearestHole, parseBag, parseCourse, parseHole, type HoleMap } from "./course";
+import { bagCount, MAX_CLUBS, nearestHole, parseBag, parseCourse, parseHole, type HoleMap } from "./course";
 import type { FormState } from "./actions";
 
 async function writeHole(clubId: string, h: HoleMap, source: "map" | "walk" = "map"): Promise<string> {
@@ -102,6 +102,7 @@ export async function saveBag(slug: string, bag: unknown): Promise<FormState> {
   const { member } = await requireMember(slug);
   const clean = parseBag(bag);
   if (!clean.some((c) => c.inBag)) return { error: "Put at least one club in your bag." };
+  if (bagCount(clean) > MAX_CLUBS) return { error: `The rules allow ${MAX_CLUBS} clubs, putter included. Take some out first.` };
   await db()`update members set bag = ${db().json(clean as never)} where id = ${member.id}`;
   revalidatePath(`/${slug}`, "layout");
   return { ok: "Bag saved." };
