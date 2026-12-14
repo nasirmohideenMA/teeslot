@@ -98,9 +98,14 @@ export default async function Home({
             <span className="num flex min-w-0 flex-1 items-center gap-2.5 truncate">
               <b className="font-semibold">{weather.now.temp}°</b>
               <span className="truncate text-ink-soft">{weather.now.sky}</span>
-              <span className="shrink-0 text-muted">{weather.now.humidity}%</span>
-              <span className="shrink-0 text-muted">
-                {weather.now.windKmh} km/h{weather.now.windKmh > 0 ? ` ${weather.now.windFrom}` : ""}
+              <span className="inline-flex shrink-0 items-center gap-1 text-muted">
+                <Icon name="drop" className="size-3.5 text-sky-600" />
+                {weather.now.humidity}%
+              </span>
+              <span className="inline-flex shrink-0 items-center gap-1 text-muted">
+                <Icon name="wind" className="size-3.5 text-brand" />
+                {weather.now.windKmh} km/h
+                {weather.now.windKmh > 0 && <span className="max-[400px]:hidden">{weather.now.windFrom}</span>}
               </span>
             </span>
           ) : (
