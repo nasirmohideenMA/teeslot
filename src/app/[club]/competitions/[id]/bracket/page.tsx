@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { requireMember } from "@/lib/data";
 import { can } from "@/lib/permissions";
 import { teeMap } from "@/lib/scores";
-import { courseHandicap } from "@/lib/handicap";
+import { courseHandicap, forPlayer } from "@/lib/handicap";
 import { compEntries, compMatches, getCompetition } from "@/lib/tournaments";
 import { clearMatch, makeBracket, recordMatch } from "@/lib/tournament-actions";
 import { indexOf, MATCH_RESULTS, matchStrokes, roundName } from "@/lib/tournament";
@@ -21,8 +21,9 @@ export default async function BracketPage({ params }: { params: Promise<{ club: 
   const tee = comp.tee_set_id ? tees.get(comp.tee_set_id) : undefined;
   const byId = new Map(entries.map((e) => [e.id, e]));
   const ch = (eid: string) => {
-    const i = indexOf(byId.get(eid)!);
-    return i == null ? 0 : tee ? courseHandicap(i, tee) : Math.round(i);
+    const e = byId.get(eid)!;
+    const i = indexOf(e);
+    return i == null ? 0 : tee ? courseHandicap(i, forPlayer(tee, e.lady)) : Math.round(i);
   };
   const rounds = Math.max(0, ...matches.map((m) => m.round));
   const base = `/${slug}/competitions/${comp.id}`;

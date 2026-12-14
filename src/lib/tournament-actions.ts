@@ -14,7 +14,7 @@ import { createOrder, razorpayEnabled, verifySignature } from "./razorpay";
 import { paiseFromInput } from "./billing";
 import { playingIndexes, teeMap } from "./scores";
 import { normalizeRules } from "./rules";
-import { courseHandicap } from "./handicap";
+import { courseHandicap, forPlayer } from "./handicap";
 import { clubNow, formatDate, formatTime } from "./time";
 import type { FormState } from "./actions";
 import {
@@ -447,7 +447,7 @@ export async function makeDraw(slug: string, compId: string): Promise<FormState>
   const idx = (e: (typeof field)[number]) => e.index_override ?? e.declared_index;
   const hcp = (e: (typeof field)[number]) => {
     const i = idx(e);
-    return i == null ? 99 : playingHandicap(courseHandicap(i, tee), comp.allowance);
+    return i == null ? 99 : playingHandicap(courseHandicap(i, forPlayer(tee, e.lady)), comp.allowance);
   };
 
   let groups: { entries: typeof field; teams: number[] }[];
@@ -789,7 +789,7 @@ export async function makeBracket(slug: string, compId: string): Promise<FormSta
   const tee = comp.tee_set_id ? tees.get(comp.tee_set_id) : undefined;
   const hcp = (e: (typeof field)[number]) => {
     const i = e.index_override ?? e.declared_index;
-    return i == null ? 999 : tee ? courseHandicap(i, tee) : i;
+    return i == null ? 999 : tee ? courseHandicap(i, forPlayer(tee, e.lady)) : i;
   };
   const ordered =
     comp.seeding === "random"
