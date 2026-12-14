@@ -40,7 +40,7 @@ export default async function SlotPage({
   const place = mine ? waits.filter((w) => w.status === "waiting").findIndex((w) => w.id === mine.id) + 1 : 0;
   const passed = minutesUntil(now, date, time) <= 0;
   const until = mine?.status === "offered"
-    ? new Date(mine.offer_until).toLocaleTimeString("en-IN", { timeZone: club.timezone, hour: "numeric", minute: "2-digit" })
+    ? new Date(mine.offer_until).toLocaleTimeString("en-IN", { timeZone: club.timezone, hour: "numeric", minute: "2-digit" }).toUpperCase()
     : "";
 
   return (
@@ -58,7 +58,7 @@ export default async function SlotPage({
             {b.players.map((p) => (
               <li key={p.id} className="flex justify-between">
                 <span>{p.name}</span>
-                <span className="text-sm text-neutral-500">{p.is_guest ? "Guest" : p.member_id === b.booked_by ? "Booked" : "Member"}</span>
+                <span className="text-sm text-neutral-500">{p.is_guest ? "Guest" : p.member_id === b.booked_by ? "Host" : "Member"}</span>
               </li>
             ))}
             {Array.from({ length: Math.max(0, club.rules.maxPlayers - b.players.length) }, (_, i) => (
@@ -92,6 +92,7 @@ export default async function SlotPage({
             bookingId={open > 0 && b ? b.id : null}
             openSpots={open}
             waitlistId={mine?.id ?? null}
+            offered={mine?.status === "offered"}
             waitPlace={place}
             canWait={open < 1}
             queue={waits.filter((w) => w.status === "waiting").length}

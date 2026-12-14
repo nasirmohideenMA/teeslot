@@ -13,6 +13,7 @@ export default function SlotActions({
   bookingId,
   openSpots,
   waitlistId,
+  offered = false,
   waitPlace,
   canWait,
   queue,
@@ -24,6 +25,8 @@ export default function SlotActions({
   bookingId: string | null;
   openSpots: number;
   waitlistId: string | null;
+  /** A free spot is being held for this member: the green note above says so. */
+  offered?: boolean;
   waitPlace: number;
   canWait: boolean;
   queue: number;
@@ -44,7 +47,11 @@ export default function SlotActions({
           </button>
         </>
       )}
-      {waitlistId ? (
+      {waitlistId && offered ? (
+        <button className="btn-quiet w-full" disabled={busy} onClick={() => run(() => leaveWaitlist(slug, waitlistId))}>
+          No thanks, leave the waitlist
+        </button>
+      ) : waitlistId ? (
         <div className="card p-3 text-sm">
           <p>{waitPlace > 0 ? `You're number ${waitPlace} on the waitlist.` : "You're on the waitlist."} We&apos;ll send you a WhatsApp if a spot frees up.</p>
           <button className="btn-quiet mt-2" disabled={busy} onClick={() => run(() => leaveWaitlist(slug, waitlistId))}>
@@ -64,7 +71,8 @@ export default function SlotActions({
           </>
         )
       )}
-      <Message state={state} />
+      {/* Once on the waitlist, the card above already says so. */}
+      {!(state?.ok && waitlistId) && <Message state={state} />}
     </div>
   );
 }

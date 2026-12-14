@@ -271,7 +271,7 @@ export async function notifyBooked(tx: Sql, club: Club, b: Pick<Booking, "id" | 
           clubId: club.id,
           memberId: id,
           kind: "booking_added",
-          body: `${club.name}: ${bookerName} added you to a tee time on ${what}. Can't make it? Drop out in My bookings: ${link}`,
+          body: `${club.name}: ${bookerName} added you to a tee time on ${what}. Can't make it? Drop out here: ${link}`,
         },
   );
   await notify(msgs, tx);
