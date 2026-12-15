@@ -1,8 +1,8 @@
 -- More sample activity for club 'pilikula' (test mode), run straight after db/sample_activity.sql (and sample_real_coach.sql).
 -- Fills what the first load leaves empty: the secretary's, committee's and staff's own golf (bookings, rounds, bill,
--- competitions, lessons, events, family), scores waiting at every step, a drawn competition, an on-course round in play,
+-- competitions, lessons, events), scores waiting at every step, a drawn competition, an on-course round in play,
 -- shots for My bag, visitors, applications at every stage, requests and a test outbox. Real members' own details are not
--- changed. New sample people are marked: family members have phones 0999xxxxxx, visitors 0998xxxxxx, applicants
+-- changed. New sample people are marked: visitors 0998xxxxxx, applicants
 -- 0997xxxxxx, and every invented name ends in "(sample)". Remove everything with db/wipe_sample.sql.
 begin;
 set local timezone='Asia/Kolkata';
@@ -20,7 +20,7 @@ create temp table k as select c.id cid,current_date t,(billing->>'gstRate')::num
   from clubs c where slug='pilikula';
 do $$begin
   if not exists(select from bookings join k on club_id=cid)then raise exception'Run db/sample_activity.sql first';end if;
-  if exists(select from members join k on club_id=cid where phone like'0999%')then raise exception'Already loaded. Run db/wipe_sample.sql, then load again';end if;
+  if exists(select from shots join k on club_id=cid)then raise exception'Already loaded. Run db/wipe_sample.sql, then load again';end if;
 end$$;
 create temp table ts as select id,par,rating::float8 rating,slope from tee_sets,k where club_id=cid and active order by name in('White','Blue')desc,rating desc limit 1;
 
@@ -39,10 +39,7 @@ create temp table m as select id,name,coalesce(family_of,id)acc,row_number()over
 -- the n-th member in a fixed shuffled order (wraps round on a short list)
 create function pg_temp.mm(n int)returns uuid language sql as $$select id from m where hn=1+(n-1)%(select count(*)from m)::int$$;
 
--- Family members: two for each secretary, one for some members (marked phones 0999xxxxxx).
-create temp table fam as select pg_temp.u()id,x.id of,x.cat,x.jo,v.w||' of '||split_part(x.name,' ',1)||' (sample)'name from p x,(values('Spouse'),('Junior'))v(w)where adm
-  union all select pg_temp.u(),id,category,joined_on,'Spouse of '||split_part(name,' ',1)||' (sample)'from members,k where club_id=cid and role='member'and active and family_of is null and pg_temp.r(id||'fam')<.03;
-insert into members(id,club_id,name,phone,category,family_of,joined_on,member_no)select f.id,cid,f.name,'0999'||lpad(row_number()over(order by f.name,f.id)::text,6,'0'),f.cat,f.of,f.jo,null from fam f,k;
+-- No invented family members (Nasir, 15 Dec 2026): only real members are in the club. Family links come from real data.
 
 -- Put them in real tee times: past rounds and the coming week (swap one non-booker member out of a booking).
 create temp table cand as select distinct on(p.id,b.play_date)p.id pid,p.adm,p.j,b.id bid,b.play_date d,b.tee_time tt,x.id xid,x.member_id old,b.status
