@@ -23,7 +23,9 @@ function read(k: string, date: string, hole: number): Saved {
 /** This hole's marks, kept on the phone so a reload doesn't lose them. */
 export function useShots(slug: string, memberId: string, hole: HoleMap, today: string, fix: Fix | null) {
   const k = key(slug, memberId);
-  const [s, setS] = useState<Saved>({ date: today, hole: hole.hole, tee: null, marks: [] });
+  const [kept, setS] = useState<Saved>({ date: today, hole: hole.hole, tee: null, marks: [] });
+  // Just after moving to another hole, the last hole's marks must not show (or be saved) on this one.
+  const s: Saved = kept.hole === hole.hole && kept.date === today ? kept : { date: today, hole: hole.hole, tee: null, marks: [] };
   const [busy, setBusy] = useState(false);
 
   useEffect(() => setS(read(k, today, hole.hole)), [k, today, hole.hole]);
