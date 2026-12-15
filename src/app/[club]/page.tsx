@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { myBookings, requireMember } from "@/lib/data";
 import { minutesUntil } from "@/lib/rules";
-import { daysBetween, formatDate, formatTime } from "@/lib/time";
+import { formatDate, formatTime } from "@/lib/time";
 import { handicapOf, roundsOf, roundsToAccept, roundsToConfirm, teeMap, teeSets } from "@/lib/scores";
 import { formatIndex, grossOf, handicapTrail, isHistory, type TrailPoint } from "@/lib/handicap";
 import { carryOn, toParText } from "@/lib/play";
@@ -15,7 +15,9 @@ import { listNotices } from "@/lib/extras-data";
 import { sortNotices } from "@/lib/extras";
 import { myEventIds, upcomingEvents } from "@/lib/events-data";
 import { courseHeights } from "@/lib/course-data";
-import { courseWeather } from "@/lib/weather-data";
+import { courseWeather, type CourseWeather } from "@/lib/weather-data";
+import { isNight, nextHours, skyKind } from "@/lib/weather";
+import WeatherIcon from "@/components/ui/WeatherIcon";
 import { landingFor, landingLabel } from "@/lib/permissions";
 import { db } from "@/lib/db";
 import Icon from "@/components/ui/Icon";
@@ -76,7 +78,6 @@ export default async function Home({
   const lastPar = last && lastTee ? (last.holes === 18 ? lastTee.par : lastTee.par.slice(last.start_hole - 1, last.start_hole + 8)).reduce((a, b) => a + b, 0) : null;
   const lastGross = last ? grossOf(last) : 0;
   const lastNet = last && lastTee && !isHistory(last) ? roundTotals(last, lastTee, history) : null;
-  const since = last ? daysBetween(last.played_on, now.date) : null;
 
   const myComp = new Map(entries.map((e) => [e.competition_id as string, e.status as string]));
   const comingComps = comps.filter((c) => !c.results_published && c.play_date >= now.date);
@@ -91,34 +92,6 @@ export default async function Home({
 
   return (
     <div className="rise mx-auto max-w-lg space-y-3">
-      {/* Weather on the course: one slim line; tap for the forecast. */}
-      {(weather || altitude != null) && (
-        <Link
-          href={`${c}/weather`}
-          className="-mt-1 flex min-h-11 items-center gap-2.5 rounded-full border border-line/70 bg-white/70 px-3.5 text-sm shadow-[var(--shadow-card)] backdrop-blur"
-          data-testid="home-weather"
-        >
-          <Icon name="sun" className="size-[1.125rem] shrink-0 text-brand" />
-          {weather ? (
-            <span className="num flex min-w-0 flex-1 items-center gap-2.5 truncate">
-              <b className="font-semibold">{weather.now.temp}°</b>
-              <span className="truncate text-ink-soft">{weather.now.sky}</span>
-              <span className="inline-flex shrink-0 items-center gap-1 text-muted">
-                <Icon name="drop" className="size-3.5 text-sky-600" />
-                {weather.now.humidity}%
-              </span>
-              <span className="inline-flex shrink-0 items-center gap-1 text-muted">
-                <Icon name="wind" className="size-3.5 text-brand" />
-                {weather.now.windKmh} km/h
-                {weather.now.windKmh > 0 && <span className="max-[400px]:hidden">{weather.now.windFrom}</span>}
-              </span>
-            </span>
-          ) : (
-            <span className="num min-w-0 flex-1 truncate text-muted">Altitude about {altitude} m</span>
-          )}
-          <Icon name="chevron" className="chev size-4" />
-        </Link>
-      )}
       {/* Who: photo, full name, member number and handicap. */}
       <Link href={`${c}/me`} className="mb-2 flex items-center gap-4 py-1" data-testid="home-head">
         <Avatar name={member.name} photo={member.photo} size={60} />
@@ -201,14 +174,7 @@ export default async function Home({
         <Tile href={`${c}/scores`} label="Handicap" testid="tile-handicap">
           <HandicapTrail now={playingIndex} trail={trail} />
         </Tile>
-        <Tile href={`${c}/scores`} label="Last played" testid="tile-since">
-          <b className="num text-[1.75rem] leading-none font-semibold tracking-tight">
-            {since == null ? "–" : since === 0 ? "Today" : since}
-          </b>
-          <span className="text-sm text-muted">
-            {since == null ? "No rounds yet" : since === 0 ? formatDate(last!.played_on) : `${since === 1 ? "day" : "days"} ago`}
-          </span>
-        </Tile>
+        <WeatherTile href={`${c}/weather`} weather={weather} altitude={altitude} timeZone={club.timezone} />
         <Tile href={last ? `${c}/scores/${last.id}` : `${c}/scores`} label="Last round" testid="tile-last">
           <span className="flex items-baseline gap-1.5">
             <b className="num text-[1.75rem] leading-none font-semibold tracking-tight">{last ? lastGross : "–"}</b>
@@ -297,6 +263,55 @@ function Tile({ href, label, testid, children }: { href: string; label: string; 
     <Link href={href} className="card flex min-h-[7.5rem] flex-col justify-between gap-2 p-4 transition active:scale-[0.98]" data-testid={testid}>
       <span className="eyebrow text-muted">{label}</span>
       <span className="flex min-w-0 flex-col gap-1.5">{children}</span>
+    </Link>
+  );
+}
+
+/**
+ * Weather on the course, beside the handicap: an animated picture of the sky now, the temperature and conditions,
+ * humidity and wind, then the next three 3-hour marks. Tap for the full forecast.
+ */
+function WeatherTile({ href, weather, altitude, timeZone }: { href: string; weather: CourseWeather | null; altitude: number | null; timeZone: string }) {
+  if (!weather) {
+    return (
+      <Tile href={href} label="Weather" testid="home-weather">
+        <span className="text-sm text-muted">{altitude != null ? `Altitude about ${altitude} m` : "Forecast not available"}</span>
+      </Tile>
+    );
+  }
+  const w = weather.now;
+  const later = nextHours(weather.series, Date.now(), timeZone);
+  return (
+    <Link href={href} className="card flex min-h-[7.5rem] flex-col gap-2 p-4 transition active:scale-[0.98]" data-testid="home-weather">
+      <span className="flex items-start justify-between gap-1">
+        <span className="min-w-0">
+          <span className="eyebrow block text-muted">Weather</span>
+          <b className="num mt-1.5 block text-[1.75rem] leading-none font-semibold tracking-tight">{w.temp}°</b>
+        </span>
+        <WeatherIcon kind={skyKind(w.symbol || w.sky)} night={isNight(w.symbol, w.at, timeZone)} className="-mt-1 -mr-1 size-12 shrink-0" />
+      </span>
+      <span className="truncate text-sm font-medium">{w.sky}</span>
+      <span className="num -mt-1 flex items-center gap-2 text-xs text-muted">
+        <span className="inline-flex items-center gap-0.5">
+          <Icon name="drop" className="size-3 text-sky-600" />
+          {w.humidity}%
+        </span>
+        <span className="inline-flex items-center gap-0.5 truncate">
+          <Icon name="wind" className="size-3 text-brand" />
+          {w.windKmh} km/h
+        </span>
+      </span>
+      {later.length > 0 && (
+        <span className="num mt-auto grid grid-cols-3 border-t border-line/70 pt-2 text-center" data-testid="weather-later">
+          {later.map((p) => (
+            <span key={p.t} className="flex flex-col items-center leading-tight">
+              <span className="text-[0.6875rem] font-medium whitespace-nowrap text-muted">{p.label}</span>
+              <WeatherIcon kind={skyKind(p.symbol || p.sky)} night={isNight(p.symbol, p.t, timeZone)} still className="my-0.5 size-5" />
+              <span className="text-xs font-semibold">{p.temp}°</span>
+            </span>
+          ))}
+        </span>
+      )}
     </Link>
   );
 }

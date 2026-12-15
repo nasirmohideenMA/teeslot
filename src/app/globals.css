@@ -210,8 +210,29 @@ details.fold[open] > summary::after {
 .rise {
   animation: rise 0.32s var(--ease-out) both;
 }
+/* Weather icon motion (components/ui/WeatherIcon.tsx): slow and small, so it draws the eye without nagging. */
+@keyframes wx-spin { to { transform: rotate(360deg); } }
+@keyframes wx-glow { 50% { opacity: 0.85; } }
+@keyframes wx-drift { 50% { transform: translateX(2.5px); } }
+@keyframes wx-drop { 0% { transform: translateY(-4px); opacity: 0; } 30% { opacity: 1; } 100% { transform: translateY(5px); opacity: 0; } }
+@keyframes wx-flash { 0%, 62%, 70%, 78%, 100% { opacity: 1; } 66%, 74% { opacity: 0.15; } }
+@keyframes wx-mist { 50% { transform: translateX(3px); opacity: 0.55; } }
+@keyframes wx-bob { 50% { transform: translateY(-1.5px) rotate(-4deg); } }
+@keyframes wx-twinkle { 50% { opacity: 0.2; } }
+.wx-spin { animation: wx-spin 18s linear infinite; }
+.wx-glow { animation: wx-glow 3s ease-in-out infinite; }
+.wx-drift { animation: wx-drift 4s ease-in-out infinite; }
+.wx-drift-slow { animation: wx-drift 6s ease-in-out infinite reverse; }
+.wx-drop { animation: wx-drop 1.1s ease-in infinite; }
+.wx-flash { animation: wx-flash 3.2s linear infinite; }
+.wx-mist { animation: wx-mist 3.5s ease-in-out infinite; }
+.wx-bob { animation: wx-bob 5s ease-in-out infinite; transform-origin: center; }
+.wx-twinkle { animation: wx-twinkle 2.4s ease-in-out infinite; }
+.wx-spin, .wx-drift, .wx-drift-slow, .wx-drop, .wx-mist, .wx-bob { transform-box: fill-box; transform-origin: center; }
+.wx-still * { animation: none !important; }
 @media (prefers-reduced-motion: reduce) {
   .rise { animation: none; }
+  [class^="wx-"], [class*=" wx-"] { animation: none !important; }
   .btn, .btn-quiet, .chip { transition: none; }
 }
 
