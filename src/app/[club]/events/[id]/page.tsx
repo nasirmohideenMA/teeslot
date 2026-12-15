@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireMember } from "@/lib/data";
 import { can } from "@/lib/permissions";
-import { eventRsvps, familyOf, getEvent, myRsvp } from "@/lib/events-data";
+import { atTime, eventRsvps, familyOf, getEvent, myRsvp } from "@/lib/events-data";
 import { placesLeft, repliesOpen } from "@/lib/club-events";
 import { formatMoney } from "@/lib/billing";
 import { accountOf, getAccount } from "@/lib/ledger";
@@ -50,7 +50,7 @@ export default async function EventPage({
 
       <div className="card mt-3 p-4">
         <div className="text-sm text-muted">
-          {formatDate(e.event_date, "long")}, {formatTime(e.start_time)}
+          {formatDate(e.event_date, "long")}{atTime(e)}
           {e.end_time ? ` to ${formatTime(e.end_time)}` : ""}
         </div>
         <h1 className="text-2xl font-semibold">{e.title}</h1>

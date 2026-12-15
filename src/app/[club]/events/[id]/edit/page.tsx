@@ -20,7 +20,7 @@ export default async function EditEvent({ params }: { params: Promise<{ club: st
           title: e.title,
           description: e.description,
           date: e.event_date,
-          start: e.start_time,
+          start: e.start_time ?? "",
           end: e.end_time ?? "",
           venue: e.venue ?? "",
           capacity: e.capacity,

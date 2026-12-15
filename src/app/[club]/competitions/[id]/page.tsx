@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireMember } from "@/lib/data";
 import { can } from "@/lib/permissions";
-import { compBoard, compGroups, compPrizes, getCompetition, rupees } from "@/lib/tournaments";
+import { compBoard, compGroups, compPrizes, getCompetition, rupees, type PaperSection } from "@/lib/tournaments";
 import { enterCompetition, withdrawEntry } from "@/lib/tournament-actions";
 import { formatName, ordinal, PRIZE_LABEL, viewsFor, VIEW_LABEL } from "@/lib/tournament";
 import { formatDate, formatTime } from "@/lib/time";
@@ -29,6 +29,7 @@ export default async function CompetitionPage({ params }: { params: Promise<{ cl
   const byId = new Map(entries.map((e) => [e.id, e]));
   const fieldById = new Map(field.map((c) => [c.id, c]));
   const base = `/${slug}/competitions/${comp.id}`;
+  const paper = comp.results_published && comp.paper_results?.length ? comp.paper_results : null;
 
   return (
     <div className="mx-auto max-w-2xl space-y-4">
@@ -46,16 +47,19 @@ export default async function CompetitionPage({ params }: { params: Promise<{ cl
 
       {(comp.sponsor_name || comp.has_logo) && <Sponsor base={base} name={comp.sponsor_name} logo={comp.has_logo} />}
 
-      <dl className="card grid grid-cols-3 divide-x divide-line text-center">
-        <Fact label={comp.shotgun ? "Shotgun" : "First tee"} value={formatTime(comp.start_time)} />
+      {!paper && (
+      <dl className={`card grid ${comp.format === "matchplay" ? "grid-cols-2" : "grid-cols-3"} divide-x divide-line text-center`}>
+        {/* Knockout matches are played at the players' own times. */}
+        {comp.format !== "matchplay" && <Fact label={comp.shotgun ? "Shotgun" : "First tee"} value={formatTime(comp.start_time)} />}
         <Fact label="Entry" value={comp.entry_fee > 0 ? rupees(comp.entry_fee) : "Free"} />
         <Fact
           label={comp.results_published ? "Field" : comp.max_field && comp.entered >= comp.max_field ? "Full" : "Entered"}
           value={comp.max_field ? `${comp.entered}/${comp.max_field}` : String(comp.entered)}
         />
       </dl>
+      )}
       <div className="space-y-1 px-1 text-sm text-muted">
-        {comp.format !== "matchplay" && (
+        {comp.format !== "matchplay" && !paper && (
           <p>Handicap allowance {comp.format === "scramble" ? comp.team_allowances.join("/") + "%" : comp.allowance + "%"} of the {club.rules.handicapSource === "ghin" ? "GHIN index (club handicap if none)" : "club handicap"}</p>
         )}
         {comp.entry_fee > 0 && <p>The entry fee goes on your bill.{comp.waiting > 0 && ` ${comp.waiting} waiting.`}</p>}
@@ -104,7 +108,9 @@ export default async function CompetitionPage({ params }: { params: Promise<{ cl
         </div>
       )}
 
-      {(comp.format === "matchplay" || started || comp.results_published || (staff && scoring)) && (
+      {paper && <PaperResults sections={paper} me={member.id} />}
+
+      {!paper && (comp.format === "matchplay" || started || comp.results_published || (staff && scoring)) && (
         <div className="list">
           {comp.format === "matchplay" ? (
             <LinkRow href={`${base}/bracket`} icon="trophy" label="See the bracket" />
@@ -118,7 +124,7 @@ export default async function CompetitionPage({ params }: { params: Promise<{ cl
       )}
 
       {/* Results */}
-      {comp.results_published && comp.format !== "matchplay" && (
+      {!paper && comp.results_published && comp.format !== "matchplay" && (
         <section className="space-y-3">
           <h2 className="section-title">Prize winners</h2>
           <ul className="list">
@@ -188,6 +194,50 @@ export default async function CompetitionPage({ params }: { params: Promise<{ cl
         </section>
       )}
     </div>
+  );
+}
+
+/** Results typed from the club's own sheet, one table per section (overall, each category). */
+function PaperResults({ sections, me }: { sections: PaperSection[]; me: string }) {
+  const num = (v?: number | null) => (v == null ? "–" : String(v));
+  return (
+    <section className="space-y-3">
+      <h2 className="section-title">Results</h2>
+      {sections.map((s) => (
+        <div key={s.title} className="card overflow-x-auto">
+          <h3 className="border-b border-line px-4 py-3 text-sm font-semibold">{s.title}</h3>
+          <table className="w-full text-left text-sm">
+            <thead className="text-[11px] font-semibold tracking-wide text-muted uppercase">
+              <tr>
+                <th className="w-10 py-2 pr-1 pl-4 font-semibold">#</th>
+                <th className="px-2 py-2 font-semibold">Player</th>
+                <th className="w-12 px-1 py-2 text-right font-semibold">Gross</th>
+                <th className="w-10 px-1 py-2 text-right font-semibold">Net</th>
+                <th className="w-10 px-1 py-2 text-right font-semibold">Pts</th>
+                {s.award && <th className="w-14 py-2 pr-4 pl-1 text-right font-semibold">{s.award}</th>}
+              </tr>
+            </thead>
+            <tbody>
+              {s.rows.map((r) => (
+                <tr key={`${r.place}${r.name}`} className={`border-t border-line ${r.member_id && r.member_id === me ? "bg-brand-soft" : ""}`}>
+                  <td className="py-2.5 pr-1 pl-4 align-top">
+                    {r.place === 1 ? <Icon name="trophy" className="size-4 text-amber-500" /> : <span className="text-muted tabular-nums">{r.place}</span>}
+                  </td>
+                  <td className="px-2 py-2.5">
+                    <div className="font-medium">{r.name}</div>
+                    <div className="text-xs text-muted">{[r.hcp != null && `Hcp ${r.hcp}`, r.note].filter(Boolean).join(" · ")}</div>
+                  </td>
+                  <td className="px-1 py-2.5 text-right text-muted tabular-nums">{num(r.gross)}</td>
+                  <td className="px-1 py-2.5 text-right text-muted tabular-nums">{num(r.net)}</td>
+                  <td className="px-1 py-2.5 text-right font-semibold tabular-nums">{num(r.points)}</td>
+                  {s.award && <td className="py-2.5 pr-4 pl-1 text-right tabular-nums">{r.award ?? ""}</td>}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ))}
+    </section>
   );
 }
 

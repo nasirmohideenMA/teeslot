@@ -1,12 +1,13 @@
 import "server-only";
 import { db } from "./db";
+import { formatTime } from "./time";
 
 export type ClubEvent = {
   id: string;
   title: string;
   description: string;
   event_date: string;
-  start_time: string;
+  start_time: string | null; // null = time not fixed yet
   end_time: string | null;
   venue: string | null;
   capacity: number;
@@ -41,7 +42,7 @@ const eventSelect = (where: ReturnType<ReturnType<typeof db>>) => db()`
          e.capacity, e.price_member, e.price_family, e.price_guest, to_char(e.rsvp_by, 'YYYY-MM-DD') as rsvp_by, e.status,
          coalesce((select sum(r.people) from event_rsvps r where r.event_id = e.id and r.status = 'going'), 0)::int as taken
   from events e where ${where}
-  order by e.event_date, e.start_time`;
+  order by e.event_date, e.start_time nulls first`;
 
 export async function upcomingEvents(clubId: string, today: string, includeCancelled = false): Promise<ClubEvent[]> {
   return (await eventSelect(
@@ -97,3 +98,6 @@ export async function familyOf(clubId: string, member: { id: string; family_of: 
     where club_id = ${clubId} and active and (id = ${head} or family_of = ${head}) and id <> ${member.id}
     order by name`) as unknown as { id: string; name: string }[];
 }
+
+/** ", 7:00 PM" or "" when the time is not fixed yet: put straight after the date. */
+export const atTime = (e: Pick<ClubEvent, "start_time">) => (e.start_time ? `, ${formatTime(e.start_time)}` : "");

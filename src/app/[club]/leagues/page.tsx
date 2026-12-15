@@ -170,7 +170,7 @@ function MeritTable({ rows, me, head = true }: { rows: ReturnType<typeof orderOf
       )}
       <tbody>
         {rows.map((r) => (
-          <tr key={r.member_id} className={`border-t border-line ${r.member_id === me ? "bg-brand-soft" : ""}`}>
+          <tr key={r.key} className={`border-t border-line ${r.member_id === me ? "bg-brand-soft" : ""}`}>
             <td className="w-14 py-2.5 pr-2 pl-4">
               <span
                 className={`inline-flex h-6 min-w-6 items-center justify-center rounded-full px-1 text-xs font-semibold tabular-nums ${

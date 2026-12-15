@@ -31,7 +31,7 @@ export default function EventForm({ slug, id, v }: { slug: string; id: string | 
       </div>
       <F label="Date" name="date" v={v.date} type="date" />
       <F label="Venue (optional)" name="venue" v={v.venue} placeholder="Clubhouse lawn" />
-      <F label="Starts" name="start" v={v.start} type="time" />
+      <F label="Starts (blank if not fixed)" name="start" v={v.start} type="time" />
       <F label="Ends (optional)" name="end" v={v.end} type="time" />
       <F label="Places (0 = no limit)" name="capacity" v={v.capacity} type="number" />
       <F label="Reply by" name="rsvpBy" v={v.rsvpBy} type="date" />

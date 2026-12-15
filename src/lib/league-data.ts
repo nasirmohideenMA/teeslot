@@ -24,8 +24,9 @@ export async function seasonOn(clubId: string, date: string, sql: Sql = db()): P
 
 export async function resultsBetween(clubId: string, from: string, to: string): Promise<ResultLine[]> {
   return (await db()`
-    select r.member_id, m.name, r.event_name, to_char(r.played_on, 'YYYY-MM-DD') as played_on, r.position, r.points
-    from league_results r join members m on m.id = r.member_id
+    select r.member_id, coalesce(m.name, r.player_name) as name, r.event_name, to_char(r.played_on, 'YYYY-MM-DD') as played_on,
+           r.position, r.points
+    from league_results r left join members m on m.id = r.member_id
     where r.club_id = ${clubId} and r.played_on between ${from} and ${to}
     order by r.played_on desc, r.event_name, r.position`) as unknown as ResultLine[];
 }

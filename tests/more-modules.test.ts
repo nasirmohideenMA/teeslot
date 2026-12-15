@@ -109,6 +109,12 @@ test("order of merit totals, sorts and shares ranks", () => {
   assert.deepEqual(tied.map((t) => t.rank), [1, 1]);
 });
 
+test("order of merit keeps players who are not on the member list apart by name", () => {
+  const n = (name: string, position: number, points: number) => ({ member_id: null, name, event_name: "Medal", played_on: "2026-05-01", position, points });
+  const table = orderOfMerit([n("Varun", 1, 25), n("Suyog", 2, 20), n("Varun", 3, 15)]);
+  assert.deepEqual(table.map((t) => [t.name, t.points, t.member_id]), [["Varun", 40, null], ["Suyog", 20, null]]);
+});
+
 test("interclub match result and season record", () => {
   assert.deepEqual(matchResult([{ result: "won" }, { result: "halved" }, { result: "lost" }, { result: "won" }]), { ours: 2.5, theirs: 1.5, result: "won" });
   assert.equal(matchResult([{ result: "won" }, { result: "lost" }]).result, "halved");

@@ -8,7 +8,7 @@ import { can } from "./permissions";
 import { accountOf, addCharge, creditCharge } from "./ledger";
 import { formatMoney, paiseFromInput } from "./billing";
 import { checkRsvp, parseGuestNames, repliesOpen, rsvpAmount } from "./club-events";
-import { familyOf, getEvent } from "./events-data";
+import { atTime, familyOf, getEvent } from "./events-data";
 import { notify } from "./notify";
 import { razorpayEnabled } from "./razorpay";
 import { formatDate, formatTime } from "./time";
@@ -31,8 +31,8 @@ export async function saveEvent(slug: string, id: string | null, _: FormState, f
   const prices = { member: paiseFromInput(form.get("priceMember")), family: paiseFromInput(form.get("priceFamily")), guest: paiseFromInput(form.get("priceGuest")) };
   if (!title) return { error: "Give the event a name." };
   if (!isDate(date)) return { error: "Choose the date of the event." };
-  if (!isTime(start)) return { error: "Choose the start time." };
-  if (end && (!isTime(end) || end <= start)) return { error: "The end time must be after the start time." };
+  if (start && !isTime(start)) return { error: "Check the start time." };
+  if (end && (!start || !isTime(end) || end <= start)) return { error: "The end time must be after the start time." };
   if (!id && date < now.date) return { error: "The event date has passed." };
   if (!isDate(rsvpBy) || rsvpBy > date) return { error: "The reply-by date must be on or before the event." };
   if (!Number.isInteger(capacity) || capacity < 0) return { error: "Places must be a whole number (0 for no limit)." };
@@ -41,7 +41,7 @@ export async function saveEvent(slug: string, id: string | null, _: FormState, f
     title,
     description: str("description"),
     event_date: date,
-    start_time: start,
+    start_time: start || null,
     end_time: end || null,
     venue: str("venue") || null,
     capacity,
@@ -170,7 +170,7 @@ export async function announceEvent(slug: string, eventId: string): Promise<Form
   const price = e.price_member ? `${formatMoney(e.price_member)} per member + GST` : "Free";
   const body = [
     `${club.name}: ${e.title}`,
-    `${formatDate(e.event_date, "long")}, ${formatTime(e.start_time)}${e.venue ? `, ${e.venue}` : ""}`,
+    `${formatDate(e.event_date, "long")}${atTime(e)}${e.venue ? `, ${e.venue}` : ""}`,
     e.description.slice(0, 300),
     `${price}. Reply by ${formatDate(e.rsvp_by)}: ${await siteUrl()}/${slug}/events/${e.id}`,
   ]
