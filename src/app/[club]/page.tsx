@@ -280,31 +280,42 @@ function WeatherTile({ href, weather, altitude, timeZone }: { href: string; weat
   }
   const w = weather.now;
   const later = nextHours(weather.series, Date.now(), timeZone);
+  const kind = skyKind(w.symbol || w.sky);
+  const night = isNight(w.symbol, w.at, timeZone);
+  const scene = skyScene(kind, night);
+  const dark = scene === "night" || scene === "thunder";
+  const soft = dark ? "text-white/75" : "text-ink-soft";
   return (
-    <Link href={href} className="card flex min-h-[7.5rem] flex-col gap-2 p-4 transition active:scale-[0.98]" data-testid="home-weather">
-      <span className="flex items-start justify-between gap-1">
+    <Link
+      href={href}
+      className={`wx-card wx-${scene} relative flex min-h-[7.5rem] flex-col gap-2 overflow-hidden rounded-[var(--radius-card)] p-4 shadow-[var(--shadow-card)] transition active:scale-[0.98] ${dark ? "text-white" : "text-ink"}`}
+      data-testid="home-weather"
+      data-scene={scene}
+    >
+      <SkyScene scene={scene} />
+      <span className="relative flex items-start justify-between gap-1">
         <span className="min-w-0">
-          <span className="eyebrow block text-muted">Weather</span>
+          <span className={`eyebrow block ${soft}`}>Weather</span>
           <b className="num mt-1.5 block text-[1.75rem] leading-none font-semibold tracking-tight">{w.temp}°</b>
         </span>
-        <WeatherIcon kind={skyKind(w.symbol || w.sky)} night={isNight(w.symbol, w.at, timeZone)} className="-mt-1 -mr-1 size-12 shrink-0" />
+        <WeatherIcon kind={kind} night={night} className="-mt-1 -mr-1 size-12 shrink-0 drop-shadow-sm" />
       </span>
-      <span className="truncate text-sm font-medium">{w.sky}</span>
-      <span className="num -mt-1 flex items-center gap-2 text-xs text-muted">
+      <span className="relative truncate text-sm font-semibold">{w.sky}</span>
+      <span className={`num relative -mt-1 flex items-center gap-2 text-xs font-medium ${soft}`}>
         <span className="inline-flex items-center gap-0.5">
-          <Icon name="drop" className="size-3 text-sky-600" />
+          <Icon name="drop" className="size-3" />
           {w.humidity}%
         </span>
         <span className="inline-flex items-center gap-0.5 truncate">
-          <Icon name="wind" className="size-3 text-brand" />
+          <Icon name="wind" className="size-3" />
           {w.windKmh} km/h
         </span>
       </span>
       {later.length > 0 && (
-        <span className="num mt-auto grid grid-cols-3 border-t border-line/70 pt-2 text-center" data-testid="weather-later">
+        <span className={`num relative mt-auto grid grid-cols-3 border-t pt-2 text-center ${dark ? "border-white/20" : "border-black/10"}`} data-testid="weather-later">
           {later.map((p) => (
             <span key={p.t} className="flex flex-col items-center leading-tight">
-              <span className="text-[0.6875rem] font-medium whitespace-nowrap text-muted">{p.label}</span>
+              <span className={`text-[0.6875rem] font-medium whitespace-nowrap ${soft}`}>{p.label}</span>
               <WeatherIcon kind={skyKind(p.symbol || p.sky)} night={isNight(p.symbol, p.t, timeZone)} still className="my-0.5 size-5" />
               <span className="text-xs font-semibold">{p.temp}°</span>
             </span>
@@ -312,6 +323,34 @@ function WeatherTile({ href, weather, altitude, timeZone }: { href: string; weat
         </span>
       )}
     </Link>
+  );
+}
+
+type Scene = "sunny" | "partly" | "cloudy" | "rain" | "thunder" | "fog" | "night";
+
+/** Which moving sky sits behind the weather card: clear, part-cloudy and cloudy skies after dark all show the night sky. */
+function skyScene(kind: ReturnType<typeof skyKind>, night: boolean): Scene {
+  if (night && (kind === "clear" || kind === "partly" || kind === "cloudy")) return "night";
+  return kind === "clear" ? "sunny" : kind;
+}
+
+/** The animated background layers for each sky (styles in globals.css under .wx-card). Decorative only. */
+function SkyScene({ scene }: { scene: Scene }) {
+  const layers: Record<Scene, string[]> = {
+    sunny: ["wx-l-sunglow", "wx-l-rays"],
+    partly: ["wx-l-sunglow", "wx-l-cloud a", "wx-l-cloud b"],
+    cloudy: ["wx-l-cloud a", "wx-l-cloud b", "wx-l-cloud c"],
+    rain: ["wx-l-cloud a", "wx-l-rain"],
+    thunder: ["wx-l-rain", "wx-l-flash"],
+    fog: ["wx-l-mist a", "wx-l-mist b", "wx-l-mist c"],
+    night: ["wx-l-stars a", "wx-l-stars b", "wx-l-moonglow"],
+  };
+  return (
+    <span aria-hidden="true" className="wx-scene">
+      {layers[scene].map((c) => (
+        <span key={c} className={c} />
+      ))}
+    </span>
   );
 }
 
