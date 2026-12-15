@@ -1,11 +1,11 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireMember } from "@/lib/data";
-import { canConfirm, getRound, handicapOf, officialIndex, teeMap } from "@/lib/scores";
+import { canConfirm, getRound, handicapOf, officialIndex, teeMap, type Round } from "@/lib/scores";
 import { can } from "@/lib/permissions";
 import { acceptRound, approveRound, confirmRound } from "@/lib/score-actions";
 import CorrectRound from "@/components/scores/CorrectRound";
-import { holeIndexes } from "@/lib/handicap";
+import { formatIndex, holeIndexes, isHistory, scoreHistory } from "@/lib/handicap";
 import { roundTotals } from "@/lib/card-score";
 import { toParText } from "@/lib/play";
 import { formatDate } from "@/lib/time";
@@ -18,6 +18,7 @@ export default async function RoundCard({ params }: { params: Promise<{ club: st
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const [r, tees] = await Promise.all([getRound(club.id, id), teeMap(club.id)]);
   if (!r) notFound();
+  if (isHistory(r)) return <PastRound slug={slug} r={r} own={r.member_id === member.id} history={scoreHistory([r], tees).rounds[0]} />;
   // Every member can see every score (club rule); confirming and correcting are limited.
   const confirmable = await canConfirm(r, member.id);
   const secretary = can(member, "scores") && r.member_id !== member.id;
@@ -160,5 +161,44 @@ function Row({ label, cells, total, muted }: { label: string; cells: (number | s
       ))}
       <td className="py-1.5 font-medium tabular-nums">{total}</td>
     </tr>
+  );
+}
+
+/** A past round brought in from the club's previous app: totals only, no hole-by-hole card. */
+function PastRound({ slug, r, own, history }: { slug: string; r: Round; own: boolean; history?: { toPar: number } }) {
+  const nine = r.holes === 9;
+  return (
+    <div className="mx-auto max-w-lg">
+      <Link href={`/${slug}/${own ? "golf" : "scores"}`} className="inline-flex min-h-11 items-center text-sm font-medium text-muted">
+        ← {own ? "My golf" : "Scores"}
+      </Link>
+      <div className="card mt-1 p-5 text-center" data-testid="past-round">
+        {!own && <p className="font-semibold">{r.member_name}</p>}
+        <p className="text-sm text-muted">
+          {formatDate(r.played_on, "long")} · {r.course_name ?? "Pilikula"} · {r.tee_label ?? `${r.tee_name} tees`}
+          {nine ? " · 9 holes" : ""}
+        </p>
+        <p className="eyebrow mt-3 text-muted">Gross</p>
+        <h1 className="text-6xl font-bold tracking-tight tabular-nums">{r.gross_total}</h1>
+        {history && Number.isFinite(history.toPar) && <p className="mt-1 text-lg font-semibold text-muted">{toParText(history.toPar)}</p>}
+        <div className="mt-4 grid grid-cols-3 divide-x divide-line border-t border-line pt-3">
+          <div className="stat py-1">
+            <b>{r.adjusted_total ?? "–"}</b>
+            <span>{nine ? "Adjusted (18)" : "Adjusted"}</span>
+          </div>
+          <div className="stat py-1">
+            <b>{r.given_diff == null ? "–" : Number(r.given_diff).toFixed(1)}</b>
+            <span>Differential</span>
+          </div>
+          <div className="stat py-1">
+            <b>{formatIndex(r.given_index == null ? null : Number(r.given_index))}</b>
+            <span>Index after</span>
+          </div>
+        </div>
+      </div>
+      <p className="mt-3 rounded-2xl bg-brand-soft px-4 py-2.5 text-center text-sm font-medium text-brand">
+        From the previous scoring app
+      </p>
+    </div>
   );
 }

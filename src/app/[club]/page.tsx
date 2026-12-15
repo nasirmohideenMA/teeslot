@@ -4,7 +4,7 @@ import { myBookings, requireMember } from "@/lib/data";
 import { minutesUntil } from "@/lib/rules";
 import { daysBetween, formatDate, formatTime } from "@/lib/time";
 import { handicapOf, roundsOf, roundsToAccept, roundsToConfirm, teeMap, teeSets } from "@/lib/scores";
-import { formatIndex, handicapTrail, type TrailPoint } from "@/lib/handicap";
+import { formatIndex, grossOf, handicapTrail, isHistory, type TrailPoint } from "@/lib/handicap";
 import { carryOn, toParText } from "@/lib/play";
 import { roundTotals } from "@/lib/card-score";
 import { activeGroupId, liveCard } from "@/lib/play-data";
@@ -74,8 +74,8 @@ export default async function Home({
   const last = mine[0];
   const lastTee = last ? tees.get(last.tee_set_id) : undefined;
   const lastPar = last && lastTee ? (last.holes === 18 ? lastTee.par : lastTee.par.slice(last.start_hole - 1, last.start_hole + 8)).reduce((a, b) => a + b, 0) : null;
-  const lastGross = last ? last.scores.reduce((a, b) => a + b, 0) : 0;
-  const lastNet = last && lastTee ? roundTotals(last, lastTee, history) : null;
+  const lastGross = last ? grossOf(last) : 0;
+  const lastNet = last && lastTee && !isHistory(last) ? roundTotals(last, lastTee, history) : null;
   const since = last ? daysBetween(last.played_on, now.date) : null;
 
   const myComp = new Map(entries.map((e) => [e.competition_id as string, e.status as string]));
@@ -137,7 +137,7 @@ export default async function Home({
       {toAccept.length > 0 && (
         <Link href={`${c}/scores/${toAccept[0].id}`} className="note-warn flex min-h-12 items-center justify-between gap-3 font-medium" data-testid="to-accept">
           <span>
-            Check your score from {toAccept[0].played_on === now.date ? "today" : "your last round"}: {toAccept[0].scores.reduce((a, b) => a + b, 0)}
+            Check your score from {toAccept[0].played_on === now.date ? "today" : "your last round"}: {grossOf(toAccept[0])}
           </span>
           <Icon name="chevron" className="size-4 shrink-0" />
         </Link>
@@ -212,7 +212,7 @@ export default async function Home({
         <Tile href={last ? `${c}/scores/${last.id}` : `${c}/scores`} label="Last round" testid="tile-last">
           <span className="flex items-baseline gap-1.5">
             <b className="num text-[1.75rem] leading-none font-semibold tracking-tight">{last ? lastGross : "–"}</b>
-            {last && lastPar != null && <span className="num text-sm text-muted">{toParText(lastGross - lastPar)}</span>}
+            {last && lastPar != null && !last.course_name && <span className="num text-sm text-muted">{toParText(lastGross - lastPar)}</span>}
           </span>
           <span className="truncate text-sm text-muted">
             {last ? (lastNet?.net != null ? `Net ${lastNet.net} · ${lastNet.points} pts` : last.holes === 18 ? "18 holes" : "9 holes") : "Play to start"}

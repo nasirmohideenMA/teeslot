@@ -26,7 +26,23 @@ export type RoundIn = {
   tee_set_id: string;
   /** The player is a lady member: the ladies' rating and slope apply. */
   member_lady?: boolean;
+  /** 'history': a past round brought in from the club's previous app, with totals only (no hole scores). */
+  source?: "app" | "history";
+  gross_total?: number | null;
+  adjusted_total?: number | null;
+  given_diff?: number | null;
+  given_index?: number | null;
+  /** Played at another course (history only). */
+  course_name?: string | null;
+  tee_label?: string | null;
 };
+
+/** A past round from the previous app: totals only, no hole-by-hole card. */
+export const isHistory = (r: Pick<RoundIn, "source">) => r.source === "history";
+
+/** The round's gross score: the hole scores added up, or the total brought in with a past round. */
+export const grossOf = (r: Pick<RoundIn, "source" | "scores" | "gross_total">) =>
+  isHistory(r) ? Number(r.gross_total ?? 0) : r.scores.reduce((n, x) => n + x, 0);
 
 /** The tees as a player sees them: lady members get the ladies' rating and slope where the club has entered them. */
 export function forPlayer<T extends TeeSet>(tee: T, lady: boolean | null | undefined): T {
@@ -138,6 +154,18 @@ export function scoreHistory(rounds: RoundIn[], tees: Map<string, TeeSet>): { ro
     if (!set) continue;
     const tee = forPlayer(set, r.member_lady);
     const par = sum(holeIndexes(r).map((h) => tee.par[h]));
+    if (isHistory(r)) {
+      // Brought in from the previous app: keep its own differential and the index it gave after the round.
+      const gross = grossOf(r);
+      const diff = r.given_diff == null ? null : Number(r.given_diff);
+      if (diff != null) {
+        diffs.push({ value: diff, esr: 0 });
+        index = r.given_index == null ? handicapIndex(diffs.map((d) => round1(d.value - d.esr))) : Number(r.given_index);
+        if (index != null) history.push({ date: r.played_on, index });
+      }
+      out.push({ ...r, gross, toPar: r.course_name ? NaN : gross - par, adjusted: r.adjusted_total ?? null, differential: diff, indexAfter: index });
+      continue;
+    }
     const gross = sum(r.scores);
     const adjusted = adjustedGross(r, tee, index);
     let diff: number | null;
@@ -181,7 +209,7 @@ export type Stats = {
 export function stats(scored: ScoredRound[], tees: Map<string, TeeSet>, mainTee?: TeeSet): Stats {
   const full = scored.filter((r) => r.holes === 18);
   const totals = Array.from({ length: 18 }, () => ({ strokes: 0, played: 0 }));
-  for (const r of scored) holeIndexes(r).forEach((h, i) => ((totals[h].strokes += r.scores[i]), totals[h].played++));
+  for (const r of scored.filter((x) => !isHistory(x))) holeIndexes(r).forEach((h, i) => ((totals[h].strokes += r.scores[i]), totals[h].played++));
   const parTee = mainTee ?? tees.values().next().value;
   return {
     rounds: scored.length,

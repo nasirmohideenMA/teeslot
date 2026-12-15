@@ -34,7 +34,8 @@ const roundSelect = (where: ReturnType<ReturnType<typeof db>>) => db()`
   select r.id, to_char(r.played_on, 'YYYY-MM-DD') as played_on, r.created_at::text as created_at, r.holes, r.start_hole,
          r.scores, r.tee_set_id, r.member_id, m.name as member_name, m.lady as member_lady, r.marker_id, k.name as marker_name,
          t.name as tee_name, r.status, r.booking_id, r.putts, r.play_group_id, r.reminded_at::text as reminded_at, r.attested_at::text as attested_at, r.disputed_at::text as disputed_at,
-         a.name as approved_by_name, e.name as edited_by_name
+         a.name as approved_by_name, e.name as edited_by_name,
+         r.source, r.gross_total, r.adjusted_total, r.given_diff::float8 as given_diff, r.given_index::float8 as given_index, r.course_name, r.tee_label
   from rounds r join members m on m.id = r.member_id left join members k on k.id = r.marker_id join tee_sets t on t.id = r.tee_set_id
   left join members a on a.id = r.approved_by left join members e on e.id = r.edited_by
   where ${where}

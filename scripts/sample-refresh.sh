@@ -12,4 +12,5 @@ echo "drop table if exists wk;"
 body db/sample_activity.sql
 body db/sample_real_coach.sql
 body db/sample_more.sql
+body db/keep_real_history.sql
 echo "commit;"
