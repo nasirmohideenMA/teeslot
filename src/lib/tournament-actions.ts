@@ -232,7 +232,7 @@ async function fieldFull(tx: Sql, comp: Competition) {
 
 async function memberIndex(clubId: string, memberId: string) {
   const [c] = await db()`select rules from clubs where id = ${clubId}`;
-  return (await playingIndexes(clubId, normalizeRules(c?.rules).handicapSource)).get(memberId)?.index ?? null;
+  return (await playingIndexes(clubId, normalizeRules(c?.rules).handicapSource, [memberId])).get(memberId)?.index ?? null;
 }
 
 /** A member taps Enter. */

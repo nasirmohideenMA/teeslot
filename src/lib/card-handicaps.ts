@@ -10,8 +10,9 @@ export async function courseHandicaps(clubId: string, memberIds: string[], tee: 
   const hcps: Record<string, number> = {};
   const from: Record<string, "ghin" | "club"> = {};
   if (!tee) return { hcps, from };
-  const all = await playingIndexes(clubId, source);
-  for (const id of new Set(memberIds)) {
+  const ids = [...new Set(memberIds)];
+  const all = await playingIndexes(clubId, source, ids);
+  for (const id of ids) {
     const p = all.get(id);
     if (!p) continue;
     hcps[id] = courseHandicap(p.index, forPlayer(tee, p.lady));
