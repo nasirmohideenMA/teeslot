@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { currentMember } from "@/lib/data";
 import { checkinCode, todaysBookingFor } from "@/lib/booking-data";
 import { checkinState } from "@/lib/booking";

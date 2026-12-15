@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { requireMember } from "@/lib/data";
 import { bookedGames, openGames, partnerSuggestions } from "@/lib/games-data";
 import { formatIndex } from "@/lib/handicap";

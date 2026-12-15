@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import Fold from "@/components/ui/Fold";
 import { dayBlocks, dayBookings, requirePermission } from "@/lib/data";
 import { addDays, blockFor, slotTimes, toMinutes } from "@/lib/rules";

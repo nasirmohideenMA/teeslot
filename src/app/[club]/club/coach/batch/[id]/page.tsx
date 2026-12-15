@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { notFound } from "next/navigation";
 import { can } from "@/lib/permissions";
 import { attendanceFor, batchEnrolments, canRunCoach, getBatch, requireClubUser } from "@/lib/extras-data";

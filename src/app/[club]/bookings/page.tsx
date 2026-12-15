@@ -1,5 +1,5 @@
 import Icon from "@/components/ui/Icon";
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { myBookings, requireMember } from "@/lib/data";
 import { minutesUntil } from "@/lib/rules";
 import { formatDate, formatTime } from "@/lib/time";

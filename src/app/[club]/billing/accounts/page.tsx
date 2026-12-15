@@ -1,5 +1,5 @@
 import BackLink from "@/components/ui/BackLink";
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { requirePermission } from "@/lib/data";
 import { accountsSettings } from "@/lib/accounts-data";
 import { financialYear, fyStart } from "@/lib/billing";

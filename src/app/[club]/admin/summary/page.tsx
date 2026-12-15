@@ -1,5 +1,5 @@
 import BackLink from "@/components/ui/BackLink";
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { requirePermission } from "@/lib/data";
 import { guestMonths, monthRows } from "@/lib/booking-data";
 import { DAY_NAMES_LONG, summarize } from "@/lib/booking";

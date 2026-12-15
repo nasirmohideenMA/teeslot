@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { isClubMember } from "@/lib/permissions";
 import { clubMembers, requireMember } from "@/lib/data";
 import { clubIndexes } from "@/lib/scores";

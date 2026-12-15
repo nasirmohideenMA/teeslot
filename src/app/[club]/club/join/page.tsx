@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { redirect } from "next/navigation";
 import { currentMember } from "@/lib/data";
 import { currentVisitor } from "@/lib/extras-data";

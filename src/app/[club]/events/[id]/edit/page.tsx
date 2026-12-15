@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { notFound } from "next/navigation";
 import { requirePermission } from "@/lib/data";
 import { getEvent } from "@/lib/events-data";

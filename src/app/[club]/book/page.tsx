@@ -1,5 +1,5 @@
 import Icon from "@/components/ui/Icon";
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { redirect } from "next/navigation";
 import { clubMembers, isStaff, requireMember } from "@/lib/data";
 import { guestFeeFor } from "@/lib/rules";

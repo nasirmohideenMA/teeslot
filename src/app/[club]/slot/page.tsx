@@ -1,5 +1,5 @@
 import Icon from "@/components/ui/Icon";
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { redirect } from "next/navigation";
 import { dayBlocks, dayBookings, requireMember } from "@/lib/data";
 import { blockFor, minutesUntil } from "@/lib/rules";
