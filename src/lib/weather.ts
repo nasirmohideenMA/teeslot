@@ -88,6 +88,7 @@ export type ForecastPoint = {
   windFrom: string;
   rainMm: number; // rain expected during the step
   sky: string;
+  symbol?: string; // MET symbol code (forecasts cached before it was kept have only the words)
 };
 
 /** Every step of a Locationforecast 2.0 "compact" answer, for the forecast page. */
@@ -112,6 +113,7 @@ export function parseMetSeries(json: unknown): ForecastPoint[] {
       windFrom: compass(d.wind_from_direction ?? 0),
       rainMm: Math.round((next.details?.precipitation_amount ?? 0) * 10) / 10,
       sky: next.summary?.symbol_code ? skyWords(next.summary.symbol_code) : "",
+      symbol: next.summary?.symbol_code ?? "",
     });
   }
   return out;
@@ -131,4 +133,52 @@ export function rainSoon(series: ForecastPoint[], nowMs: number, withinMin = 90)
     return { at: p.t, mm: p.rainMm };
   }
   return null;
+}
+
+/** The kind of weather, for the animated icon. */
+export type SkyKind = "clear" | "partly" | "cloudy" | "rain" | "thunder" | "fog";
+
+/** Sorts a MET symbol code or our plain words ("Light showers", "partlycloudy_day") into one icon kind. */
+export function skyKind(symbolOrWords: string | null | undefined): SkyKind {
+  const s = (symbolOrWords ?? "").toLowerCase().replace(/[^a-z]/g, "");
+  if (s.includes("thunder")) return "thunder";
+  if (/rain|shower|sleet|snow|drizzle/.test(s)) return "rain";
+  if (s.includes("fog") || s.includes("mist")) return "fog";
+  if (s.startsWith("partlycloudy") || s.startsWith("fair")) return "partly";
+  if (s.startsWith("cloudy")) return "cloudy";
+  return "clear";
+}
+
+/** Night for the icon: MET says so in the symbol code; otherwise go by the club's local hour (7 PM to 6 AM). */
+export function isNight(symbol: string | null | undefined, iso: string, timeZone: string): boolean {
+  if (symbol?.endsWith("_night")) return true;
+  if (symbol?.endsWith("_day")) return false;
+  const h = localHour(iso, timeZone);
+  return h >= 19 || h < 6;
+}
+
+function localHour(iso: string, timeZone: string): number {
+  const h = new Intl.DateTimeFormat("en-GB", { timeZone, hour: "2-digit", hourCycle: "h23" }).format(new Date(iso));
+  return Number(h) % 24;
+}
+
+/**
+ * The next few hourly steps that fall on the club's local 3-hour marks (6, 9, 12, 3 PM...), after now:
+ * a short "later today" row for the Home weather card.
+ */
+export function nextHours(series: ForecastPoint[], nowMs: number, timeZone: string, count = 3): (ForecastPoint & { label: string })[] {
+  const out: (ForecastPoint & { label: string })[] = [];
+  for (const p of series ?? []) {
+    if (out.length >= count) break;
+    const start = Date.parse(p.t);
+    if (!Number.isFinite(start) || start <= nowMs || p.hours !== 1) continue;
+    const h = localHour(p.t, timeZone);
+    if (h % 3 !== 0) continue;
+    // Half-hour zones (India) put MET's whole UTC hours at :30 local; show that rather than round it away.
+    const m = new Date(p.t).toLocaleString("en-GB", { timeZone, minute: "2-digit" }).padStart(2, "0");
+    // No AM/PM: the three marks run on from now, so the clock time alone is clear and fits a half-width card.
+    const label = `${h % 12 || 12}${m === "00" ? "" : `:${m}`}`;
+    out.push({ ...p, label });
+  }
+  return out;
 }

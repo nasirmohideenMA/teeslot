@@ -121,3 +121,28 @@ test("rain warning: the next hour or so with real rain", async () => {
   assert.equal(rainSoon([p("2026-12-14T11:00:00Z", 5, 6)], now), null);
   assert.equal(rainSoon([], now), null);
 });
+
+test("weather icon kinds and the Home card's next hours", async () => {
+  const { skyKind, isNight, nextHours } = await import("../src/lib/weather");
+  assert.equal(skyKind("clearsky_day"), "clear");
+  assert.equal(skyKind("fair_night"), "partly");
+  assert.equal(skyKind("Partly cloudy"), "partly");
+  assert.equal(skyKind("cloudy"), "cloudy");
+  assert.equal(skyKind("lightrainshowers_day"), "rain");
+  assert.equal(skyKind("Light showers and thunder"), "thunder");
+  assert.equal(skyKind("fog"), "fog");
+  assert.equal(isNight("clearsky_night", "2026-12-15T06:00:00Z", "Asia/Kolkata"), true);
+  assert.equal(isNight("", "2026-12-15T15:00:00Z", "Asia/Kolkata"), true); // 8:30 PM IST
+  assert.equal(isNight("", "2026-12-15T06:00:00Z", "Asia/Kolkata"), false);
+  // Hourly steps from 03:00Z (8:30 AM IST); Kolkata is +5:30 so no step lands on a whole local hour there.
+  const step = (t: string) => ({ t, hours: 1 as const, temp: 25, humidity: 80, windKmh: 5, windFrom: "N", rainMm: 0, sky: "Fair" });
+  const series = Array.from({ length: 12 }, (_, i) => step(new Date(Date.UTC(2026, 11, 15, 3 + i)).toISOString()));
+  assert.deepEqual(nextHours(series, Date.UTC(2026, 11, 15, 3), "Asia/Dubai").map((p) => p.label), ["9", "12", "3"]);
+});
+
+test("next hours in India show the half hour", async () => {
+  const { nextHours } = await import("../src/lib/weather");
+  const step = (t: string) => ({ t, hours: 1 as const, temp: 25, humidity: 80, windKmh: 5, windFrom: "N", rainMm: 0, sky: "Fair" });
+  const series = Array.from({ length: 12 }, (_, i) => step(new Date(Date.UTC(2026, 11, 15, 3 + i)).toISOString()));
+  assert.deepEqual(nextHours(series, Date.UTC(2026, 11, 15, 3), "Asia/Kolkata").map((p) => p.label), ["9:30", "12:30", "3:30"]);
+});
