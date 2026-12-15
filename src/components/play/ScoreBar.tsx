@@ -67,6 +67,7 @@ export default function ScoreBar({
   initial,
   hcps = {},
   hcpNote = null,
+  onHole,
 }: {
   slug: string;
   memberId: string;
@@ -77,6 +78,8 @@ export default function ScoreBar({
   /** Course handicap by member id; members without one get gross only. */
   hcps?: Record<string, number>;
   hcpNote?: string | null;
+  /** Moves to another hole on the phone (the hole map); without it the page changes. */
+  onHole?: (hole: number) => void;
 }) {
   const hcpOf = (p: LivePlayer) => (p.memberId && p.memberId in hcps ? hcps[p.memberId] : null);
   const router = useRouter();
@@ -127,6 +130,12 @@ export default function ScoreBar({
   const allIn = card.players.every((p) => p.holes[hole]?.state === "ok");
   const inRound = card.order.includes(hole);
   const nextHole = card.order[card.order.indexOf(hole) + 1];
+  const goHole = (h: number) => {
+    setOpen(null);
+    setError(null);
+    if (onHole) onHole(h);
+    else router.push(`/${slug}/course/${h}`);
+  };
 
   async function save(rows: Row[]) {
     setBusy(true);
@@ -151,7 +160,7 @@ export default function ScoreBar({
   }
 
   const cardView = (onLeave?: () => void) => (
-    <CardView slug={slug} card={card} par={par} si={si} hcpOf={hcpOf} hcpNote={hcpNote} hole={hole} memberId={memberId} onLeave={onLeave} />
+    <CardView card={card} par={par} si={si} hcpOf={hcpOf} hcpNote={hcpNote} hole={hole} memberId={memberId} onLeave={onLeave} onHole={goHole} />
   );
 
   if (card.status === "finished")
@@ -223,10 +232,12 @@ export default function ScoreBar({
                 setBusy(false);
               }}
               onSave={async (rows) => {
+                // A first score moves on to the next hole; changing a hole already scored stays on it.
+                const changing = card.players.some((p) => p.holes[hole] && p.holes[hole].state !== "empty");
                 await save(rows);
                 setOpen(null);
-                if (nextHole) router.push(`/${slug}/course/${nextHole}`);
-                else setOpen("card");
+                if (nextHole && !changing) goHole(nextHole);
+                else if (!nextHole) setOpen("card");
               }}
               onCard={() => setOpen("card")}
             />
@@ -563,7 +574,6 @@ function Stepper({
 }
 
 function CardView({
-  slug,
   card,
   par,
   si,
@@ -572,8 +582,8 @@ function CardView({
   hole,
   memberId,
   onLeave,
+  onHole,
 }: {
-  slug: string;
   card: LiveCard;
   par: number[];
   si: number[];
@@ -582,6 +592,7 @@ function CardView({
   hole: number;
   memberId: string;
   onLeave?: () => void;
+  onHole: (hole: number) => void;
 }) {
   const nines = card.holes === 18 ? [card.order.slice(0, 9), card.order.slice(9)] : [card.order];
   const sum = (p: LivePlayer, hs: number[]) => hs.reduce((t, h) => t + (p.holes[h]?.state === "ok" ? (p.holes[h] as { strokes: number }).strokes : 0), 0);
@@ -596,7 +607,7 @@ function CardView({
                 <th className="w-16 rounded-l-lg py-2 pl-2 text-left font-semibold">Hole</th>
                 {nine.map((h) => (
                   <th key={h} className={`py-2 ${h === hole ? "bg-brand text-white" : ""}`}>
-                    <Link href={`/${slug}/course/${h}`} className="block">{h}</Link>
+                    <button type="button" className="block w-full" onClick={() => onHole(h)} data-testid={`card-hole-${h}`}>{h}</button>
                   </th>
                 ))}
                 <th className="w-10 rounded-r-lg py-2">{nines.length > 1 ? (n ? "In" : "Out") : "Tot"}</th>

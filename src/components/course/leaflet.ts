@@ -34,7 +34,11 @@ export function useLeafletMap(ref: RefObject<HTMLDivElement | null>, center: Lat
     });
     return () => {
       gone = true;
-      map?.remove();
+      // Stop any zoom still moving first: Leaflet finishing one on a removed map is a known crash.
+      try {
+        map?.stop();
+        map?.remove();
+      } catch {}
     };
     // The map is made once; later moves are done by the screens.
     // eslint-disable-next-line react-hooks/exhaustive-deps

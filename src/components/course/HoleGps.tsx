@@ -45,8 +45,7 @@ export default function HoleGps({
   hole: mapHole,
   holes,
   teeName,
-  par,
-  yards = null,
+  yardsAll = null,
   prefs,
   today,
   card,
@@ -67,9 +66,8 @@ export default function HoleGps({
   /** The tees the player is playing (first tee otherwise): used for distances away from the course. */
   teeName?: string | null;
   holes: HoleMap[];
-  par: number | null;
-  /** Scorecard yards for this hole on the player's tees (the map's straight line otherwise). */
-  yards?: number | null;
+  /** Scorecard yards per hole on the player's tees (the map's straight line otherwise). */
+  yardsAll?: (number | null)[] | null;
   prefs: { unit: Unit; share: boolean };
   today: string;
   card: LiveCard | null;
@@ -95,11 +93,25 @@ export default function HoleGps({
   const [onHole, setOnHole] = useState<number | null>(null);
   // The group ahead (an unnamed position), sent back while this player shares their own location.
   const [ahead, setAhead] = useState<(LatLng & { hole: number; metres: number }) | null>(null);
+  // Moving between holes happens on the phone: every hole's map and the card are already here, so going back
+  // or forward a hole needs nothing from the server (each trip used to rebuild the whole screen there, and on a
+  // weak signal or a busy server that broke off half way and crashed the screen). The address follows along.
+  const [holeNo, setHoleNo] = useState(mapHole.hole);
+  const shown = holes.find((h) => h.hole === holeNo) ?? mapHole;
+  const goTo = (h: number) => {
+    if (!holes.some((x) => x.hole === h)) return;
+    setHoleNo(h);
+    try {
+      window.history.replaceState(window.history.state, "", `/${slug}/course/${h}`);
+    } catch {}
+  };
+  const par = scorePar?.[holeNo - 1] ?? null;
+  const yards = yardsAll?.[holeNo - 1] ?? null;
   // The player's own tee first, so "from the tee" and the hole length are from their tee.
   const hole = useMemo(() => {
-    const i = teeName ? mapHole.tees.findIndex((t) => t.name.toLowerCase() === teeName.toLowerCase()) : -1;
-    return i > 0 ? { ...mapHole, tees: [mapHole.tees[i], ...mapHole.tees.filter((_, j) => j !== i)] } : mapHole;
-  }, [mapHole, teeName]);
+    const i = teeName ? shown.tees.findIndex((t) => t.name.toLowerCase() === teeName.toLowerCase()) : -1;
+    return i > 0 ? { ...shown, tees: [shown.tees[i], ...shown.tees.filter((_, j) => j !== i)] } : shown;
+  }, [shown, teeName]);
 
   // ---- live position from the phone ----
   useEffect(() => {
@@ -307,20 +319,20 @@ export default function HoleGps({
       {/* Top: leave, hole with previous/next, more. */}
       <div className="pointer-events-none absolute inset-x-0 top-0 z-20 px-3 pt-[calc(env(safe-area-inset-top)+0.75rem)]">
         <div className="mx-auto flex max-w-2xl items-center gap-2">
-          <Link href={`/${slug}`} aria-label="Leave the hole map" className="float-btn pointer-events-auto" data-testid="hole-exit">
+          <Link href={`/${slug}`} prefetch={false} aria-label="Leave the hole map" className="float-btn pointer-events-auto" data-testid="hole-exit">
             <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" aria-hidden>
               <path d="M6 6l12 12M18 6L6 18" />
             </svg>
           </Link>
           <div className="pointer-events-auto flex h-14 min-w-0 flex-1 items-center rounded-[var(--radius-card)] bg-white/95 shadow-[var(--shadow-raised)] backdrop-blur-xl">
-            <BarArrow href={`/${slug}/course/${prev}`} label="Previous hole" show={mapped.has(prev)} dir="prev" />
+            <BarArrow onClick={() => goTo(prev)} label="Previous hole" show={mapped.has(prev)} dir="prev" />
             <div className="min-w-0 flex-1 text-center">
               <h1 className="text-lg leading-tight font-bold tracking-tight">Hole {n}</h1>
               <p className="num truncate text-xs font-medium text-muted" data-testid="hole-info">
                 {[par ? `Par ${par}` : null, length ? formatDistance(length, unit) : null, si ? `SI ${si}` : null].filter(Boolean).join(" · ")}
               </p>
             </div>
-            <BarArrow href={`/${slug}/course/${next}`} label="Next hole" show={mapped.has(next)} dir="next" />
+            <BarArrow onClick={() => goTo(next)} label="Next hole" show={mapped.has(next)} dir="next" />
           </div>
         </div>
         <div className="mt-2 flex flex-wrap justify-center gap-2">
@@ -535,7 +547,7 @@ export default function HoleGps({
         </MoreSheet>
       )}
 
-      {hasBar && <ScoreBar slug={slug} memberId={memberId} hole={n} par={scorePar!} si={scoreSi!} initial={card} hcps={hcps} hcpNote={hcpNote} />}
+      {hasBar && <ScoreBar slug={slug} memberId={memberId} hole={n} par={scorePar!} si={scoreSi!} initial={card} hcps={hcps} hcpNote={hcpNote} onHole={goTo} />}
     </div>
   );
 }
@@ -544,6 +556,7 @@ export function HoleArrow({ href, label, show, dir }: { href: string; label: str
   return (
     <Link
       href={href}
+      prefetch={false}
       aria-label={label}
       className={`flex size-12 items-center justify-center rounded-full border border-line-strong bg-white text-ink shadow-[var(--shadow-card)] active:bg-sunken ${show ? "" : "invisible"}`}
     >
@@ -555,17 +568,18 @@ export function HoleArrow({ href, label, show, dir }: { href: string; label: str
 }
 
 /** Previous or next hole inside the hole bar at the top of the map. */
-function BarArrow({ href, label, show, dir }: { href: string; label: string; show: boolean; dir: "prev" | "next" }) {
+function BarArrow({ onClick, label, show, dir }: { onClick: () => void; label: string; show: boolean; dir: "prev" | "next" }) {
   return (
-    <Link
-      href={href}
+    <button
+      type="button"
+      onClick={onClick}
       aria-label={label}
       className={`flex size-12 shrink-0 items-center justify-center rounded-full text-ink active:bg-sunken ${show ? "" : "invisible"}`}
     >
       <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
         <path d={dir === "prev" ? "M15 5l-7 7 7 7" : "M9 5l7 7-7 7"} />
       </svg>
-    </Link>
+    </button>
   );
 }
 
@@ -662,8 +676,11 @@ function HoleMapView({
       L.marker(ll(z), { icon: dot(L, HAZARD_COLOURS[z.type], "", 14), keyboard: false }).bindTooltip(esc(z.label)).addTo(g);
     // Tee at the bottom, green at the top, like a yardage book; the hole fills the screen between the bars.
     const b = holeBounds(hole);
-    if (hole.tees[0] && mid) pointUp(map, bearing(hole.tees[0], mid));
-    if (b) map.fitBounds([ll(b[0]), ll(b[1])], { paddingTopLeft: [40, 120], paddingBottomRight: [40, 110], maxZoom: 18.5 });
+    try {
+      map.stop();
+      if (hole.tees[0] && mid) pointUp(map, bearing(hole.tees[0], mid));
+      if (b) map.fitBounds([ll(b[0]), ll(b[1])], { paddingTopLeft: [40, 120], paddingBottomRight: [40, 110], maxZoom: 18.5, animate: false });
+    } catch {}
     map.on("click", (e: Leaflet.LeafletMouseEvent) => tapRef.current({ lat: e.latlng.lat, lng: e.latlng.lng }));
     return () => {
       g.remove();
