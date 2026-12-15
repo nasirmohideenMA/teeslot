@@ -25,10 +25,10 @@ export default function RoundList({ rounds, tees, slug }: { rounds: ScoredRound[
             <tr key={r.id}>
               <td className="p-2 whitespace-nowrap">{slug ? <Link href={`/${slug}/scores/${r.id}`} className="text-brand underline">{formatDate(r.played_on)}</Link> : formatDate(r.played_on)}</td>
               <td className="p-2 text-neutral-600">
-                {r.holes === 18 ? "18" : r.start_hole === 10 ? "Back 9" : "Front 9"} · {tees.get(r.tee_set_id)?.name}
+                {r.holes === 18 ? "18" : r.start_hole === 10 ? "Back 9" : "Front 9"} · {r.course_name ?? tees.get(r.tee_set_id)?.name}
               </td>
               <td className="p-2 text-right">
-                {r.gross} <span className="text-neutral-500">({toPar(r.toPar)})</span>
+                {r.gross} {Number.isFinite(r.toPar) && <span className="text-neutral-500">({toPar(r.toPar)})</span>}
               </td>
               <td className="p-2 text-right">{r.differential == null ? (r.holes === 9 ? "with next 9" : "–") : r.differential.toFixed(1)}</td>
               <td className="p-2 text-right">{formatIndex(r.indexAfter)}</td>

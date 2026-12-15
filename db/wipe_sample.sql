@@ -50,7 +50,8 @@ delete from player_group_members where club_id in (select id from wk);
 delete from player_groups where club_id in (select id from wk);
 delete from waitlist where club_id in (select id from wk);
 delete from play_groups where club_id in (select id from wk);
-delete from rounds where club_id in (select id from wk);
+-- Real past rounds brought in from the previous app (source 'history') stay.
+delete from rounds where club_id in (select id from wk) and source <> 'history';
 delete from payments where club_id in (select id from wk);
 delete from charges where club_id in (select id from wk);
 delete from doc_counters where club_id in (select id from wk);
