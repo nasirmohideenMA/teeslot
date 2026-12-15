@@ -15,20 +15,22 @@ export function parseScale(text: string): number[] | null {
   return nums.every((n) => Number.isInteger(n) && n >= 0) ? nums : null;
 }
 
-export type ResultLine = { member_id: string; name: string; event_name: string; played_on: string; position: number; points: number };
+/** member_id is null for a player who is not on the member list (name only). */
+export type ResultLine = { member_id: string | null; name: string; event_name: string; played_on: string; position: number; points: number };
 
-export type MeritRow = { rank: number; member_id: string; name: string; points: number; events: number; wins: number; best: number };
+export type MeritRow = { key: string; rank: number; member_id: string | null; name: string; points: number; events: number; wins: number; best: number };
 
 /** Season table: most points first; ties broken by wins, then best finish. Equal players share a rank. */
 export function orderOfMerit(results: ResultLine[]): MeritRow[] {
   const by = new Map<string, MeritRow>();
   for (const r of results) {
-    const row = by.get(r.member_id) ?? { rank: 0, member_id: r.member_id, name: r.name, points: 0, events: 0, wins: 0, best: Infinity };
+    const key = r.member_id ?? `name:${r.name}`;
+    const row = by.get(key) ?? { key, rank: 0, member_id: r.member_id, name: r.name, points: 0, events: 0, wins: 0, best: Infinity };
     row.points += r.points;
     row.events += 1;
     if (r.position === 1) row.wins += 1;
     row.best = Math.min(row.best, r.position);
-    by.set(r.member_id, row);
+    by.set(key, row);
   }
   const rows = [...by.values()].sort(
     (a, b) => b.points - a.points || b.wins - a.wins || a.best - b.best || a.name.localeCompare(b.name),

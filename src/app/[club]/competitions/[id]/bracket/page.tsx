@@ -45,7 +45,7 @@ export default async function BracketPage({ params }: { params: Promise<{ club: 
           <div>
             <div className="text-xs font-semibold tracking-wide text-white/75 uppercase">Champion</div>
             <div className="text-lg font-semibold">
-              {byId.get(final.winner)?.name} <span className="font-normal text-white/75">({final.result})</span>
+              {byId.get(final.winner)?.name} {final.result && <span className="font-normal text-white/75">({final.result})</span>}
             </div>
           </div>
         </div>
@@ -79,7 +79,7 @@ export default async function BracketPage({ params }: { params: Promise<{ club: 
                     <div key={m.id} className="card divide-y divide-line overflow-hidden">
                       {side(m.a, s?.a)}
                       {side(m.b, s?.b)}
-                      {m.winner && m.result !== "Bye" && <div className="bg-canvas px-3 py-1.5 text-xs font-medium text-muted">Won {m.result}</div>}
+                      {m.winner && m.result && m.result !== "Bye" && <div className="bg-canvas px-3 py-1.5 text-xs font-medium text-muted">Won {m.result}</div>}
                       {staff && m.a && m.b && (
                         <div className="space-y-2 p-2">
                           {!m.winner ? (

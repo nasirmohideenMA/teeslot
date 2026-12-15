@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { requireMember } from "@/lib/data";
 import { can } from "@/lib/permissions";
-import { myEventIds, pastEvents, upcomingEvents, type ClubEvent } from "@/lib/events-data";
+import { atTime, myEventIds, pastEvents, upcomingEvents, type ClubEvent } from "@/lib/events-data";
 import { placesLeft } from "@/lib/club-events";
 import { formatMoney } from "@/lib/billing";
 import { formatDate, formatTime } from "@/lib/time";
@@ -62,7 +62,7 @@ function EventCard({ slug, e, going, today }: { slug: string; e: ClubEvent; goin
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <div className="text-sm text-muted">
-              {formatDate(e.event_date, "long")}, {formatTime(e.start_time)}
+              {formatDate(e.event_date, "long")}{atTime(e)}
             </div>
             <div className="text-lg font-semibold">{e.title}</div>
             {e.venue && <div className="text-sm text-muted">{e.venue}</div>}

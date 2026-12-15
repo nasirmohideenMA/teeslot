@@ -230,8 +230,7 @@ export default async function Home({
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-medium">{e.title}</span>
                 <span className="num block text-xs text-muted">
-                  {formatTime(e.start_time)}
-                  {e.venue ? ` · ${e.venue}` : ""}
+                  {[e.start_time && formatTime(e.start_time), e.venue].filter(Boolean).join(" · ")}
                 </span>
               </span>
               {going.has(e.id) ? <span className="pill">Going</span> : <Icon name="chevron" className="chev size-4" />}

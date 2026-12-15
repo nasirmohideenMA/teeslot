@@ -104,7 +104,7 @@ insert into rounds(id,club_id,member_id,tee_set_id,played_on,holes,scores,marker
   from nrr,k,ts;
 
 -- Competitions: the secretaries and committee enter today's, the finished medal and the Open; a drawn one in four days.
-create temp table cs as select id,name,play_date d from competitions,k where club_id=cid;
+create temp table cs as select id,name,play_date d from competitions,k where club_id=cid and not real;
 create temp table sw as select e.id eid,e.member_id old,p.id pid,e.competition_id cid2 from p,k,lateral(select e.*from comp_entries e join cs on cs.id=e.competition_id
   where e.club_id=cid and e.status='entered'and e.member_id not in(select id from p)and(cs.d=t or cs.d=t-14 or cs.d=t+14 and p.adm)
   order by cs.id,e.created_at)e where false;
@@ -127,7 +127,7 @@ update league_results l set member_id=pid from sw,cs where cs.id=cid2 and l.memb
 -- secretaries near the top of the order of merit: swap their league place with a high one
 do $$declare x record;b record;a uuid;begin
   for x in select id,j from p where adm order by j loop
-    select l.* into b from league_results l join k on l.club_id=cid where l.points>0 and l.member_id not in(select id from p)order by l.points desc,l.id offset x.j*2 limit 1;
+    select l.* into b from league_results l join k on l.club_id=cid where l.points>0 and not l.real and l.member_id not in(select id from p)order by l.points desc,l.id offset x.j*2 limit 1;
     if b.id is null then continue;end if;
     select l.id into a from league_results l where l.club_id=b.club_id and l.event_name=b.event_name and l.played_on=b.played_on and l.member_id=x.id;
     if a is null then update league_results set member_id=x.id where id=b.id;
@@ -168,7 +168,7 @@ create temp table sp as select pg_temp.u()chg,p.id mid,p.acc,t-i d,it.name n,it.
   lateral(select name,price from charge_items where club_id=cid order by pg_temp.r(p.id||'it'||i||name)limit 1)it where p.adm or i<10;
 insert into ch select chg,acc,mid,'clubhouse','Clubhouse: '||n||case when q>1 then' × '||q else''end,pr*q,d,pg_temp.c(d,'13:00'),null from sp;
 create temp table er as select pg_temp.u()chg,e.id ev,e.title,e.event_date d,p.id mid,p.acc,e.price_member pm,e.price_family pf,
-  array(select f.id from members f where f.family_of=p.id)fm from p join events e on true,k where e.club_id=cid and e.event_date>=t and(p.adm or p.j%2=0)
+  array(select f.id from members f where f.family_of=p.id)fm from p join events e on true,k where e.club_id=cid and not e.real and e.event_date>=t and(p.adm or p.j%2=0)
   and not exists(select from event_rsvps r where r.event_id=e.id and r.member_id=p.id);
 insert into ch select chg,acc,mid,'event',title||', '||pg_temp.ds(d)||' ('||(1+cardinality(fm))||' people)',pm+pf*cardinality(fm),d,now()-interval'2 days',null from er where pm>0;
 create temp table cn as select*,case when kind='credit_note'then'CN/'else'INV/'end||pg_temp.fy(ca::date)ser from ch;
@@ -248,7 +248,8 @@ insert into member_requests(club_id,member_id,kind,details,status,handled_by,han
   from k,(values(801,'change','Please change my category to Senior.','open',1),(802,'change','New address: Kadri, Mangalore.','open',3),(803,'delete','Please remove my details; I have moved abroad.','open',2),(804,'change','Spelling of my name.','done',8))v(h,kind,d,st,ago);
 
 -- A fresh notice.
-insert into notices(club_id,title,body,pinned,expires_on,sent_to,created_by,created_at)select cid,'Course open after the rain','All 18 holes open. Buggies on paths only today.',false,t+2,'all',adm,now()-interval'5 hours'from k;
+insert into notices(club_id,title,body,pinned,expires_on,sent_to,created_by,created_at)select cid,'Course open after the rain','All 18 holes open. Buggies on paths only today.',false,t+2,'all',adm,now()-interval'5 hours'from k
+  where not exists(select from notices x where x.club_id=cid and x.real);
 
 -- Message outbox (test mode: kept in the app, never sent).
 insert into messages(club_id,member_id,phone,channel,kind,body,status,created_at)

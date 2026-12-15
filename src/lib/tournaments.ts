@@ -46,6 +46,24 @@ export type Competition = {
   results_published: boolean;
   entered: number;
   waiting: number;
+  paper_results: PaperSection[] | null;
+};
+
+/** Results typed from the club's own sheet: no hole-by-hole scores, so no leaderboard is worked out. */
+export type PaperSection = {
+  title: string;
+  award?: string; // heading of the last column, e.g. "Points" or "Ball sleeves"
+  rows: {
+    place: number;
+    name: string;
+    member_id?: string | null;
+    hcp?: number | null;
+    gross?: number | null;
+    net?: number | null;
+    points?: number | null;
+    note?: string | null; // e.g. "Back nine 22" for a tie
+    award?: number | string | null;
+  }[];
 };
 
 export type Entry = {
@@ -79,7 +97,7 @@ const compSelect = (where: ReturnType<ReturnType<typeof db>>, sql = db()) => sql
          c.visitor_fee, c.open, c.entries_open, to_char(c.start_time, 'HH24:MI') as start_time, c.interval_min, c.shotgun,
          c.start_tee, c.divisions, c.main_prize_first, c.seeding, c.sponsor_name, c.sponsor_logo is not null as has_logo,
          c.notes, c.block_id, c.draw_published_at is not null as draw_published,
-         c.results_published_at is not null as results_published,
+         c.results_published_at is not null as results_published, c.paper_results,
          (select count(*)::int from comp_entries e where e.competition_id = c.id and e.status = 'entered') as entered,
          (select count(*)::int from comp_entries e where e.competition_id = c.id and e.status = 'waitlist') as waiting
   from competitions c where ${where}

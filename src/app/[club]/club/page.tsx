@@ -148,9 +148,13 @@ async function MemberClub({
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-semibold">{event.title}</span>
                 <span className="num block truncate text-sm text-muted">
-                  {formatTime(event.start_time)}
-                  {event.venue ? ` · ${event.venue}` : ""}
-                  {event.capacity > 0 ? ` · ${Math.max(0, event.capacity - event.taken)} places left` : ""}
+                  {[
+                    event.start_time && formatTime(event.start_time),
+                    event.venue,
+                    event.capacity > 0 && `${Math.max(0, event.capacity - event.taken)} places left`,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
                 </span>
               </span>
             </Link>
