@@ -71,10 +71,14 @@ export async function handicapOf(clubId: string, memberId: string, tees?: Map<st
   return scoreHistory(rounds, t);
 }
 
-/** Every member's current index and number of confirmed rounds. */
-export async function clubIndexes(clubId: string) {
-  const tees = await teeMap(clubId);
-  const rows = (await roundSelect(db()`r.club_id = ${clubId} and r.status = 'confirmed'`)) as unknown as Round[];
+/** Every member's current index and number of confirmed rounds (or only these members', which is much lighter). */
+export async function clubIndexes(clubId: string, only?: string[]) {
+  if (only && !only.length) return new Map<string, { index: number | null; rounds: number; last: string }>();
+  const sql = db();
+  const [tees, rows] = await Promise.all([
+    teeMap(clubId),
+    roundSelect(sql`r.club_id = ${clubId} and r.status = 'confirmed' ${only ? sql`and r.member_id in ${sql(only)}` : sql``}`) as unknown as Promise<Round[]>,
+  ]);
   const by = new Map<string, Round[]>();
   for (const r of rows) by.set(r.member_id, [...(by.get(r.member_id) ?? []), r]);
   return new Map(
@@ -126,12 +130,15 @@ export type PlayingIndex = { index: number; from: "ghin" | "club"; lady: boolean
  * The index each member plays off for net scores, points and competitions: their official GHIN index
  * when the club uses it and the secretary has entered one, otherwise their club handicap.
  */
-export async function playingIndexes(clubId: string, source: "ghin" | "club"): Promise<Map<string, PlayingIndex>> {
+export async function playingIndexes(clubId: string, source: "ghin" | "club", only?: string[]): Promise<Map<string, PlayingIndex>> {
   const out = new Map<string, PlayingIndex>();
-  const ladies = new Set((await db()`select id from members where club_id = ${clubId} and lady`).map((r) => r.id as string));
-  for (const [id, h] of await clubIndexes(clubId)) if (h.index != null) out.set(id, { index: h.index, from: "club", lady: ladies.has(id) });
+  if (only && !only.length) return out;
+  const sql = db();
+  const just = only ? sql`and id in ${sql(only)}` : sql``;
+  const ladies = new Set((await sql`select id from members where club_id = ${clubId} and lady ${just}`).map((r) => r.id as string));
+  for (const [id, h] of await clubIndexes(clubId, only)) if (h.index != null) out.set(id, { index: h.index, from: "club", lady: ladies.has(id) });
   if (source === "ghin") {
-    const rows = await db()`select id, official_index::float8 as v from members where club_id = ${clubId} and official_index is not null`;
+    const rows = await sql`select id, official_index::float8 as v from members where club_id = ${clubId} and official_index is not null ${just}`;
     for (const r of rows) out.set(r.id as string, { index: r.v as number, from: "ghin", lady: ladies.has(r.id as string) });
   }
   return out;
