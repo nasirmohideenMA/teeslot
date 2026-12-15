@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { SearchBox, shownCount } from "@/components/ui/Search";
 import { requireMember } from "@/lib/data";
 import { db } from "@/lib/db";

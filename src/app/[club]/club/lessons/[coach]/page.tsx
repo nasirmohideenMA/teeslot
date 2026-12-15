@@ -1,5 +1,5 @@
 import Icon from "@/components/ui/Icon";
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { notFound } from "next/navigation";
 import { coachHours, coachLessons, getCoach, requireClubUser } from "@/lib/extras-data";
 import { bookLesson } from "@/lib/extras-actions";

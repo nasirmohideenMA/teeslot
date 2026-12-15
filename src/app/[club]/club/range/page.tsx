@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { requireMember } from "@/lib/data";
 import { clubExtras, myRange, rangeDay } from "@/lib/extras-data";
 import { bookRange, cancelRange } from "@/lib/extras-actions";

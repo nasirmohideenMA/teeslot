@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import type { Charge, Payment } from "@/lib/ledger";
 import { formatMoney } from "@/lib/billing";
 

@@ -1,5 +1,5 @@
 import BackLink from "@/components/ui/BackLink";
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { requireMember } from "@/lib/data";
 import { applications, membershipSettings } from "@/lib/membership-data";
 import { statusText } from "@/lib/membership";

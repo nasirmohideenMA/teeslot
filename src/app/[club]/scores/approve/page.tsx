@@ -1,5 +1,5 @@
 import BackLink from "@/components/ui/BackLink";
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { requirePermission } from "@/lib/data";
 import { roundsForApproval, teeMap } from "@/lib/scores";
 import { approveRound } from "@/lib/score-actions";

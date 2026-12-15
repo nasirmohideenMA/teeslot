@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { redirect } from "next/navigation";
 import { myBookings, requireMember } from "@/lib/data";
 import { minutesUntil } from "@/lib/rules";

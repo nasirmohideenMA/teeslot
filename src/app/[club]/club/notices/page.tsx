@@ -1,5 +1,5 @@
 import Icon from "@/components/ui/Icon";
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { db } from "@/lib/db";
 import { requireMember } from "@/lib/data";
 import { can } from "@/lib/permissions";

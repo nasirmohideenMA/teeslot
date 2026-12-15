@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { agreeHole, fetchCard, finishGroup, leaveGroup, saveHoleScores } from "@/lib/play-actions";
@@ -10,7 +10,7 @@ import { groupReady, toParText, type HoleScore } from "@/lib/play";
 import ScoreMark, { resultName } from "./ScoreMark";
 import { cardTotals } from "@/lib/card-score";
 
-const POLL_MS = 5000;
+const POLL_MS = 15000;
 type Row = { playerId: string; strokes: number | null; putts: number | null; assumed?: boolean };
 type Pending = { groupId: string; hole: number; rows: Row[] };
 

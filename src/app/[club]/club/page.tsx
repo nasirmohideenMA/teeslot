@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { LinkRow, RowGroup } from "@/components/ui/Rows";
 import Icon, { type IconName } from "@/components/ui/Icon";
 import { coachOf, listNotices, requireClubUser } from "@/lib/extras-data";

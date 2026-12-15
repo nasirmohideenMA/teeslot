@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { requirePermission } from "@/lib/data";
 import { db } from "@/lib/db";
 import { formatMoney } from "@/lib/billing";

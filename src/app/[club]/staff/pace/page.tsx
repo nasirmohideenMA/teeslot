@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { requirePermission } from "@/lib/data";
 import { courseHoles } from "@/lib/course-data";
 import { paceBoard } from "@/lib/pace-data";

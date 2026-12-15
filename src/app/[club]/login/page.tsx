@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { currentMember } from "@/lib/data";
 import { otpMode } from "@/lib/otp";
 import LoginForm from "@/components/LoginForm";
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { currentVisitor } from "@/lib/extras-data";
 
 export default async function LoginPage({ params }: { params: Promise<{ club: string }> }) {

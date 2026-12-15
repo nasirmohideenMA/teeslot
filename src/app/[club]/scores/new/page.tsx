@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { clubMembers, getBooking, requireMember } from "@/lib/data";
 import { teeSets } from "@/lib/scores";
 import ScoreForm from "@/components/scores/ScoreForm";

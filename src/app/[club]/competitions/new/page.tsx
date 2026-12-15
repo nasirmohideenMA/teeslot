@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { requirePermission } from "@/lib/data";
 import { teeSets } from "@/lib/scores";
 import CompetitionForm from "@/components/competitions/CompetitionForm";

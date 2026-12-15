@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import Icon from "@/components/ui/Icon";
 import { notFound } from "next/navigation";
 import { requireMember } from "@/lib/data";

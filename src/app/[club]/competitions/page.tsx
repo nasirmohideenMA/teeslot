@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { requireMember } from "@/lib/data";
 import { can } from "@/lib/permissions";
 import { listCompetitions, rupees, type Competition } from "@/lib/tournaments";

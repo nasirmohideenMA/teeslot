@@ -1,5 +1,5 @@
 import ScoreMark from "@/components/play/ScoreMark";
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { formatDate } from "@/lib/time";
 import { formatIndex, type ScoredRound } from "@/lib/handicap";
 

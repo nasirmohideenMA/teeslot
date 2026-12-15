@@ -4,7 +4,7 @@ import { razorpayEnabled } from "@/lib/razorpay";
 import BalanceCard from "@/components/billing/BalanceCard";
 import Statement from "@/components/billing/Statement";
 import PayOnline from "@/components/billing/PayOnline";
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { LinkRow, PageHead } from "@/components/ui/Rows";
 import { sponsorRequests } from "@/lib/membership-data";
 

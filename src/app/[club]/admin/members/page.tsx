@@ -5,7 +5,7 @@ import MemberImport from "@/components/MemberImport";
 import Fold from "@/components/ui/Fold";
 import { LinkRow, PageHead } from "@/components/ui/Rows";
 import { MoreLink, SearchBox, shownCount } from "@/components/ui/Search";
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 
 /** Members and staff: search, add or update from Excel, deactivate, staff permissions. */
 export default async function MembersAdmin({

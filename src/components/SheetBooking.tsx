@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { useActionState, useState, useTransition } from "react";
 import { cancelBooking, moveBooking, setCheckedIn } from "@/lib/actions";
 import { setNoShow, setPlayerArrived } from "@/lib/booking-actions";

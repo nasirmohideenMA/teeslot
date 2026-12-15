@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { listCoaches, myLessons, requireClubUser } from "@/lib/extras-data";
 import { cancelLesson } from "@/lib/extras-actions";
 import { lessonCancel } from "@/lib/extras";

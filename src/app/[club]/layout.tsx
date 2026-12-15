@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { currentMember, getClub, needsConsent } from "@/lib/data";
 import { signOut } from "@/lib/actions";
 import { AppNav, SubTabs, type Tab } from "@/components/ui/AppNav";

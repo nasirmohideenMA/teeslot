@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { clubMembers, requirePermission } from "@/lib/data";

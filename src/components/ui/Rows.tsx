@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import Icon, { type IconName } from "./Icon";
 
 /** One tappable row in a list: icon, a short title, an optional key fact on the right. */

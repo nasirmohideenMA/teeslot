@@ -1,5 +1,5 @@
 /** Book a tee time: pick a day, a start hole and a time. Reached from Club and from Home. */
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { requireMember, dayBookings, dayBlocks } from "@/lib/data";
 import { bookableDates, blockFor, minutesUntil, slotTimes } from "@/lib/rules";
 import { formatDate, formatTime } from "@/lib/time";

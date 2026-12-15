@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { redirect } from "next/navigation";
 import { can } from "@/lib/permissions";
 import { canRunCoach, coachHours, coachLessons, coachOf, getCoach, listBatches, requireClubUser } from "@/lib/extras-data";

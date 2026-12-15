@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import Icon, { type IconName } from "@/components/ui/Icon";
 
 export type Tile = { href: string; title: string; icon: IconName; badge?: number | null };

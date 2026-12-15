@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { requireMember } from "@/lib/data";
 import { courseHeights } from "@/lib/course-data";
 import { courseWeather } from "@/lib/weather-data";

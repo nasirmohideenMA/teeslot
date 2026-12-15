@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { requirePermission } from "@/lib/data";
 import { daySheet } from "@/lib/booking-data";
 import { formatDate, formatTime, isDay } from "@/lib/time";

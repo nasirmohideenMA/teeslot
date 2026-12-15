@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { requireMember } from "@/lib/data";
 import { sponsoredBy } from "@/lib/membership-data";
 import { statusText } from "@/lib/membership";

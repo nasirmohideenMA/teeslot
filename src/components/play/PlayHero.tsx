@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { toParText } from "@/lib/play";
 
 /** My golf: one big Play button, or "Carry on" when the member's group has a round under way. */

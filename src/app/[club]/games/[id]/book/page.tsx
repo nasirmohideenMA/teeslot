@@ -1,5 +1,5 @@
 import Icon from "@/components/ui/Icon";
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { notFound } from "next/navigation";
 import { dayBlocks, dayBookings, requireMember } from "@/lib/data";
 import { getGame } from "@/lib/games-data";
