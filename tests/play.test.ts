@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cardComplete, confirmerFor, groupReady, resolveHole, nextInRound, playOrder, puttsFor, running, startChoices, toParText, trend, type PlaySetup } from "../src/lib/play";
+import { atTurn, carryOn, cardComplete, confirmerFor, groupReady, holesFor, roundFor, resolveHole, nextInRound, playOrder, puttsFor, running, startChoices, toParText, trend, type PlaySetup } from "../src/lib/play";
 import { cardTotals } from "../src/lib/card-score";
 
 const setup = (o: Partial<PlaySetup>): PlaySetup => ({ tee: "t", holes: 18, nine: 1, start: 1, players: [], ...o });
@@ -109,4 +109,50 @@ test("card totals: gross, net and Stableford points from the course handicap", (
   assert.equal(g.gross, 5);
   assert.equal(g.net, null);
   assert.equal(g.points, null);
+});
+
+const ok = (strokes = 4) => ({ state: "ok" as const, strokes, putts: null });
+const holesOf = (list: number[]) => Object.fromEntries(list.map((h) => [h, ok()]));
+
+test("a player who joins part way round only has holes from where they joined", () => {
+  const order = playOrder(setup({ start: 3 }));
+  assert.deepEqual(holesFor(order, null), order);
+  assert.deepEqual(holesFor(order, 3), order);
+  assert.deepEqual(holesFor(order, 17), [17, 18, 1, 2]);
+  assert.deepEqual(holesFor(order.slice(0, 9), 14), []); // joined after the round ended at nine
+  const early = { holes: holesOf(order) };
+  const late = { holes: holesOf([17, 18, 1, 2]), fromHole: 17 };
+  assert.equal(groupReady(order, [early, late]).ready, true);
+  assert.equal(groupReady(order, [early, { ...late, fromHole: 16 }]).missing, 1);
+  // Carry on goes to the next hole someone still needs, not back to the late joiner's first holes.
+  const mid = { memberId: "a", holes: holesOf(order.slice(0, 15)) }; // through hole 17
+  assert.equal(carryOn({ order, players: [mid, { memberId: "b", holes: holesOf([17]), fromHole: 17 }] }, "a", null).next, 18);
+});
+
+test("only all 18 or a full front or back nine makes a handicap round", () => {
+  const range = (a: number, b: number) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
+  assert.deepEqual(roundFor(range(1, 18)), { holes: 18, start: 1 });
+  assert.deepEqual(roundFor(range(1, 9)), { holes: 9, start: 1 });
+  assert.deepEqual(roundFor(range(5, 18)), { holes: 9, start: 10 }); // joined on 5: back nine counts
+  assert.equal(roundFor(range(3, 11)), null); // started on 3, stopped after nine
+  assert.equal(roundFor([15, 16, 17, 18, 1, 2]), null);
+});
+
+test("the turn: an 18-hole card with nine holes in asks once", () => {
+  const order = playOrder(setup({ start: 1 }));
+  const card = (o: Partial<Parameters<typeof atTurn>[0]> = {}) => ({
+    holes: 18,
+    order,
+    endedAfter: null,
+    turnAnswered: false,
+    players: [{ holes: holesOf(range9) }, { holes: holesOf([5, 6, 7, 8, 9]), fromHole: 5 }],
+    ...o,
+  });
+  const range9 = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+  assert.equal(atTurn(card()), true);
+  assert.equal(atTurn(card({ turnAnswered: true })), false);
+  assert.equal(atTurn(card({ endedAfter: 9, order: order.slice(0, 9) })), false);
+  assert.equal(atTurn(card({ holes: 9, order: order.slice(0, 9) })), false);
+  assert.equal(atTurn(card({ players: [{ holes: holesOf(range9.slice(0, 8)) }] })), false);
+  assert.equal(atTurn(card({ players: [{ holes: holesOf(range9) }, { holes: {}, fromHole: 12 }] })), true);
 });

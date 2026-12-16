@@ -123,17 +123,53 @@ export function resolveHole(all: Entry[]): HoleScore {
   return { state: "ok", strokes: distinct[0], putts: latest.putts ?? entries.find((e) => e.putts != null)?.putts ?? null };
 }
 
-/** The card is ready to finish when every player has an agreed score on every hole of the round. */
-export function groupReady(order: number[], players: { holes: Record<number, HoleScore> }[]) {
+/** The holes a player has to score: all of the round, or from the hole they joined on. */
+export function holesFor(order: number[], fromHole?: number | null): number[] {
+  if (fromHole == null) return order;
+  const at = order.indexOf(fromHole);
+  return at < 0 ? [] : order.slice(at); // joined after the holes the round ended on
+}
+
+/** The card is ready to finish when every player has an agreed score on every hole they played. */
+export function groupReady(order: number[], players: { holes: Record<number, HoleScore>; fromHole?: number | null }[]) {
   let flagged = 0;
   let missing = 0;
   for (const p of players)
-    for (const h of order) {
+    for (const h of holesFor(order, p.fromHole)) {
       const s = p.holes[h]?.state ?? "empty";
       if (s === "flagged") flagged++;
       else if (s === "empty") missing++;
     }
   return { ready: flagged === 0 && missing === 0, flagged, missing };
+}
+
+/**
+ * The handicap round a player's holes make: all 18, else a full front or back nine (WHS 9-hole score).
+ * Anything less (joined late, or finished after nine holes that aren't the front or back nine) shows
+ * on the card but doesn't count.
+ */
+export function roundFor(played: number[]): { holes: 9 | 18; start: 1 | 10 } | null {
+  const has = (from: number) => Array.from({ length: 9 }, (_, i) => from + i).every((h) => played.includes(h));
+  if (has(1) && has(10)) return { holes: 18, start: 1 };
+  if (has(1)) return { holes: 9, start: 1 };
+  if (has(10)) return { holes: 9, start: 10 };
+  return null;
+}
+
+/**
+ * An 18-hole card at the turn: nine holes played and every player's scores in for them,
+ * and nobody has said yet whether to play on or finish.
+ */
+export function atTurn(card: {
+  holes: number;
+  order: number[];
+  endedAfter: number | null;
+  turnAnswered: boolean;
+  players: { holes: Record<number, HoleScore>; fromHole?: number | null }[];
+}) {
+  if (card.holes !== 18 || card.endedAfter || card.turnAnswered || card.order.length < 18) return false;
+  const nine = card.order.slice(0, 9);
+  return card.players.every((p) => holesFor(card.order, p.fromHole).filter((h) => nine.includes(h)).every((h) => p.holes[h]?.state === "ok"));
 }
 
 /** Who confirms a member's round from a group card: any other member in the group; none means the secretary. */
@@ -144,11 +180,13 @@ export function confirmerFor(memberId: string, groupMembers: string[], scorer: s
 
 /** For "Carry on playing": the next hole without everyone's score, and my running score. */
 export function carryOn(
-  card: { order: number[]; players: { memberId: string | null; holes: Record<number, HoleScore> }[] },
+  card: { order: number[]; players: { memberId: string | null; holes: Record<number, HoleScore>; fromHole?: number | null }[] },
   memberId: string,
   par: number[] | null,
 ) {
-  const next = card.order.find((h) => card.players.some((p) => (p.holes[h]?.state ?? "empty") !== "ok")) ?? card.order[card.order.length - 1];
+  const next =
+    card.order.find((h) => card.players.some((p) => holesFor(card.order, p.fromHole).includes(h) && (p.holes[h]?.state ?? "empty") !== "ok")) ??
+    card.order[card.order.length - 1];
   const me = card.players.find((p) => p.memberId === memberId);
   const scores: Record<string, number> = {};
   for (const h of card.order) {
