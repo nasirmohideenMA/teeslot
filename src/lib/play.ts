@@ -123,17 +123,31 @@ export function resolveHole(all: Entry[]): HoleScore {
   return { state: "ok", strokes: distinct[0], putts: latest.putts ?? entries.find((e) => e.putts != null)?.putts ?? null };
 }
 
-/** The card is ready to finish when every player has an agreed score on every hole of the round. */
-export function groupReady(order: number[], players: { holes: Record<number, HoleScore> }[]) {
+/** A hole still holding up the finish: someone has no score on it, or two different scores. */
+export type Gap = { hole: number; playerId?: string; name?: string; kind: "missing" | "flagged" };
+
+/**
+ * The card is ready to finish when every member has an agreed score on every hole of the round.
+ * Guests' scores don't count, so a gap on a guest's line doesn't hold the round up.
+ * `gaps` lists what is left, in the order the holes are played.
+ */
+export function groupReady(
+  order: number[],
+  players: { id?: string; name?: string; memberId?: string | null; holes: Record<number, HoleScore> }[],
+) {
   let flagged = 0;
   let missing = 0;
-  for (const p of players)
-    for (const h of order) {
+  const gaps: Gap[] = [];
+  for (const h of order)
+    for (const p of players) {
+      if (p.memberId === null) continue; // a guest
       const s = p.holes[h]?.state ?? "empty";
+      if (s === "ok") continue;
       if (s === "flagged") flagged++;
-      else if (s === "empty") missing++;
+      else missing++;
+      gaps.push({ hole: h, playerId: p.id, name: p.name, kind: s === "flagged" ? "flagged" : "missing" });
     }
-  return { ready: flagged === 0 && missing === 0, flagged, missing };
+  return { ready: flagged === 0 && missing === 0, flagged, missing, gaps };
 }
 
 /** Who confirms a member's round from a group card: any other member in the group; none means the secretary. */

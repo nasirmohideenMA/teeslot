@@ -81,7 +81,12 @@ test("a par someone left untouched gives way to a real entry, without a flag", (
 test("group card finishes only when every hole is in and agreed", () => {
   const ok = { state: "ok", strokes: 4, putts: 2 } as const;
   const order = [1, 2];
-  assert.deepEqual(groupReady(order, [{ holes: { 1: ok, 2: ok } }]), { ready: true, flagged: 0, missing: 0 });
+  assert.deepEqual(groupReady(order, [{ holes: { 1: ok, 2: ok } }]), { ready: true, flagged: 0, missing: 0, gaps: [] });
+  // A guest with no score on a hole doesn't hold up the finish; a member does, and the gap says where.
+  const guestGap = groupReady(order, [{ memberId: "m1", holes: { 1: ok, 2: ok } }, { memberId: null, holes: { 1: ok } }]);
+  assert.equal(guestGap.ready, true);
+  const memberGap = groupReady(order, [{ id: "p1", name: "Ravi", memberId: "m1", holes: { 1: ok } }]);
+  assert.deepEqual(memberGap.gaps, [{ hole: 2, playerId: "p1", name: "Ravi", kind: "missing" }]);
   assert.equal(groupReady(order, [{ holes: { 1: ok } }]).missing, 1);
   assert.equal(groupReady(order, [{ holes: { 1: ok, 2: { state: "flagged", options: [] } } }]).ready, false);
 });
