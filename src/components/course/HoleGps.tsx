@@ -382,10 +382,11 @@ export default function HoleGps({
             <span className="text-[10px] font-semibold tracking-wider text-brand uppercase">Middle · {unit}</span>
           </div>
           <EdgeRow label="Front" m={dist.front} unit={unit} />
-          {plays && Math.abs(plays.metres - (dist.middle ?? 0)) >= 0.9144 && (
+          {/* Always shown (Nasir's ask): on a still, level, standard day it is simply the middle distance. */}
+          {dist.middle != null && (
             <div className="mt-2 border-t border-line pt-1.5" data-testid="plays-like">
               <span className="block text-[10px] font-semibold tracking-wider text-muted uppercase">Plays like</span>
-              <span className="num text-[1.375rem] leading-tight font-bold text-ink">{formatDistance(plays.metres, unit).split(" ")[0]}</span>
+              <span className="num text-[1.375rem] leading-tight font-bold text-ink">{formatDistance(plays?.metres ?? dist.middle, unit).split(" ")[0]}</span>
             </div>
           )}
           {nextClub && <NextClub club={nextClub} />}
@@ -817,16 +818,17 @@ function HoleMapView({
         // Each arc only as wide as that club's shots spread (widest for the driver, narrowest for the wedges), so
         // together they form a cone from where the player stands.
         const half = (c: { metres: number; spread: number }) => (Math.atan2(c.spread, c.metres) * 180) / Math.PI;
-        reach.forEach((c) => {
+        const drawArc = (c: { metres: number; spread: number }, layer: Leaflet.LayerGroup) => {
           const h = half(c);
           const arc: [number, number][] = [];
           for (let i = 0; i <= 16; i++) arc.push(ll(offset(origin, b - h + (2 * h * i) / 16, c.metres)));
-          L.polyline(arc, { color: "#111", weight: 6, opacity: 0.35, interactive: false }).addTo(g);
-          L.polyline(arc, { color: "#fde68a", weight: 3, opacity: 0.95, interactive: false }).addTo(g);
-        });
-        // A big club name (Dr, 3W, 5i) just past one end of each arc, alternating sides so neighbours never overlap.
-        // Placed by screen position, again after every pan or zoom, clear of the floating boxes, the strip, the shot
-        // labels on the line of play and each other.
+          L.polyline(arc, { color: "#111", weight: 6, opacity: 0.35, interactive: false }).addTo(layer);
+          L.polyline(arc, { color: "#fde68a", weight: 3, opacity: 0.95, interactive: false }).addTo(layer);
+        };
+        // Each arc with a big club name (Dr, 3W, 5i) just past one end, alternating sides. Placed by screen position,
+        // again after every pan or zoom, clear of the floating boxes, the strip, the shot labels and each other. When
+        // the arcs sit too close to name them all (a long hole seen whole), an arc whose name can't fit is left out
+        // until the player zooms in: a few clear arcs beat a pile of overlapping ones.
         const tags = L.layerGroup().addTo(g);
         type Box = { x0: number; y0: number; x1: number; y1: number };
         const hits = (a: Box, b: Box) => a.x0 < b.x1 + 4 && b.x0 < a.x1 + 4 && a.y0 < b.y1 + 4 && b.y0 < a.y1 + 4;
@@ -844,19 +846,24 @@ function HoleMapView({
               const h = half(c) + 1;
               const name = clubShort(c.name);
               const w = 28 + 12 * name.length; // about the pill's width on screen
-              const at = (side: "left" | "right") => {
-                const q = offset(origin, side === "left" ? b - h : b + h, c.metres);
-                const pt = map.latLngToContainerPoint(ll(q));
+              // Candidate spots: just past either end of the arc, then further out sideways when arcs sit close
+              // together (long holes, zoomed out), so no label ever lands on another.
+              const at = (side: "left" | "right", k: number, dy: number) => {
+                const end = map.latLngToContainerPoint(ll(offset(origin, side === "left" ? b - h : b + h, c.metres)));
+                const shift = k * (w + 6) * (side === "left" ? -1 : 1);
+                const pt = L.point(end.x + shift, end.y + dy);
                 const x0 = side === "left" ? pt.x - 4 - w : pt.x + 4;
-                return { q, side, box: { x0, x1: x0 + w, y0: pt.y - 15, y1: pt.y + 15 } };
+                return { q: map.containerPointToLatLng(pt), side, box: { x0, x1: x0 + w, y0: pt.y - 15, y1: pt.y + 15 } };
               };
               const bad = (o: ReturnType<typeof at>) =>
                 taken.filter((t) => hits(o.box, t)).length + (o.box.x0 < 6 || o.box.x1 > size.x - 6 || o.box.y0 < 125 ? 5 : 0);
-              const first = at(i % 2 ? "right" : "left");
-              const other = at(i % 2 ? "left" : "right");
-              const pick = bad(first) <= bad(other) ? first : other;
+              const sides: ("left" | "right")[] = i % 2 ? ["right", "left"] : ["left", "right"];
+              const tries = [0, 1].flatMap((k) => [0, -12, 12].flatMap((dy) => sides.map((sd) => at(sd, k, dy))));
+              const pick = tries.find((o) => bad(o) === 0);
+              if (!pick) return;
               taken.push(pick.box);
-              L.marker(ll(pick.q), { icon: clubTag(L, name, pick.side), interactive: false, keyboard: false, zIndexOffset: 200 }).addTo(tags);
+              drawArc(c, tags);
+              L.marker(pick.q, { icon: clubTag(L, name, pick.side), interactive: false, keyboard: false, zIndexOffset: 200 }).addTo(tags);
             });
           } catch {
             tags.clearLayers();
