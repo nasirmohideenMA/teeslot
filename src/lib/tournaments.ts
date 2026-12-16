@@ -54,7 +54,7 @@ export type PaperSection = {
   title: string;
   award?: string; // heading of the last column, e.g. "Points" or "Ball sleeves"
   rows: {
-    place: number;
+    place: number | string; // "T3" for a tie, "WD" for a withdrawal
     name: string;
     member_id?: string | null;
     hcp?: number | null;
