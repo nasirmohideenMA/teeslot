@@ -7,6 +7,7 @@ import {
   gpsBars,
   groupAhead,
   reachClubs,
+  clubSpread,
   inReach,
   greenFromMiddle,
   clubFromBag,
@@ -414,6 +415,13 @@ test("reach arcs follow the distance left: long clubs from the tee, short ones n
   assert.deepEqual(reachClubs(bag, y(400)).map((c) => c.name), ["Driver", "3 wood", "4 hybrid", "5 iron", "6 iron", "7 iron"]);
   // 150 yd left: nothing that flies more than 10 yd past the green.
   assert.deepEqual(reachClubs(bag, y(150)).map((c) => c.name), ["7 iron", "8 iron", "9 iron", "Pitching", "Sand", "Lob"]);
+  // Driver spread from Broadie's amateur study: about 5.5° for an 8 handicap, 7.9° for a 28 (both within 0.3°).
+  const deg = (m: number, at: number) => (Math.atan(m / at) * 180) / Math.PI;
+  near(deg(clubSpread("Driver", 200, 8), 200), 5.5, 0.3);
+  near(deg(clubSpread("Driver", 200, 28), 200), 7.9, 0.3);
+  // The driver spreads well beyond the 3 wood at their own distances, and a scratch player far less than a 24.
+  assert.ok(clubSpread("Driver", y(230)) > 1.3 * clubSpread("3 wood", y(210)));
+  assert.ok(clubSpread("7 iron", y(150), 24) > 1.4 * clubSpread("7 iron", y(150), 0));
   // Coned: each arc as wide as that club spreads, the driver widest and the wedges narrowest.
   const spread = reachClubs(bag, y(400)).map((c) => c.spread);
   assert.ok(spread.every((v, i) => i === 0 || v <= spread[i - 1]));

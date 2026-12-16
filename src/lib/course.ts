@@ -454,31 +454,42 @@ export function clubShort(name: string): string {
 }
 
 /**
- * How far left or right a typical club golfer's shots finish, in yards either side of the target line: widest for
- * the driver, narrowest for the wedges. Used to draw each reach arc only as wide as that club spreads, so together
- * the arcs form a cone from where the player stands.
+ * How much a club's shots spread sideways compared with the driver's, as an angle. The driver curves most: its low
+ * loft and backspin let the same open or closed face bend the ball far more (a fade or draw), and the longer shaft
+ * makes the face harder to square. Each step down in length and up in loft spreads less, wedges least.
  */
-export function clubSpreadYards(name: string): number {
-  if (name === "Driver" || name === "Mini driver") return 30;
+export function clubSpreadFactor(name: string): number {
+  if (name === "Driver") return 1;
+  if (name === "Mini driver") return 0.9;
   const kind = CLUB_LIST.find((c) => c.name === name)?.kind;
-  if (kind === "Woods") return 26;
-  if (kind === "Hybrids") return 22;
-  if (kind === "Wedges" || name === "Chipper") return 11;
-  const iron = /^(\d+) iron$/.exec(name);
-  if (iron) {
-    const n = Number(iron[1]);
-    return n <= 4 ? 21 : n <= 6 ? 19 : n === 7 ? 17 : 14;
-  }
-  return 18;
+  const n = Number(/^(\d+)/.exec(name)?.[1] ?? NaN);
+  if (kind === "Woods") return n <= 3 ? 0.8 : n <= 5 ? 0.76 : 0.72;
+  if (kind === "Hybrids") return 0.7;
+  if (kind === "Wedges" || name === "Chipper") return 0.55;
+  if (/ iron$/.test(name)) return n <= 4 ? 0.72 : n <= 6 ? 0.68 : n === 7 ? 0.64 : 0.6;
+  return 0.65;
+}
+
+/**
+ * How far either side of the target line a player's shots with a club usually finish (about two shots in three
+ * inside), in metres at the given carry. Based on Mark Broadie's shot-pattern study of amateur golfers (Columbia
+ * Business School, 2009): driver direction spread of 5.5° for an "80 golfer" and 7.9° for a "100 golfer", that is
+ * about 4.5° plus 0.12° per handicap stroke; other clubs scale down by clubSpreadFactor. Unknown handicap: 18.
+ */
+export function clubSpread(name: string, metres: number, handicap: number | null = null): number {
+  const h = handicap != null && Number.isFinite(handicap) ? Math.max(0, Math.min(36, handicap)) : 18;
+  const deg = (4.5 + 0.12 * h) * clubSpreadFactor(name);
+  return Math.tan((deg * Math.PI) / 180) * metres;
 }
 
 /**
  * Clubs to draw as reach arcs from where the player stands, changing with the distance left: the longest clubs in the
  * bag that don't fly more than 10 yards past the green, at most `max` of them (seven, so from the tee of a long hole
  * it runs from the driver down to about the 7 iron; near the green, the short irons and wedges). Clubs under 30 yards
- * are left out. `spread` is how far either side of the line that club's shots finish, in metres.
+ * are left out. `spread` is how far either side of the line that club's shots usually finish, in metres, for
+ * the player's handicap (see clubSpread).
  */
-export function reachClubs(bag: BagClub[], toGreen: number | null, max = 7): { name: string; metres: number; spread: number }[] {
+export function reachClubs(bag: BagClub[], toGreen: number | null, max = 7, handicap: number | null = null): { name: string; metres: number; spread: number }[] {
   if (toGreen == null || !Number.isFinite(toGreen)) return [];
   const limit = toGreen / 0.9144 + 10;
   const clubs = bag.filter((c) => c.inBag && c.name !== "Putter" && c.yards >= 30 && c.yards <= limit).sort((a, b) => b.yards - a.yards);
@@ -488,7 +499,7 @@ export function reachClubs(bag: BagClub[], toGreen: number | null, max = 7): { n
   const list = clubs[0]?.name === "Driver" && seven ? clubs.filter((c) => c.yards >= seven) : clubs;
   return list
     .slice(0, max)
-    .map((c) => ({ name: c.name, metres: c.yards * 0.9144, spread: clubSpreadYards(c.name) * 0.9144 }));
+    .map((c) => ({ name: c.name, metres: c.yards * 0.9144, spread: clubSpread(c.name, c.yards * 0.9144, handicap) }));
 }
 
 /** The club for a distance, for a player whose 7 iron carries `sevenIron` yards and who carries the standard bag. */
