@@ -454,18 +454,41 @@ export function clubShort(name: string): string {
 }
 
 /**
- * Clubs to draw as reach arcs from where the player stands, changing with the distance left: the longest clubs in the
- * bag that don't fly more than 10 yards past the green, at most `max` of them. From the tee of a long hole that is
- * the driver, woods, hybrids and long irons; near the green, the short irons and wedges. Clubs under 30 yards are left out.
+ * How far left or right a typical club golfer's shots finish, in yards either side of the target line: widest for
+ * the driver, narrowest for the wedges. Used to draw each reach arc only as wide as that club spreads, so together
+ * the arcs form a cone from where the player stands.
  */
-export function reachClubs(bag: BagClub[], toGreen: number | null, max = 6): { name: string; metres: number }[] {
+export function clubSpreadYards(name: string): number {
+  if (name === "Driver" || name === "Mini driver") return 30;
+  const kind = CLUB_LIST.find((c) => c.name === name)?.kind;
+  if (kind === "Woods") return 26;
+  if (kind === "Hybrids") return 22;
+  if (kind === "Wedges" || name === "Chipper") return 11;
+  const iron = /^(\d+) iron$/.exec(name);
+  if (iron) {
+    const n = Number(iron[1]);
+    return n <= 4 ? 21 : n <= 6 ? 19 : n === 7 ? 17 : 14;
+  }
+  return 18;
+}
+
+/**
+ * Clubs to draw as reach arcs from where the player stands, changing with the distance left: the longest clubs in the
+ * bag that don't fly more than 10 yards past the green, at most `max` of them (seven, so from the tee of a long hole
+ * it runs from the driver down to about the 7 iron; near the green, the short irons and wedges). Clubs under 30 yards
+ * are left out. `spread` is how far either side of the line that club's shots finish, in metres.
+ */
+export function reachClubs(bag: BagClub[], toGreen: number | null, max = 7): { name: string; metres: number; spread: number }[] {
   if (toGreen == null || !Number.isFinite(toGreen)) return [];
   const limit = toGreen / 0.9144 + 10;
-  return bag
-    .filter((c) => c.inBag && c.name !== "Putter" && c.yards >= 30 && c.yards <= limit)
-    .sort((a, b) => b.yards - a.yards)
+  const clubs = bag.filter((c) => c.inBag && c.name !== "Putter" && c.yards >= 30 && c.yards <= limit).sort((a, b) => b.yards - a.yards);
+  // When the driver is in reach (a tee shot on a long hole), stop at the 7 iron: that is what a player checks to
+  // stay clear of trouble off the tee.
+  const seven = bag.find((c) => c.inBag && c.name === "7 iron")?.yards;
+  const list = clubs[0]?.name === "Driver" && seven ? clubs.filter((c) => c.yards >= seven) : clubs;
+  return list
     .slice(0, max)
-    .map((c) => ({ name: c.name, metres: c.yards * 0.9144 }));
+    .map((c) => ({ name: c.name, metres: c.yards * 0.9144, spread: clubSpreadYards(c.name) * 0.9144 }));
 }
 
 /** The club for a distance, for a player whose 7 iron carries `sevenIron` yards and who carries the standard bag. */
@@ -491,7 +514,46 @@ export function heightAt(g: HeightGrid | null | undefined, p: LatLng | null | un
 }
 
 /** Forecast wind for the course: speed in km/h and the compass direction it blows FROM, in degrees. */
-export type Wind = { kmh: number; fromDeg: number };
+/**
+ * Forecast weather at the course: wind, and the air (temperature, humidity, sea-level pressure) when the forecast
+ * has them. Plays-like uses all of it.
+ */
+export type Wind = { kmh: number; fromDeg: number; tempC?: number | null; humidity?: number | null; pressureHpa?: number | null };
+
+/**
+ * Carries in a player's bag are taken as standard-day numbers: sea level, 25°C, 60% humidity, normal pressure.
+ * Thinner air (hotter, higher, more humid, lower pressure) lets the ball fly further, thicker air shorter.
+ */
+export const BASE_AIR = { tempC: 25, humidity: 60, pressureHpa: 1013.25, altitude: 0 };
+
+/** Air density in kg/m³ from temperature, relative humidity, sea-level pressure and height above the sea. */
+export function airDensity(tempC: number, humidity: number, pressureHpa: number, altitude: number): number {
+  const T = tempC + 273.15;
+  const p = pressureHpa * Math.exp(-altitude / 8434) * 100; // Pa at the course
+  const sat = 610.78 * Math.pow(10, (7.5 * tempC) / (tempC + 237.3)); // Pa, water vapour at saturation
+  const vapour = (Math.max(0, Math.min(100, humidity)) / 100) * sat;
+  return (p - vapour) / (287.05 * T) + vapour / (461.5 * T);
+}
+
+/**
+ * How much the air changes a shot, in metres (+ plays longer in thick air). A ball's carry changes by about a third
+ * of the change in air density, a little more for a driver than a wedge (launch-monitor studies: about 1.1% per
+ * 300 m of height, and under 2 yards per 10°C on a mid iron). Missing readings count as the standard day. Capped at 12%.
+ */
+export function airEffect(metres: number, air: { tempC?: number | null; humidity?: number | null; pressureHpa?: number | null } | null | undefined, altitude: number | null | undefined): number {
+  if (metres <= 0) return 0;
+  const ok = (v: number | null | undefined, lo: number, hi: number, d: number) => (v != null && Number.isFinite(v) && v >= lo && v <= hi ? v : d);
+  const t = ok(air?.tempC, -10, 50, BASE_AIR.tempC);
+  const h = ok(air?.humidity, 0, 100, BASE_AIR.humidity);
+  const pr = ok(air?.pressureHpa, 950, 1060, BASE_AIR.pressureHpa);
+  const alt = ok(altitude, -100, 4000, BASE_AIR.altitude);
+  const ref = airDensity(BASE_AIR.tempC, BASE_AIR.humidity, BASE_AIR.pressureHpa, BASE_AIR.altitude);
+  const ratio = airDensity(t, h, pr, alt) / ref;
+  // Longer shots fly faster and longer through the air, so the air matters more to them.
+  const k = 0.28 + 0.08 * Math.min(1, metres / 210);
+  const pct = Math.max(-0.12, Math.min(0.12, k * (ratio - 1)));
+  return pct * metres;
+}
 
 /** Wind over this many km/h is taken as a bad forecast value and capped. */
 const WIND_CAP_KMH = 50;
@@ -512,9 +574,10 @@ export function windEffect(metres: number, from: LatLng, to: LatLng, wind: Wind 
 }
 
 /**
- * "Plays like" distance: a shot to a target higher than you plays longer by about the rise, and downhill shorter;
- * forecast wind along the shot adds or takes off (see windEffect). Returns null when neither changes it by 2 m or more.
- * `rise` and `wind` are the two parts in metres, for showing what made up the number.
+ * "Plays like" distance from everything the app knows: a target higher than you plays longer by about the rise and
+ * downhill shorter (course height map); forecast wind along the shot (see windEffect); and the air, from the
+ * forecast temperature, humidity and pressure and the course's height above the sea (see airEffect).
+ * Returns null when together they change it by under 2 m. `rise`, `wind` and `air` are the parts in metres.
  */
 export function playsLike(
   metres: number | null,
@@ -522,14 +585,17 @@ export function playsLike(
   to: LatLng | null,
   g: HeightGrid | null | undefined,
   wind?: Wind | null,
-): { metres: number; rise: number; wind: number } | null {
+): { metres: number; rise: number; wind: number; air: number } | null {
   if (metres == null) return null;
   const a = heightAt(g, from), b = heightAt(g, to);
-  const rise = a != null && b != null && Math.abs(b - a) >= 2 ? b - a : 0;
+  const rise = a != null && b != null && Math.abs(b - a) >= 1 ? b - a : 0;
   const w = from && to ? windEffect(metres, from, to, wind) : 0;
-  const windPart = Math.abs(w) >= 2 ? w : 0;
-  if (!rise && !windPart) return null;
-  return { metres: Math.max(0, metres + rise + windPart), rise, wind: windPart };
+  const windPart = Math.abs(w) >= 1 ? w : 0;
+  const ground = a ?? b ?? (g ? g.h.reduce((x, y) => x + y, 0) / (g.h.length || 1) : null);
+  const t = wind ? airEffect(metres, wind, ground) : ground != null ? airEffect(metres, null, ground) : 0;
+  const airPart = Math.abs(t) >= 1 ? t : 0;
+  if (Math.abs(rise + windPart + airPart) < 2) return null;
+  return { metres: Math.max(0, metres + rise + windPart + airPart), rise, wind: windPart, air: airPart };
 }
 
 /** How the wind meets a hole played from `from` to `to`: into, helping, or across from the left or right. */
