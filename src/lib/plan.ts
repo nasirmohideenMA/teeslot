@@ -9,7 +9,7 @@ export type PlanShot = {
   /** Where this shot finishes: a playing point, or the middle of the green for the last one. */
   to: LatLng;
   metres: number;
-  plays: { metres: number; rise: number; wind: number } | null;
+  plays: { metres: number; rise: number; wind: number; air: number } | null;
   club: string | null;
   /** Straight-line distance left to the middle of the green from `to` (0 for the green). */
   left: number;

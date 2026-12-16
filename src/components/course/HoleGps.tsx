@@ -191,6 +191,8 @@ export default function HoleGps({
       return null;
     }
   }, [hole, par, dist.origin, dist.fromTee, bag, heights, saved, wind]);
+  // The club for the next shot: to the first playing point when there is a plan, otherwise to the green when in reach.
+  const nextClub = plan?.shots[0]?.club ?? club;
   const movePoint = (i: number, p: LatLng) => {
     if (!plan) return;
     const next = plan.points.map((q, j) => (j === i ? p : q));
@@ -386,6 +388,7 @@ export default function HoleGps({
               <span className="num text-[1.375rem] leading-tight font-bold text-ink">{formatDistance(plays.metres, unit).split(" ")[0]}</span>
             </div>
           )}
+          {nextClub && <NextClub club={nextClub} />}
         </div>
       </div>
 
@@ -601,12 +604,29 @@ function EdgeRow({ label, m, unit }: { label: "Front" | "Back"; m: number | null
 }
 
 /** A label on the map: a distance, with the club under it. Sits on the line of play. */
-function pill(L: L, text: string, sub: string | null, tone: "plan" | "measure") {
+function pill(L: L, text: string, sub: string | null, tone: "plan" | "measure" | "next") {
   const border = tone === "measure" ? "#facc15" : "#fff";
-  const html = `<div style="position:absolute;left:0;top:0;transform:translate(-50%,-50%);white-space:nowrap;text-align:center;background:rgba(17,24,20,.82);color:#fff;border:2px solid ${border};border-radius:${sub ? 14 : 999}px;padding:${sub ? "3px 10px 4px" : "3px 11px"};box-shadow:0 2px 6px rgba(0,0,0,.35);font:800 17px/1.1 system-ui;font-variant-numeric:tabular-nums">${esc(text)}${
+  // The next shot: the club comes first, big, with the distance smaller under it, so the pick reads at a glance.
+  if (tone === "next" && sub) {
+    const html = `<div class="map-pill" style="position:absolute;left:0;top:0;transform:translate(-50%,-50%);white-space:nowrap;text-align:center;background:rgba(10,14,12,.9);color:#fff;border:2px solid #fde68a;border-radius:16px;padding:4px 12px 5px;box-shadow:0 2px 8px rgba(0,0,0,.45);font:800 22px/1.1 system-ui">${esc(sub)}<div style="font:700 14px/1.2 system-ui;color:#fde68a;font-variant-numeric:tabular-nums">${esc(text)}</div></div>`;
+    return L.divIcon({ className: "", iconSize: [0, 0], iconAnchor: [0, 0], html });
+  }
+  const html = `<div class="map-pill" style="position:absolute;left:0;top:0;transform:translate(-50%,-50%);white-space:nowrap;text-align:center;background:rgba(17,24,20,.82);color:#fff;border:2px solid ${border};border-radius:${sub ? 14 : 999}px;padding:${sub ? "3px 10px 4px" : "3px 11px"};box-shadow:0 2px 6px rgba(0,0,0,.35);font:800 17px/1.1 system-ui;font-variant-numeric:tabular-nums">${esc(text)}${
     sub ? `<div style="font:600 11px/1.15 system-ui;opacity:.85">${esc(sub)}</div>` : ""
   }</div>`;
   return L.divIcon({ className: "", iconSize: [0, 0], iconAnchor: [0, 0], html });
+}
+
+type ClubShape = "wood" | "hybrid" | "iron" | "wedge" | "putter";
+
+/** Which kind of club a recommendation is, for its picture: "3 wood" → wood, "Lob wedge, part swing" → wedge. */
+function clubShape(club: string): ClubShape {
+  const c = club.toLowerCase();
+  if (c.startsWith("putter")) return "putter";
+  if (c.startsWith("chip") || c.includes("wedge") || c.includes("°")) return "wedge";
+  if (c.includes("driver") || c.includes("wood")) return "wood";
+  if (c.includes("hybrid")) return "hybrid";
+  return "iron";
 }
 
 const halfway = (a: LatLng, b: LatLng): LatLng => ({ lat: (a.lat + b.lat) / 2, lng: (a.lng + b.lng) / 2 });
@@ -645,7 +665,7 @@ function HoleMapView({
   /** 100 and 150 (yards or metres) round the middle of the green. */
   rings?: boolean;
   /** Clubs to draw as arcs from where the player stands. */
-  reach?: { name: string; metres: number }[] | null;
+  reach?: { name: string; metres: number; spread: number }[] | null;
   /** The group ahead: an unnamed dot with how far away it is. */
   ahead?: (LatLng & { hole: number; metres: number }) | null;
 }) {
@@ -716,7 +736,7 @@ function HoleMapView({
       L.polyline(line, { color: "#facc15", weight: 3 }).addTo(g);
       L.marker(ll(tapped), { icon: dot(L, "#facc15", "", 16), keyboard: false, zIndexOffset: 700 }).addTo(g);
       const opts = { keyboard: false, interactive: false, zIndexOffset: 800 };
-      if (origin && toPoint) L.marker(ll(halfway(origin, tapped)), { ...opts, icon: pill(L, num(toPoint.metres, unit), toPoint.club, "measure") }).addTo(g);
+      if (origin && toPoint) L.marker(ll(halfway(origin, tapped)), { ...opts, icon: pill(L, num(toPoint.metres, unit), toPoint.club, toPoint.club ? "next" : "measure") }).addTo(g);
       if (mid) L.marker(ll(halfway(tapped, mid)), { ...opts, icon: pill(L, num(haversine(tapped, mid), unit), null, "measure") }).addTo(g);
     }
   }, [ready, player, tapped, origin, hole, marks, tee, toPoint, unit]);
@@ -740,8 +760,9 @@ function HoleMapView({
           const shots = plan?.shots ?? [{ metres: haversine(origin, mid), club: greenClub }];
           shots.forEach((s, i) => {
             if (!path[i + 1]) return;
+            // The next shot's club is shown big in the distance box with plays-like; its line label keeps the distance.
             L.marker(ll(halfway(path[i], path[i + 1])), {
-              icon: pill(L, num(s.metres, unit), s.club, "plan"),
+              icon: pill(L, num(s.metres, unit), i === 0 ? null : s.club, "plan"),
               keyboard: false,
               interactive: false,
               zIndexOffset: 300,
@@ -793,32 +814,49 @@ function HoleMapView({
       }
       if (reach?.length && origin && mid) {
         const b = bearing(origin, mid);
-        // A short club name (Dr, 3W, 5i, PW) at the left end of each arc, clear of the strip on the right. Neighbouring
-        // labels sit at two angles so arcs 10 yards apart never put one label on another.
+        // Each arc only as wide as that club's shots spread (widest for the driver, narrowest for the wedges), so
+        // together they form a cone from where the player stands.
+        const half = (c: { metres: number; spread: number }) => (Math.atan2(c.spread, c.metres) * 180) / Math.PI;
         reach.forEach((c) => {
+          const h = half(c);
           const arc: [number, number][] = [];
-          for (let d = -26; d <= 26; d += 2) arc.push(ll(offset(origin, b + d, c.metres)));
-          L.polyline(arc, { color: "#fde68a", weight: 2, opacity: 0.9, interactive: false }).addTo(g);
+          for (let i = 0; i <= 16; i++) arc.push(ll(offset(origin, b - h + (2 * h * i) / 16, c.metres)));
+          L.polyline(arc, { color: "#111", weight: 6, opacity: 0.35, interactive: false }).addTo(g);
+          L.polyline(arc, { color: "#fde68a", weight: 3, opacity: 0.95, interactive: false }).addTo(g);
         });
-        // Labels are placed by screen position, so they are placed again after every pan or zoom: the left end first,
-        // then the right end or nearer the middle, wherever the floating boxes and strip don't cover them.
+        // A big club name (Dr, 3W, 5i) just past one end of each arc, alternating sides so neighbours never overlap.
+        // Placed by screen position, again after every pan or zoom, clear of the floating boxes, the strip, the shot
+        // labels on the line of play and each other.
         const tags = L.layerGroup().addTo(g);
+        type Box = { x0: number; y0: number; x1: number; y1: number };
+        const hits = (a: Box, b: Box) => a.x0 < b.x1 + 4 && b.x0 < a.x1 + 4 && a.y0 < b.y1 + 4 && b.y0 < a.y1 + 4;
         const place = () => {
           try {
             tags.clearLayers();
             const size = map.getSize();
-            const covered = (q: LatLng) => {
-              const pt = map.latLngToContainerPoint(ll(q));
-              const underBox = pt.x < 150 && pt.y > size.y - 470;
-              const underStrip = pt.x > size.x - 90 && Math.abs(pt.y - size.y / 2) < 200;
-              return underBox || underStrip || pt.x < 12 || pt.x > size.x - 12 || pt.y < 130;
-            };
+            const box = map.getContainer().getBoundingClientRect();
+            const screen = document.querySelectorAll('[data-testid="green-distances"], [data-testid="rail"], .map-pill');
+            const taken: Box[] = Array.from(screen).map((e) => {
+              const r = e.getBoundingClientRect();
+              return { x0: r.left - box.left, y0: r.top - box.top, x1: r.right - box.left, y1: r.bottom - box.top };
+            });
             reach.forEach((c, i) => {
-              const spread = i % 2 ? 38 : 29;
-              const at =
-                [b - spread, b + spread, b - 14, b + 14].map((d) => offset(origin, d, c.metres)).find((q) => !covered(q)) ??
-                offset(origin, b - 6, c.metres);
-              L.marker(ll(at), { icon: clubTag(L, clubShort(c.name)), interactive: false, keyboard: false }).addTo(tags);
+              const h = half(c) + 1;
+              const name = clubShort(c.name);
+              const w = 28 + 12 * name.length; // about the pill's width on screen
+              const at = (side: "left" | "right") => {
+                const q = offset(origin, side === "left" ? b - h : b + h, c.metres);
+                const pt = map.latLngToContainerPoint(ll(q));
+                const x0 = side === "left" ? pt.x - 4 - w : pt.x + 4;
+                return { q, side, box: { x0, x1: x0 + w, y0: pt.y - 15, y1: pt.y + 15 } };
+              };
+              const bad = (o: ReturnType<typeof at>) =>
+                taken.filter((t) => hits(o.box, t)).length + (o.box.x0 < 6 || o.box.x1 > size.x - 6 || o.box.y0 < 125 ? 5 : 0);
+              const first = at(i % 2 ? "right" : "left");
+              const other = at(i % 2 ? "left" : "right");
+              const pick = bad(first) <= bad(other) ? first : other;
+              taken.push(pick.box);
+              L.marker(ll(pick.q), { icon: clubTag(L, name, pick.side), interactive: false, keyboard: false, zIndexOffset: 200 }).addTo(tags);
             });
           } catch {
             tags.clearLayers();
@@ -971,12 +1009,13 @@ function windText(wind: Wind, temp: number | null, from: LatLng, to: LatLng): st
 }
 
 /** What made up a plays-like number, in the player's unit: "wind +11, downhill −16". */
-function playsParts(p: { rise: number; wind: number }, unit: Unit): string {
+function playsParts(p: { rise: number; wind: number; air?: number }, unit: Unit): string {
   const n = (m: number) => Math.round(unit === "yd" ? m / 0.9144 : m);
   const sign = (v: number) => (v > 0 ? `+${v}` : `−${Math.abs(v)}`);
   const parts: string[] = [];
   if (p.wind && n(p.wind)) parts.push(`wind ${sign(n(p.wind))}`);
   if (p.rise && n(p.rise)) parts.push(`${p.rise > 0 ? "uphill" : "downhill"} ${sign(n(p.rise))}`);
+  if (p.air && n(p.air)) parts.push(`${p.air > 0 ? "heavy air" : "thin air"} ${sign(n(p.air))}`);
   return parts.join(", ");
 }
 
@@ -1009,8 +1048,57 @@ function tag(L: L, text: string, colour: string, align: "centre" | "right" | "le
   return L.divIcon({ className: "", iconSize: [0, 0], iconAnchor: [0, 0], html });
 }
 
-/** A small dark tag with a short club name, for the end of a reach arc. */
-function clubTag(L: L, text: string) {
-  const html = `<div style="position:absolute;left:0;top:0;transform:translate(-50%,-50%);white-space:nowrap;background:rgba(17,24,20,.8);color:#fde68a;border:1px solid #fde68a;border-radius:999px;padding:1px 6px;font:700 11px/1.3 system-ui">${esc(text)}</div>`;
+/**
+ * A big, bold club name (Dr, 3W, 5i) in white on a dark pill, for the end of a reach arc: readable at arm's length
+ * without glasses. "left" puts the pill to the left of the arc's end, "right" to its right.
+ */
+function clubTag(L: L, text: string, side: "left" | "right") {
+  const x = side === "left" ? "calc(-100% - 4px)" : "4px";
+  const html = `<div style="position:absolute;left:0;top:0;transform:translate(${x},-50%);white-space:nowrap;background:rgba(10,14,12,.9);color:#fff;border:2px solid #fde68a;border-radius:999px;padding:2px 9px;box-shadow:0 2px 6px rgba(0,0,0,.45);font:800 19px/1.15 system-ui">${esc(text)}</div>`;
   return L.divIcon({ className: "", iconSize: [0, 0], iconAnchor: [0, 0], html });
+}
+
+// Club heads on a 24 × 24 grid, chunky enough to tell apart at a glance: round wood, smaller hybrid, flat iron blade,
+// taller wedge blade, long flat putter.
+const CLUB_HEAD: Record<ClubShape, string> = {
+  wood: "M3.5 18.3c0-2.6 3-4.6 6.9-4.6 3.9 0 7.1 2 7.1 4.6 0 2.5-3.2 4.2-7.1 4.2-3.9 0-6.9-1.7-6.9-4.2z",
+  hybrid: "M4.5 18.6c0-2 2.5-3.6 5.7-3.6s5.8 1.6 5.8 3.6-2.6 3.4-5.8 3.4-5.7-1.4-5.7-3.4z",
+  iron: "M4.2 16.4c0-.6.5-1 1.1-.9l10.4 1.6c.6.1.9.6.8 1.2l-.6 3.1c-.1.5-.6.9-1.1.8L5.1 21c-.5-.1-.9-.5-.9-1z",
+  wedge: "M4.2 15c0-.6.5-1 1.1-.9l9.9 1.6c.6.1 1 .7.9 1.3l-1 4.9c-.1.5-.6.9-1.1.8l-8.9-1.3c-.5-.1-.9-.5-.9-1z",
+  putter: "M3 18.2c0-.4.3-.7.7-.7h13.1c.4 0 .7.3.7.7v2.6c0 .4-.3.7-.7.7H3.7c-.4 0-.7-.3-.7-.7z",
+};
+
+/** A simple club picture (shaft and head) for the kind of club: wood, hybrid, iron, wedge or putter. */
+function ClubIcon({ shape, className }: { shape: ClubShape; className?: string }) {
+  const shaft = shape === "putter" ? "M19 2L11 17.5" : shape === "wood" || shape === "hybrid" ? "M20 2L13 15" : "M20 2L14.5 16.5";
+  return (
+    <svg viewBox="0 0 24 24" className={className} aria-hidden>
+      <path d={shaft} stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" fill="none" />
+      <path d={CLUB_HEAD[shape]} fill="currentColor" />
+    </svg>
+  );
+}
+
+/** A recommendation, short enough for the distance box: "7 iron"; "Lob wedge, part swing" → "LW" + "part swing". */
+function clubWords(club: string): { main: string; sub: string | null } {
+  const part = /, part swing$/.exec(club);
+  if (part) return { main: clubShort(club.slice(0, part.index)), sub: "part swing" };
+  if (club === "Chip or pitch") return { main: "Chip", sub: "or pitch" };
+  if (club === "Putter or chip") return { main: "Putter", sub: "or chip" };
+  return { main: club.length > 8 ? clubShort(club) : club, sub: null };
+}
+
+/** The club for the next shot, with its picture, under the distances: big and bold, readable without glasses. */
+function NextClub({ club }: { club: string }) {
+  const { main, sub } = clubWords(club);
+  return (
+    <div className="mt-2 border-t border-line pt-1.5" data-testid="next-club">
+      <span className="block text-[10px] font-semibold tracking-wider text-muted uppercase">Next shot</span>
+      <span className="flex items-center justify-center gap-1">
+        <ClubIcon shape={clubShape(club)} className="size-7 shrink-0 text-brand" />
+        <span className="text-[1.375rem] leading-tight font-extrabold text-ink">{main}</span>
+      </span>
+      {sub && <span className="block text-[11px] leading-tight font-semibold text-muted">{sub}</span>}
+    </div>
+  );
 }

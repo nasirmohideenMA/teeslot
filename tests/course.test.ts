@@ -17,6 +17,8 @@ import {
   bagCount,
   MAX_CLUBS,
   playsLike,
+  airEffect,
+  airDensity,
   windEffect,
   windWord,
   suggestClub,
@@ -408,13 +410,39 @@ test("reach arcs follow the distance left: long clubs from the tee, short ones n
     { name: "2 iron", yards: 205, inBag: false, fav: false },
   ];
   const y = (n: number) => n * 0.9144;
-  // From the tee of a 400 yd hole: the six longest, as Nasir described.
+  // From the tee of a 400 yd hole: the driver down to the 7 iron, as Nasir described.
   assert.deepEqual(reachClubs(bag, y(400)).map((c) => c.name), ["Driver", "3 wood", "4 hybrid", "5 iron", "6 iron", "7 iron"]);
   // 150 yd left: nothing that flies more than 10 yd past the green.
   assert.deepEqual(reachClubs(bag, y(150)).map((c) => c.name), ["7 iron", "8 iron", "9 iron", "Pitching", "Sand", "Lob"]);
+  // Coned: each arc as wide as that club spreads, the driver widest and the wedges narrowest.
+  const spread = reachClubs(bag, y(400)).map((c) => c.spread);
+  assert.ok(spread.every((v, i) => i === 0 || v <= spread[i - 1]));
+  assert.ok(spread[0] > spread[spread.length - 1]);
   // 80 yd left: just the wedges that fit (the chipper is too short to draw).
   assert.deepEqual(reachClubs(bag, y(80)).map((c) => c.name), ["Sand", "Lob"]);
   assert.deepEqual(reachClubs(bag, null), []);
+});
+
+test("plays-like air: thinner air (hot, high, humid, low pressure) plays shorter; a standard day changes nothing", () => {
+  const a = { lat: 13, lng: 74 }, b = { lat: 13.0013, lng: 74 };
+  const calm = (tempC: number | null, humidity: number | null = 60, pressureHpa: number | null = 1013.25) => ({ kmh: 0, fromDeg: 0, tempC, humidity, pressureHpa });
+  assert.equal(playsLike(150, a, b, null, calm(25)), null);
+  near(airDensity(15, 0, 1013.25, 0), 1.225, 0.002); // the standard atmosphere
+  // Under 2 yards on a 7 iron per 10°C.
+  near(airEffect(137, calm(15), 0) / 0.9144, 1.7, 0.4);
+  assert.ok(airEffect(137, calm(35), 0) < 0);
+  // Higher up: about 2% further at 600 m (Shimoga) for a mid iron, more for a driver.
+  const shimoga = -airEffect(137, calm(25), 600) / 137;
+  assert.ok(shimoga > 0.018 && shimoga < 0.03, String(shimoga));
+  assert.ok(-airEffect(210, calm(25), 600) / 210 > shimoga);
+  // Humid air is a little thinner, low pressure too.
+  assert.ok(airEffect(137, calm(25, 95), 0) < 0);
+  assert.ok(airEffect(137, calm(25, 60, 995), 0) < 0);
+  // Missing readings count as the standard day; silly ones are ignored.
+  assert.equal(airEffect(137, null, null), 0);
+  assert.equal(airEffect(137, calm(25, 60, 50), 0), 0);
+  const cold = playsLike(200, a, b, null, calm(10))!;
+  assert.ok(cold.metres > 200 && cold.air > 0 && cold.wind === 0);
 });
 
 test("group ahead: nearer the green on my hole, or on the next hole; never my own group", () => {

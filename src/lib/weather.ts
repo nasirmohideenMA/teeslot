@@ -9,6 +9,7 @@ export type Weather = {
   sky: string; // plain words, e.g. "Partly cloudy"
   symbol: string; // MET symbol code, e.g. "partlycloudy_day"
   at: string; // forecast time (ISO)
+  pressure?: number; // air pressure at sea level, hPa (readings cached before it was kept have none)
 };
 
 const COMPASS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
@@ -69,6 +70,7 @@ export function parseMet(json: unknown): Weather | null {
     sky: symbol ? skyWords(symbol) : "",
     symbol,
     at: first.time,
+    ...(typeof d.air_pressure_at_sea_level === "number" ? { pressure: Math.round(d.air_pressure_at_sea_level) } : {}),
   };
 }
 

@@ -29,7 +29,11 @@ export default async function HolePage({ params }: { params: Promise<{ club: str
     groupId ? liveCard(club.id, groupId) : null,
     courseWeather(club.id, heights).catch(() => null),
   ]);
-  const wind = windOf(weather?.now);
+  // Forecast wind and air (temperature, humidity, pressure), all used for plays-like.
+  const windNow = windOf(weather?.now);
+  const wind = windNow
+    ? { ...windNow, tempC: weather?.now.temp ?? null, humidity: weather?.now.humidity ?? null, pressureHpa: weather?.now.pressure ?? null }
+    : null;
   // Par and stroke index from the tees the group is playing (the first tees otherwise).
   const tee = tees.find((t) => t.id === card?.teeId) ?? tees[0];
   // Each member's strokes on these tees, for net scores and Stableford points on the card.
