@@ -3,7 +3,7 @@
 import Link from "@/components/ui/Link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { agreeHole, fetchCard, finishGroup, leaveGroup, saveHoleScores } from "@/lib/play-actions";
+import { agreeHole, finishGroup, leaveGroup, saveHoleScores } from "@/lib/play-actions";
 import { confirmGroupRounds } from "@/lib/score-actions";
 import type { LiveCard, LivePlayer } from "@/lib/play-data";
 import { groupReady, toParText, type HoleScore } from "@/lib/play";
@@ -11,6 +11,13 @@ import ScoreMark, { resultName } from "./ScoreMark";
 import { cardTotals } from "@/lib/card-score";
 
 const POLL_MS = 15000;
+
+/** The latest card (null if this member isn't on it). Throws when there is no signal. */
+async function getCard(slug: string, groupId: string): Promise<LiveCard | null> {
+  const r = await fetch(`/api/play/card?club=${encodeURIComponent(slug)}&g=${encodeURIComponent(groupId)}`, { cache: "no-store" });
+  if (!r.ok) return null;
+  return ((await r.json()) as { card: LiveCard | null }).card;
+}
 type Row = { playerId: string; strokes: number | null; putts: number | null; assumed?: boolean };
 type Pending = { groupId: string; hole: number; rows: Row[] };
 
@@ -101,7 +108,7 @@ export default function ScoreBar({
         if (r.card) latest = r.card;
       }
       writePending(memberId, []);
-      latest = (await fetchCard(slug, id)) ?? latest;
+      latest = (await getCard(slug, id)) ?? latest;
       if (latest) setCard((c) => (c && c.version === latest!.version ? c : latest!));
       setOffline(false);
     } catch {

@@ -29,7 +29,7 @@ import {
 } from "@/lib/course";
 import { rainSoon, type ForecastPoint } from "@/lib/weather";
 import PaceChip, { type RoundPace } from "./PaceChip";
-import { postPosition, setDistanceUnit, setShareLocation } from "@/lib/course-actions";
+import { setDistanceUnit, setShareLocation, type postPosition } from "@/lib/course-actions";
 import type { LiveCard } from "@/lib/play-data";
 import ScoreBar from "../play/ScoreBar";
 import { makePlan, planKey, readSaved, writeSaved, type Plan } from "@/lib/plan";
@@ -145,7 +145,12 @@ export default function HoleGps({
     const send = () => {
       const f = fixRef.current;
       if (!f || stop) return;
-      postPosition(slug, f)
+      fetch("/api/play/position", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ club: slug, lat: f.lat, lng: f.lng, accuracy: f.accuracy }),
+      })
+        .then((res) => res.json() as Promise<Awaited<ReturnType<typeof postPosition>>>)
         .then((r) => {
           if (stop || !("hole" in r)) return;
           setOnHole(r.hole);
