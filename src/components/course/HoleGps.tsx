@@ -26,6 +26,7 @@ import {
   type Wind,
   WEAK_GPS_METRES,
   windWord,
+  heightAt,
 } from "@/lib/course";
 import { rainSoon, type ForecastPoint } from "@/lib/weather";
 import PaceChip, { type RoundPace } from "./PaceChip";
@@ -52,6 +53,7 @@ export default function HoleGps({
   scorePar,
   scoreSi,
   bag,
+  handicap = null,
   heights,
   hcps,
   hcpNote,
@@ -74,6 +76,8 @@ export default function HoleGps({
   scorePar: number[] | null;
   scoreSi: number[] | null;
   bag: BagClub[];
+  /** The player's handicap index: wider club reach arcs for higher handicaps. */
+  handicap?: number | null;
   heights: HeightGrid | null;
   /** Course handicap by member id, for net scores and points on the card. */
   hcps: Record<string, number>;
@@ -298,7 +302,16 @@ export default function HoleGps({
   const gpsShort = gpsError?.startsWith("Location is blocked") && !fix ? "Off" : fix ? (fix.accuracy > 20 ? "Weak" : `±${Math.round(fix.accuracy)}m`) : "…";
   const si = scoreSi?.[n - 1] ?? null;
   const showShots = live || shots.marks.length > 0;
-  const reachList = useMemo(() => (layers.reach && dist.origin ? reachClubs(bag, dist.middle) : null), [layers.reach, dist.origin, dist.middle, bag]);
+  const reachList = useMemo(() => (layers.reach && dist.origin ? reachClubs(bag, dist.middle, 7, handicap) : null), [layers.reach, dist.origin, dist.middle, bag, handicap]);
+  // Ground height from where the player is (or the tee) to the middle of the green, for the strip on the right.
+  const slope = useMemo(() => {
+    const a = heightAt(heights, dist.origin), b = heightAt(heights, middle);
+    if (a == null || b == null) return null;
+    const v = Math.round(unit === "yd" ? (b - a) / 0.9144 : b - a);
+    if (Math.abs(v) < 1) return { text: "Level", word: "Slope" };
+    return { text: `${v > 0 ? "+" : "−"}${Math.abs(v)}${unit === "yd" ? "yd" : "m"}`, word: v > 0 ? "Uphill" : "Downhill" };
+  }, [heights, dist.origin, middle, unit]);
+  const humidity = wind?.humidity != null && Number.isFinite(wind.humidity) ? Math.round(wind.humidity) : null;
   const hasBar = !!(scorePar && scoreSi);
   // Floating boxes sit above the score bar (and the shot bar when it shows).
   const above = showShots ? "bottom-[calc(env(safe-area-inset-bottom)+10.5rem)]" : hasBar ? "bottom-[calc(env(safe-area-inset-bottom)+6.25rem)]" : "bottom-[calc(env(safe-area-inset-bottom)+1rem)]";
@@ -372,6 +385,20 @@ export default function HoleGps({
 
       {/* Left: distances to the green, and what the middle plays like. */}
       <div className={`pointer-events-none absolute left-3 z-20 w-[7.25rem] ${above}`}>
+        {wind && hole.tees[0] && middle && (
+          <div className="relative mb-2">
+            <WindBox wind={wind} from={dist.origin ?? hole.tees[0]} to={middle} onClick={() => setTip(tip === "wind" ? null : "wind")} open={tip === "wind"} />
+            {tip === "wind" && (
+              <p
+                className="pointer-events-auto absolute top-0 left-full z-30 ml-2 w-56 rounded-[var(--radius-control)] bg-neutral-900/90 p-3 text-sm leading-snug text-white shadow-lg"
+                data-testid="wind-info"
+                onClick={() => setTip(null)}
+              >
+                {windText(wind, temp, dist.origin ?? hole.tees[0], middle)}
+              </p>
+            )}
+          </div>
+        )}
         <div className="pointer-events-auto rounded-[var(--radius-card)] bg-white/95 px-2.5 pt-2 pb-2.5 text-center shadow-[var(--shadow-raised)] backdrop-blur-xl" data-testid="green-distances">
           <EdgeRow label="Back" m={dist.back} unit={unit} />
           <div className="my-0.5">
@@ -396,9 +423,6 @@ export default function HoleGps({
       {/* Right: a slim strip of controls. */}
       <div className="pointer-events-none absolute top-1/2 right-3 z-20 -translate-y-1/2">
         <div className="pointer-events-auto flex w-[3.75rem] flex-col items-stretch divide-y divide-line/80 overflow-hidden rounded-full bg-white/95 py-1.5 shadow-[var(--shadow-raised)] backdrop-blur-xl" data-testid="rail">
-          {wind && hole.tees[0] && middle && (
-            <WindItem wind={wind} from={hole.tees[0]} to={middle} onClick={() => setTip(tip === "wind" ? null : "wind")} open={tip === "wind"} />
-          )}
           <button type="button" className="rail-item" onClick={() => setTip(tip === "gps" ? null : "gps")} aria-expanded={tip === "gps"} aria-label={`GPS ${bars} of 4. ${status}`} data-testid="gps-badge">
             <svg viewBox="0 0 24 24" className={`size-6 ${bars >= 3 ? "text-green-600" : bars === 2 ? "text-amber-500" : "text-red-500"}`} fill="currentColor" aria-hidden>
               {[0, 1, 2, 3].map((i) => (
@@ -407,6 +431,24 @@ export default function HoleGps({
             </svg>
             <span className="num">{gpsShort}</span>
           </button>
+          {slope && (
+            <div className="rail-item" data-testid="slope" aria-label={`${slope.word} ${slope.text}`}>
+              <b className="num text-base leading-none text-ink">{slope.text}</b>
+              <span>{slope.word}</span>
+            </div>
+          )}
+          {humidity != null && (
+            <div className="rail-item" data-testid="humidity" aria-label={`Humidity ${humidity}%`}>
+              <b className="num text-base leading-none text-ink">{humidity}%</b>
+              <span>Humidity</span>
+            </div>
+          )}
+          {temp != null && (
+            <div className="rail-item" data-testid="temp" aria-label={`Temperature ${temp}°C`}>
+              <b className="num text-base leading-none text-ink">{temp}°</b>
+              <span>Temp</span>
+            </div>
+          )}
           <button type="button" className="rail-item" onClick={() => setTip(tip === "layers" ? null : "layers")} aria-expanded={tip === "layers"} aria-label="Map rings and club reach" data-testid="layers">
             <svg viewBox="0 0 24 24" className={`size-6 ${layers.rings || layers.reach ? "text-brand" : ""}`} fill="none" stroke="currentColor" strokeWidth={1.8} aria-hidden>
               <circle cx="12" cy="12" r="3" />
@@ -421,10 +463,10 @@ export default function HoleGps({
             <span>More</span>
           </button>
         </div>
-        {tip && (
+        {tip && tip !== "wind" && (
           <p
             className="pointer-events-auto absolute top-1/2 right-full mr-2 w-56 -translate-y-1/2 rounded-[var(--radius-control)] bg-neutral-900/90 p-3 text-sm leading-snug text-white shadow-lg"
-            data-testid={tip === "gps" ? "gps-status" : tip === "wind" ? "wind-info" : "layers-panel"}
+            data-testid={tip === "gps" ? "gps-status" : "layers-panel"}
             onClick={() => tip !== "layers" && setTip(null)}
           >
             {tip === "gps" ? (
@@ -432,8 +474,6 @@ export default function HoleGps({
                 {fix ? `Signal ${["very weak", "weak", "fair", "good", "strong"][bars]} (±${Math.round(fix.accuracy)} m). ` : ""}
                 {status}
               </>
-            ) : tip === "wind" ? (
-              wind && hole.tees[0] && middle ? windText(wind, temp, hole.tees[0], middle) : ""
             ) : (
               <span className="block space-y-1">
                 <LayerSwitch on={layers.rings} onChange={() => toggleLayer("rings")} label={`${unit === "yd" ? "50, 100 and 150 yd" : "50, 100 and 150 m"} from the green`} />
@@ -837,7 +877,7 @@ function HoleMapView({
             tags.clearLayers();
             const size = map.getSize();
             const box = map.getContainer().getBoundingClientRect();
-            const screen = document.querySelectorAll('[data-testid="green-distances"], [data-testid="rail"], .map-pill');
+            const screen = document.querySelectorAll('[data-testid="green-distances"], [data-testid="rail"], [data-testid="wind"], .map-pill');
             const taken: Box[] = Array.from(screen).map((e) => {
               const r = e.getBoundingClientRect();
               return { x0: r.left - box.left, y0: r.top - box.top, x1: r.right - box.left, y1: r.bottom - box.top };
@@ -981,13 +1021,21 @@ function MoreSheet({ title, onClose, children }: { title: string; onClose: () =>
  * Forecast wind for the area, drawn for this hole as the map shows it (tee at the bottom, green at the top):
  * the arrow points the way the wind blows. Speed is rounded to 5 km/h; it is a forecast, not a reading on the course.
  */
-function WindItem({ wind, from, to, onClick, open }: { wind: Wind; from: LatLng; to: LatLng; onClick: () => void; open: boolean }) {
+function WindBox({ wind, from, to, onClick, open }: { wind: Wind; from: LatLng; to: LatLng; onClick: () => void; open: boolean }) {
   const turn = (wind.fromDeg + 180 - bearing(from, to) + 360) % 360;
   const kmh = Math.round(wind.kmh / 5) * 5;
-  const calm = windWord(wind, from, to) === "Calm";
+  const word = windWord(wind, from, to);
+  const calm = word === "Calm";
   return (
-    <button type="button" className="rail-item" onClick={onClick} aria-expanded={open} aria-label={`Wind ${calm ? "calm" : `${kmh} km/h, ${windWord(wind, from, to)}`}`} data-testid="wind">
-      <span className="flex size-10 items-center justify-center rounded-full bg-brand text-white" aria-hidden>
+    <button
+      type="button"
+      onClick={onClick}
+      aria-expanded={open}
+      aria-label={`Wind ${calm ? "calm" : `${kmh} km/h, ${word}`}`}
+      className="pointer-events-auto flex w-full items-center gap-2 rounded-[var(--radius-card)] bg-white/95 px-2.5 py-2 text-left shadow-[var(--shadow-raised)] backdrop-blur-xl"
+      data-testid="wind"
+    >
+      <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-brand text-white" aria-hidden>
         {calm ? (
           <span className="text-[11px] font-bold">Calm</span>
         ) : (
@@ -996,12 +1044,17 @@ function WindItem({ wind, from, to, onClick, open }: { wind: Wind; from: LatLng;
           </svg>
         )}
       </span>
-      {!calm && (
-        <span className="num leading-none">
-          <b className="text-sm text-ink">{kmh}</b>
-          <span className="block text-[9px]">km/h</span>
-        </span>
-      )}
+      <span className="min-w-0 leading-none">
+        {calm ? (
+          <b className="text-base text-ink">Calm</b>
+        ) : (
+          <>
+            <b className="num text-xl text-ink">{kmh}</b>
+            <span className="text-xs font-semibold text-muted"> km/h</span>
+          </>
+        )}
+        <span className="mt-0.5 block truncate text-[11px] font-semibold text-muted">{calm ? "Wind" : word.startsWith("Into") ? "Into you" : word.startsWith("Helping") ? "Helping" : "Across"}</span>
+      </span>
     </button>
   );
 }
