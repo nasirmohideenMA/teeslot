@@ -10,15 +10,17 @@ test("play order goes round the course from the starting hole", () => {
   assert.deepEqual(playOrder(setup({ start: 1 })).slice(0, 3), [1, 2, 3]);
   const from3 = playOrder(setup({ start: 3 }));
   assert.equal(from3.length, 18);
-  assert.deepEqual(from3.slice(-3), [18, 1, 2]);
+  assert.deepEqual(from3.slice(0, 9), [3, 4, 5, 6, 7, 8, 9, 1, 2]); // the front nine round first
+  assert.deepEqual(from3.slice(9), [10, 11, 12, 13, 14, 15, 16, 17, 18]);
+  assert.deepEqual(playOrder(setup({ start: 12 })).slice(0, 10), [12, 13, 14, 15, 16, 17, 18, 10, 11, 1]);
   assert.deepEqual(playOrder(setup({ holes: 9, nine: 10, start: 12 })), [12, 13, 14, 15, 16, 17, 18, 10, 11]);
   assert.deepEqual(playOrder(setup({ holes: 9, nine: 1, start: 3 })), [3, 4, 5, 6, 7, 8, 9, 1, 2]);
 });
 
 test("next hole in the round, none after the last", () => {
   const s = setup({ start: 3 });
-  assert.equal(nextInRound(s, 18), 1);
-  assert.equal(nextInRound(s, 2), null);
+  assert.equal(nextInRound(s, 2), 10);
+  assert.equal(nextInRound(s, 18), null);
   assert.equal(nextInRound(setup({ holes: 9, nine: 1, start: 1 }), 9), null);
 });
 
@@ -118,14 +120,14 @@ test("a player who joins part way round only has holes from where they joined", 
   const order = playOrder(setup({ start: 3 }));
   assert.deepEqual(holesFor(order, null), order);
   assert.deepEqual(holesFor(order, 3), order);
-  assert.deepEqual(holesFor(order, 17), [17, 18, 1, 2]);
+  assert.deepEqual(holesFor(order, 17), [17, 18]);
   assert.deepEqual(holesFor(order.slice(0, 9), 14), []); // joined after the round ended at nine
   const early = { holes: holesOf(order) };
-  const late = { holes: holesOf([17, 18, 1, 2]), fromHole: 17 };
+  const late = { holes: holesOf([17, 18]), fromHole: 17 };
   assert.equal(groupReady(order, [early, late]).ready, true);
   assert.equal(groupReady(order, [early, { ...late, fromHole: 16 }]).missing, 1);
   // Carry on goes to the next hole someone still needs, not back to the late joiner's first holes.
-  const mid = { memberId: "a", holes: holesOf(order.slice(0, 15)) }; // through hole 17
+  const mid = { memberId: "a", holes: holesOf(order.slice(0, 17)) }; // through hole 17
   assert.equal(carryOn({ order, players: [mid, { memberId: "b", holes: holesOf([17]), fromHole: 17 }] }, "a", null).next, 18);
 });
 

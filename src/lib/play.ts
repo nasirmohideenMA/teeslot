@@ -25,13 +25,19 @@ export type PlayCard = {
   others?: Record<string, Record<string, number>>;
 };
 
-/** Holes in the order they're played: round the 18 (or the chosen nine) from the starting hole. */
+/**
+ * Holes in the order they're played: round the nine from the starting hole. For 18 holes the
+ * starting nine is played round first, then the other nine (at Pilikula a start on hole 3 plays
+ * 3-9, 1, 2, then 10-18), so the turn is always after a full front or back nine.
+ */
 export function playOrder(s: Pick<PlaySetup, "holes" | "nine" | "start">): number[] {
-  const first = s.holes === 18 ? 1 : s.nine;
-  const count = s.holes;
-  const holes = Array.from({ length: count }, (_, i) => first + i);
-  const at = holes.indexOf(s.start);
-  return at <= 0 ? holes : [...holes.slice(at), ...holes.slice(0, at)];
+  const round = (first: number, start: number) => {
+    const holes = Array.from({ length: 9 }, (_, i) => first + i);
+    const at = holes.indexOf(start);
+    return at <= 0 ? holes : [...holes.slice(at), ...holes.slice(0, at)];
+  };
+  if (s.holes !== 18) return round(s.nine, s.start);
+  return s.start >= 10 ? [...round(10, s.start), ...round(1, 1)] : [...round(1, s.start), ...round(10, 10)];
 }
 
 /** The hole after this one in the round, or null after the last. */
