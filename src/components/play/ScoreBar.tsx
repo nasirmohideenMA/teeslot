@@ -6,7 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import { addPlayer, agreeHole, answerTurn, findMembers, finishGroup, leaveGroup, saveHoleScores } from "@/lib/play-actions";
 import { confirmGroupRounds } from "@/lib/score-actions";
 import type { LiveCard, LivePlayer } from "@/lib/play-data";
-import { atTurn, groupReady, holesFor, roundFor, toParText, type HoleScore } from "@/lib/play";
+import { atTurn, groupReady, holesFor, roundFor, toParText, type Gap, type HoleScore } from "@/lib/play";
 import ScoreMark, { resultName } from "./ScoreMark";
 import { cardTotals } from "@/lib/card-score";
 
@@ -38,6 +38,18 @@ function writePending(memberId: string, list: Pending[]) {
     if (list.length) localStorage.setItem(pendingKey(memberId), JSON.stringify(list));
     else localStorage.removeItem(pendingKey(memberId));
   } catch {}
+}
+
+/** Holes still holding up the finish, one row per hole, naming whose score is missing or doesn't match. */
+function gapRows(gaps: Gap[]) {
+  const rows: { hole: number; kind: Gap["kind"]; names: string }[] = [];
+  for (const g of gaps) {
+    const name = firstName(g.name ?? "");
+    const row = rows.find((r) => r.hole === g.hole && r.kind === g.kind);
+    if (row) row.names += `, ${name}`;
+    else rows.push({ hole: g.hole, kind: g.kind, names: name });
+  }
+  return rows;
 }
 
 /** Agreed strokes per hole for a player. */
@@ -151,6 +163,7 @@ export default function ScoreBar({
   const allIn = playingHere.every((p) => p.holes[hole]?.state === "ok");
   const inRound = card.order.includes(hole);
   const nextHole = card.order[card.order.indexOf(hole) + 1];
+  const isLast = card.order[card.order.length - 1] === hole;
   const goHole = (h: number) => {
     setOpen(null);
     setError(null);
@@ -158,13 +171,15 @@ export default function ScoreBar({
     else router.push(`/${slug}/course/${h}`);
   };
 
-  async function save(rows: Row[]) {
+  async function save(rows: Row[]): Promise<LiveCard | null> {
     setBusy(true);
     setError(null);
     try {
       const r = await saveHoleScores(slug, card!.id, hole, rows);
       if (r.error) setError(r.error);
       if (r.card) setCard(r.card);
+      setBusy(false);
+      return r.card ?? null;
     } catch {
       // No signal: keep it on the phone and send it with the next check.
       writePending(memberId, [...readPending(memberId), { groupId: card!.id, hole, rows }]);
@@ -178,6 +193,7 @@ export default function ScoreBar({
       });
     }
     setBusy(false);
+    return null;
   }
 
   const cardView = (onLeave?: () => void) => (
@@ -225,7 +241,7 @@ export default function ScoreBar({
             Hole {hole}, par {par[hole - 1]}
           </span>
         </button>
-        {check.ready ? (
+        {check.ready || (isLast && allIn) ? (
           <button type="button" className="btn shrink-0 rounded-xl px-4" onClick={() => setOpen("finish")} data-testid="finish">
             Finish round
           </button>
@@ -266,29 +282,45 @@ export default function ScoreBar({
               onSave={async (rows) => {
                 // A first score moves on to the next hole; changing a hole already scored stays on it.
                 const changing = playingHere.some((p) => p.holes[hole] && p.holes[hole].state !== "empty");
-                await save(rows);
+                const saved = await save(rows);
                 setOpen(null);
                 // Ninth hole of an 18-hole round: ask whether to play on or finish here.
-                if (!changing && card.holes === 18 && !card.turnAnswered && hole === card.order[8]) {
+                if (!changing && card.holes === 18 && !card.turnAnswered && !card.endedAfter && hole === card.order[8]) {
                   try {
                     localStorage.setItem(`teeslot:turn:${card.id}`, "1");
                   } catch {}
                   setOpen("turn");
-                } else if (nextHole && !changing) goHole(nextHole);
-                else if (!nextHole) setOpen("card");
+                }
+                // Every score is in (this was the last hole, or the last gap filled): straight to Finish.
+                else if (saved && groupReady(saved.order, saved.players).ready) setOpen("finish");
+                else if (nextHole && !changing) goHole(nextHole);
+                else if (!nextHole) setOpen("finish");
               }}
               onCard={() => setOpen("card")}
             />
           )}
           {open === "card" && (
-            cardView(async () => {
+            <>
+              {cardView(async () => {
                 const alone = me && card.players.filter((p) => p.memberId).length === 1;
                 if (!confirm(alone ? "Throw away this round?" : "Leave this group's card? The others can carry on.")) return;
                 await leaveGroup(slug, card.id);
                 setCard(null);
                 setOpen(null);
                 router.refresh();
-              })
+              })}
+              <button
+                type="button"
+                className="btn mt-4 min-h-14 w-full text-lg"
+                onClick={() => {
+                  setError(null);
+                  setOpen("finish");
+                }}
+                data-testid="card-finish"
+              >
+                Finish round
+              </button>
+            </>
           )}
           {open === "add" && (
             <AddPlayer
@@ -357,14 +389,51 @@ export default function ScoreBar({
                   ? "Each member's score counts once a playing partner attests it."
                   : "With no other member in the group, the secretary approves your score."}
               </p>
+              {!check.ready && (
+                <div className="space-y-2" data-testid="finish-gaps">
+                  <p className="font-semibold text-amber-800">
+                    {check.missing && check.flagged
+                      ? "Some scores are missing or don't match."
+                      : check.flagged
+                        ? "Some scores don't match. Agree on them first."
+                        : "Some scores are missing."}
+                  </p>
+                  {gapRows(check.gaps).slice(0, 6).map((g) => (
+                    <button
+                      key={`${g.hole}:${g.kind}`}
+                      type="button"
+                      className="flex min-h-14 w-full items-center justify-between gap-3 rounded-[var(--radius-control)] bg-amber-50 px-4 text-left active:bg-amber-100"
+                      onClick={() => {
+                        goHole(g.hole);
+                        setOpen("hole");
+                      }}
+                      data-testid="finish-gap"
+                    >
+                      <span className="min-w-0">
+                        <span className="block text-lg font-semibold">Hole {g.hole}</span>
+                        <span className="block truncate text-sm text-muted">
+                          {g.kind === "flagged" ? "Two scores for " : "No score for "}
+                          {g.names}
+                        </span>
+                      </span>
+                      <span className="shrink-0 text-base font-semibold text-brand">Go ›</span>
+                    </button>
+                  ))}
+                  {gapRows(check.gaps).length > 6 && (
+                    <p className="text-sm text-muted">and more holes after these</p>
+                  )}
+                </div>
+              )}
               {error && <p className="text-sm text-red-700">{error}</p>}
               <button
                 type="button"
                 className="btn min-h-14 w-full text-lg"
-                disabled={busy}
+                disabled={busy || !check.ready}
                 data-testid="finish-send"
                 onClick={async () => {
                   setBusy(true);
+                  // Send any score kept on the phone during a lost signal first.
+                  if (readPending(memberId).length) await sync();
                   const r = await finishGroup(slug, card.id).catch(() => ({ error: "No signal. Try again in a moment." }));
                   setBusy(false);
                   if (r.error) return setError(r.error);

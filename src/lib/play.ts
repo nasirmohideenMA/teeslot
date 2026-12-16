@@ -136,17 +136,34 @@ export function holesFor(order: number[], fromHole?: number | null): number[] {
   return at < 0 ? [] : order.slice(at); // joined after the holes the round ended on
 }
 
-/** The card is ready to finish when every player has an agreed score on every hole they played. */
-export function groupReady(order: number[], players: { holes: Record<number, HoleScore>; fromHole?: number | null }[]) {
+/** A hole still holding up the finish: someone has no score on it, or two different scores. */
+export type Gap = { hole: number; playerId?: string; name?: string; kind: "missing" | "flagged" };
+
+/**
+ * The card is ready to finish when every member has an agreed score on every hole they played
+ * (from the hole they joined on, for someone who joined part way round).
+ * Guests' scores don't count, so a gap on a guest's line doesn't hold the round up.
+ * `gaps` lists what is left, in the order the holes are played.
+ */
+export function groupReady(
+  order: number[],
+  players: { id?: string; name?: string; memberId?: string | null; fromHole?: number | null; holes: Record<number, HoleScore> }[],
+) {
   let flagged = 0;
   let missing = 0;
-  for (const p of players)
-    for (const h of holesFor(order, p.fromHole)) {
+  const gaps: Gap[] = [];
+  const mine = players.map((p) => holesFor(order, p.fromHole));
+  for (const h of order)
+    players.forEach((p, i) => {
+      if (p.memberId === null) return; // a guest
+      if (!mine[i].includes(h)) return; // before they joined
       const s = p.holes[h]?.state ?? "empty";
+      if (s === "ok") return;
       if (s === "flagged") flagged++;
-      else if (s === "empty") missing++;
-    }
-  return { ready: flagged === 0 && missing === 0, flagged, missing };
+      else missing++;
+      gaps.push({ hole: h, playerId: p.id, name: p.name, kind: s === "flagged" ? "flagged" : "missing" });
+    });
+  return { ready: flagged === 0 && missing === 0, flagged, missing, gaps };
 }
 
 /**
@@ -171,11 +188,11 @@ export function atTurn(card: {
   order: number[];
   endedAfter: number | null;
   turnAnswered: boolean;
-  players: { holes: Record<number, HoleScore>; fromHole?: number | null }[];
+  players: { memberId?: string | null; holes: Record<number, HoleScore>; fromHole?: number | null }[];
 }) {
   if (card.holes !== 18 || card.endedAfter || card.turnAnswered || card.order.length < 18) return false;
   const nine = card.order.slice(0, 9);
-  return card.players.every((p) => holesFor(card.order, p.fromHole).filter((h) => nine.includes(h)).every((h) => p.holes[h]?.state === "ok"));
+  return card.players.every((p) => p.memberId === null || holesFor(card.order, p.fromHole).filter((h) => nine.includes(h)).every((h) => p.holes[h]?.state === "ok"));
 }
 
 /** Who confirms a member's round from a group card: any other member in the group; none means the secretary. */
