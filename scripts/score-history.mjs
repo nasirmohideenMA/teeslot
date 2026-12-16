@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Turn a list of past rounds from a club's previous scoring app into one SQL file to paste into the
-// Supabase SQL editor. Safe to run again: rounds already loaded are skipped, and the members' sample
+// Supabase SQL editor. Safe to run again: a round already loaded (same member, day, gross and course) is skipped, and the members' sample
 // rounds are removed so only real ones count.
 // Usage: node scripts/score-history.mjs rounds.csv [club-slug] > score-history.sql
 // CSV columns: member,date,course,tee,raw,esc,diff,hi
@@ -89,6 +89,8 @@ select club_id, member_id, tee_set_id, played_on, 1, holes, '{}', null, 'confirm
   (played_on + time '12:00' - make_interval(secs => ord))::timestamp at time zone 'Asia/Kolkata',
   'history', raw, esc, diff, hi, course_name, tee_label
 from hm
+where not exists (select 1 from rounds x where x.member_id = hm.member_id and x.source = 'history' and x.played_on = hm.played_on
+  and x.gross_total = hm.raw and coalesce(x.course_name, '') = coalesce(hm.course_name, ''))
 on conflict do nothing;`);
 out.push(`select m.name, count(*) as rounds from rounds r join members m on m.id = r.member_id
   where r.source = 'history' and r.member_id in (select member_id from hm) group by m.name order by m.name;`);
