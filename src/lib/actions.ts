@@ -86,6 +86,10 @@ export async function verifySignIn(slug: string, _: FormState, form: FormData): 
   }
   if (!(await verifyCode(phone, code))) return { step: "code", phone, error: "That code is not right." };
   await setSession({ memberId: m.id, clubId: club.id });
+  // One count per sign-in for the owner's usage report; never stops the sign-in.
+  await db()`insert into usage_daily (member_id, club_id, day, area, requests)
+    values (${m.id}, ${club.id}, (now() at time zone 'Asia/Kolkata')::date, 'signin', 1)
+    on conflict (member_id, day, area) do update set requests = usage_daily.requests + 1, last_at = now()`.catch(() => {});
   // Straight to the screen their role needs: members book, the secretary manages, staff go to their area.
   redirect(`/${slug}${landingFor({ role: m.role, permissions: m.permissions }, { coach: m.coach })}`);
 }
