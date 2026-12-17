@@ -23,7 +23,7 @@ test("shot marking: distance only when both ends are known and sensible", () => 
   assert.equal(shotMetres(tee, fix(offset(tee, 0, 500))), null); // lost signal
 });
 
-test("shot marking: club distances are the middle shot, in yards, from shots with a club", () => {
+test("shot marking: club distances are the middle shot, in yards, only once a club has 5 marked shots", () => {
   assert.equal(median([1, 9, 3]), 3);
   assert.equal(median([]), null);
   const y = (yd: number) => yd * 0.9144;
@@ -31,12 +31,15 @@ test("shot marking: club distances are the middle shot, in yards, from shots wit
     { club: "7 iron", metres: y(150) },
     { club: "7 iron", metres: y(90) }, // topped
     { club: "7 iron", metres: y(155) },
-    { club: "Driver", metres: y(240) },
+    { club: "7 iron", metres: y(148) },
+    { club: "7 iron", metres: y(152) },
+    { club: "Driver", metres: y(240) }, // one shot: not enough yet
+    { club: "8 iron", metres: y(140) },
+    { club: "8 iron", metres: y(138) },
+    { club: "8 iron", metres: y(141) },
+    { club: "8 iron", metres: y(139) }, // four shots: still not enough
     { club: null, metres: y(200) },
     { club: "Bazooka", metres: y(300) },
   ]);
-  assert.deepEqual(s, [
-    { club: "Driver", yards: 240, shots: 1 },
-    { club: "7 iron", yards: 150, shots: 3 },
-  ]);
+  assert.deepEqual(s, [{ club: "7 iron", yards: 150, shots: 5 }]);
 });

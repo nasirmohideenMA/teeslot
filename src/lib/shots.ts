@@ -8,8 +8,8 @@ export const GOOD_FIX_METRES = 30;
 /** Shots shorter or longer than this are mistakes (a double tap, a lost signal). */
 export const MIN_SHOT_METRES = 5;
 export const MAX_SHOT_METRES = 320;
-/** A club needs this many marked shots before its own distance is offered. */
-export const MIN_SHOTS = 3;
+/** A club shows the player's own distance only after this many marked shots with it. */
+export const MIN_SHOTS = 5;
 
 export type Fix = LatLng & { accuracy: number };
 
@@ -38,7 +38,8 @@ export function median(xs: number[]): number | null {
 
 export type ShotStat = { club: string; yards: number; shots: number };
 
-/** The player's real distance with each club (median, in yards), from shots where they said the club. */
+/** The player's real distance with each club (median, in yards), from shots where they said the club.
+ *  Clubs with fewer than MIN_SHOTS marked shots are left out: no number until there is enough to trust. */
 export function clubStats(shots: { club: string | null; metres: number | null }[]): ShotStat[] {
   const by = new Map<string, number[]>();
   for (const s of shots)
@@ -46,7 +47,7 @@ export function clubStats(shots: { club: string | null; metres: number | null }[
       const n = clubName(s.club)!;
       by.set(n, [...(by.get(n) ?? []), s.metres]);
     }
-  return CLUBS.filter(([n]) => by.has(n)).map(([n]) => {
+  return CLUBS.filter(([n]) => (by.get(n)?.length ?? 0) >= MIN_SHOTS).map(([n]) => {
     const m = by.get(n)!;
     return { club: n, yards: Math.round(median(m)! / 0.9144), shots: m.length };
   });
