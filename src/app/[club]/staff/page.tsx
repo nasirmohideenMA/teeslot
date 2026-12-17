@@ -12,6 +12,8 @@ import Icon, { type IconName } from "@/components/ui/Icon";
 import { reservedAt, reservedTimes } from "@/lib/booking-data";
 import { isLate, weekdayOf } from "@/lib/booking";
 import { paceBoard } from "@/lib/pace-data";
+import { setTodayFlag } from "@/lib/course-actions";
+import { FLAG_NAMES, type Flag } from "@/lib/course";
 
 export default async function TeeSheet({
   params,
@@ -87,6 +89,8 @@ export default async function TeeSheet({
         />
       </div>
       {isToday && <AutoRefresh seconds={30} />}
+
+      {isToday && <FlagPicker slug={slug} flag={club.flag && club.flag_on === now.date ? club.flag : null} />}
 
       {behind.length > 0 && (
         <Link href={`/${slug}/staff/pace`} className="note-error mt-4 block" data-testid="behind-pace">
@@ -277,5 +281,29 @@ function ToolLink({ href, icon, label, plain }: { href: string; icon: IconName; 
     <Link className={cls} href={href}>
       {body}
     </Link>
+  );
+}
+
+/** Today's flag on every green: players' distances go to it. Not set = distances to the middle, as usual. */
+function FlagPicker({ slug, flag }: { slug: string; flag: Flag | null }) {
+  const opts: (Flag | null)[] = ["front", "middle", "back", null];
+  return (
+    <div className="mt-3 flex flex-wrap items-center gap-2 text-sm" data-testid="flag-picker">
+      <span className="font-medium">Today&apos;s flag</span>
+      {opts.map((f) => {
+        const on = f === flag;
+        return (
+          <form key={f ?? "none"} action={setTodayFlag.bind(null, slug, f ?? "")}>
+            <button
+              className={`inline-flex min-h-10 items-center gap-1.5 rounded-full border px-3 ${on ? "border-brand bg-brand-soft font-semibold text-brand" : "border-line bg-white"}`}
+              aria-pressed={on}
+            >
+              {f && <span className="size-3 rounded-full ring-1 ring-neutral-400" style={{ background: FLAG_NAMES[f].hex }} aria-hidden />}
+              {f ? `${FLAG_NAMES[f].colour} · ${FLAG_NAMES[f].word.toLowerCase()}` : "Not set"}
+            </button>
+          </form>
+        );
+      })}
+    </div>
   );
 }

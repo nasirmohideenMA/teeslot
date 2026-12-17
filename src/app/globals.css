@@ -305,3 +305,18 @@ details.fold[open] > summary::after {
 .rail-item {
   @apply flex min-h-14 flex-col items-center justify-center gap-1 px-1 py-2 text-[10px] leading-none font-semibold text-ink-soft active:bg-sunken;
 }
+
+/* Score marks on cards (ScoreMark). Usual marks by default; data-marks="club" on the club layout switches to the
+   club's own card: circle = par, triangle = birdie (filled = eagle or better). Bogey squares are the same in both. */
+.score-mark[data-kind="eagle"] { border-radius: 9999px; background: var(--color-brand); color: #fff; box-shadow: 0 0 0 1px #fff, 0 0 0 3px var(--color-brand); }
+.score-mark[data-kind="birdie"] { border-radius: 9999px; border: 2px solid var(--color-brand); color: var(--color-brand); }
+.score-mark[data-kind="bogey"] { border-radius: 0.375rem; border: 1px solid #a3a3a3; }
+.score-mark[data-kind="double"] { border-radius: 0.375rem; border: 1px solid #737373; background: #262626; color: #fff; }
+[data-marks="club"] .score-mark[data-kind="par"] { border-radius: 9999px; border: 2px solid var(--color-brand); color: var(--color-brand); }
+[data-marks="club"] .score-mark[data-kind="birdie"],
+[data-marks="club"] .score-mark[data-kind="eagle"] { border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--color-brand); }
+[data-marks="club"] .score-mark .score-tri { display: block; fill: none; stroke: var(--color-brand); }
+[data-marks="club"] .score-mark[data-kind="eagle"] .score-tri { fill: var(--color-brand); }
+[data-marks="club"] .score-mark[data-kind="eagle"] { color: #fff; }
+[data-marks="club"] .score-mark[data-kind="birdie"] > span,
+[data-marks="club"] .score-mark[data-kind="eagle"] > span { top: 0.18em; font-size: 0.9em; }

@@ -71,7 +71,7 @@ export default async function ClubLayout({
   const consent = needsConsent(club, member);
   const showNav = !!((member && !consent) || visitor);
   return (
-    <div style={{ ["--brand" as string]: club.brand_color }} className="min-h-dvh">
+    <div style={{ ["--brand" as string]: club.brand_color }} className="min-h-dvh" data-marks={club.card_marks === "club" ? "club" : undefined}>
       <header className="sticky top-0 z-30 bg-gradient-to-b from-brand to-brand-dark pt-[env(safe-area-inset-top)] text-white shadow-[0_1px_0_rgb(0_0_0/0.06)] print:hidden">
         <div className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-3 px-[max(1rem,env(safe-area-inset-left))]">
           <Link

@@ -80,6 +80,28 @@ export function greenMiddle(h: HoleMap): LatLng | null {
   return g.front ?? g.back ?? null;
 }
 
+export type Flag = "front" | "middle" | "back";
+/** The flag colours on the club's card: red front, white middle, yellow back. */
+export const FLAG_NAMES: Record<Flag, { colour: string; word: string; hex: string }> = {
+  front: { colour: "Red", word: "Front", hex: "#dc2626" },
+  middle: { colour: "White", word: "Middle", hex: "#ffffff" },
+  back: { colour: "Yellow", word: "Back", hex: "#facc15" },
+};
+
+/**
+ * Where the flag is on a green for the day's flag position: halfway between the middle and the front (or back) dot.
+ * Null when no flag is set, or the green lacks the dots to place it (distances then stay to the middle).
+ */
+export function flagPoint(h: HoleMap, flag: Flag | null | undefined): LatLng | null {
+  if (!flag) return null;
+  const mid = greenMiddle(h);
+  if (!mid) return null;
+  if (flag === "middle") return mid;
+  const edge = h.green[flag];
+  if (!edge || haversine(edge, mid) < 1) return null;
+  return { lat: (mid.lat + edge.lat) / 2, lng: (mid.lng + edge.lng) / 2 };
+}
+
 /** Which hole a position is on: the hole whose tee-to-green line is closest. Null when off the course. */
 export function nearestHole(holes: HoleMap[], p: LatLng, maxMetres = 150): number | null {
   let best: { hole: number; d: number } | null = null;

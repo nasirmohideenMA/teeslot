@@ -1,21 +1,24 @@
 /**
- * One hole's score on a card, marked the way golfers read a card at a glance:
- * a circle under par (two for an eagle or better), a square over par (two for double bogey or worse), plain at par.
+ * One hole's score on a card, marked the way golfers read a card at a glance.
+ * Usual marks: a circle under par (filled for an eagle or better), a square over par (filled for double bogey or worse), plain at par.
+ * A club can choose its own card's marks (clubs.card_marks = 'club', e.g. Pilikula): a circle for par, a triangle for a birdie
+ * (filled for an eagle or better); squares over par as usual. The choice is set on the club's layout (data-marks), so
+ * every card on every screen follows it without passing it down.
  */
 export default function ScoreMark({ strokes, par, size = "md" }: { strokes: number; par: number; size?: "md" | "lg" }) {
   const d = par ? strokes - par : 0;
+  const kind = !par ? "none" : d <= -2 ? "eagle" : d === -1 ? "birdie" : d === 0 ? "par" : d === 1 ? "bogey" : "double";
   const box = size === "lg" ? "size-8 text-base" : "size-7 text-[13px]";
-  const shape =
-    d <= -2
-      ? "rounded-full bg-brand text-white ring-2 ring-brand ring-offset-1"
-      : d === -1
-        ? "rounded-full border-2 border-brand text-brand"
-        : d === 1
-          ? "rounded-md border border-neutral-400"
-          : d >= 2
-            ? "rounded-md border border-neutral-500 bg-neutral-800 text-white"
-            : "";
-  return <span className={`inline-flex ${box} items-center justify-center font-semibold tabular-nums ${shape}`}>{strokes}</span>;
+  return (
+    <span className={`score-mark relative inline-flex ${box} items-center justify-center font-semibold tabular-nums`} data-kind={kind}>
+      {(kind === "birdie" || kind === "eagle") && (
+        <svg viewBox="0 0 32 32" className="score-tri pointer-events-none absolute -inset-1 hidden" aria-hidden>
+          <path d="M16 2.5 L30 28.5 H2 Z" strokeWidth="2" strokeLinejoin="round" />
+        </svg>
+      )}
+      <span className="relative">{strokes}</span>
+    </span>
+  );
 }
 
 /** The word for a hole's result, for the score sheet. */
