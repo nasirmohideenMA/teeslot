@@ -1,7 +1,7 @@
 -- More sample activity for club 'pilikula' (test mode), run straight after db/sample_activity.sql (and sample_real_coach.sql).
 -- Fills what the first load leaves empty: the secretary's, committee's and staff's own golf (bookings, rounds, bill,
 -- competitions, lessons, events), scores waiting at every step, a drawn competition, an on-course round in play,
--- shots for My bag, visitors, applications at every stage, requests and a test outbox. Real members' own details are not
+-- visitors, applications at every stage, requests and a test outbox. Real members' own details are not
 -- changed. New sample people are marked: visitors 0998xxxxxx, applicants
 -- 0997xxxxxx, and every invented name ends in "(sample)". Remove everything with db/wipe_sample.sql.
 begin;
@@ -22,7 +22,7 @@ create temp table k as select c.id cid,current_date t,(billing->>'gstRate')::num
   from clubs c where slug='pilikula';
 do $$begin
   if not exists(select from bookings join k on club_id=cid)then raise exception'Run db/sample_activity.sql first';end if;
-  if exists(select from shots join k on club_id=cid)then raise exception'Already loaded. Run db/wipe_sample.sql, then load again';end if;
+  if exists(select from visitors join k on club_id=cid where phone like'0998%')then raise exception'Already loaded. Run db/wipe_sample.sql, then load again';end if;
 end$$;
 create temp table ts as select id,par,rating::float8 rating,slope from tee_sets,k where club_id=cid and active order by name in('White','Blue')desc,rating desc limit 1;
 
@@ -209,14 +209,7 @@ insert into play_scores(club_id,player_id,hole,entered_by,strokes,putts,updated_
   select cid,pp.id,h,pid,pg_temp.st(par[h],pp.sk,pp.id||''||h),1+(pg_temp.r(pp.id||'pt'||h)<.55)::int+(pg_temp.r(pp.id||'p3'||h)<.08)::int,now()-(9-h)*interval'12 min'
   from pp,k,ts,generate_series(1,9)h;
 
--- My bag: marked shots, so each club shows the player's own distance.
-insert into shots(club_id,member_id,played_on,hole,from_lat,from_lng,to_lat,to_lng,metres,golf_club,created_at)
-  select cid,p.id,t-1-(i%40),1+i%18,lat,lng,lat+mt/111320.0,lng,round((mt)::numeric,1),c.n,now()-(1+i%40)*interval'1 day'
-  from p,k,generate_series(0,79)i,
-    lateral(select(array['Driver','3 wood','Hybrid','5 iron','6 iron','7 iron','8 iron','9 iron','Pitching wedge','Sand wedge'])[1+i%10]n,(array[225,205,178,165,155,146,136,126,114,85])[1+i%10]y)c,
-    lateral(select c.y*.9144*(.86+pg_temp.r(p.id||'d'||i)*.2)mt)d,
-    lateral(select coalesce((select(tees->0->>'lat')::float8 from course_holes where club_id=cid and hole=1+i%18),12.9276)lat,coalesce((select(tees->0->>'lng')::float8 from course_holes where club_id=cid and hole=1+i%18),74.8937)lng)g
-  where p.adm;
+-- No sample shots: My bag shows only distances from shots the player really marked (Nasir, 17 Dec 2026).
 
 -- Games looking for players: one posted by each secretary.
 create temp table np as select pg_temp.u()id,p.id mid,p.j,t+2+p.j d from p,k where p.adm;
