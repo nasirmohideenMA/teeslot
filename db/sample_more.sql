@@ -6,6 +6,8 @@
 -- 0997xxxxxx, and every invented name ends in "(sample)". Remove everything with db/wipe_sample.sql.
 begin;
 set local timezone='Asia/Kolkata';
+-- golfer_names: members who actually play (see db/sample_activity.sql). Empty = everyone.
+create temp table if not exists golfer_names(n text);
 create function pg_temp.r(s text)returns float8 language sql immutable as $$select('x'||substr(md5(s),1,8))::bit(32)::bigint/4294967296.0$$;
 create function pg_temp.u()returns uuid language sql as $$select gen_random_uuid()$$;
 create function pg_temp.c(d date,t time)returns timestamptz language sql as $$select least(now()-interval'1 hour',d+t)$$;
@@ -31,11 +33,13 @@ update rounds set attested_at=coalesce(confirmed_at,created_at)from k where club
 create temp table p as select id,name,coalesce(family_of,id)acc,category cat,joined_on jo,role='admin'or name=any('{Abdul Saleem}')adm,
   row_number()over(order by role='admin'desc,name=any('{Abdul Saleem}')desc,created_at)::int j from members,k
   where club_id=cid and active and family_of is null and(role<>'member'or club_role is not null
-    or name=any('{Abdul Saleem}'));  -- members the secretary tests with: as full as the office-bearers
+    or name=any('{Abdul Saleem}'))  -- members the secretary tests with: as full as the office-bearers
+  and(not exists(select from golfer_names)or name in(select n from golfer_names));
 alter table p add sk float8;
 update p set sk=case when adm then 13+j else 8+floor(pg_temp.r(id||'psk')*16)end;
 -- regular members, for partners
-create temp table m as select id,name,coalesce(family_of,id)acc,row_number()over(order by pg_temp.r(id||'more'))::int hn from members,k where club_id=cid and role='member'and active and family_of is null;
+create temp table m as select id,name,coalesce(family_of,id)acc,row_number()over(order by pg_temp.r(id||'more'))::int hn from members,k where club_id=cid and active and family_of is null
+  and case when exists(select from golfer_names)then name in(select n from golfer_names)and id not in(select id from p)else role='member'end;
 -- the n-th member in a fixed shuffled order (wraps round on a short list)
 create function pg_temp.mm(n int)returns uuid language sql as $$select id from m where hn=1+(n-1)%(select count(*)from m)::int$$;
 
@@ -47,6 +51,7 @@ create temp table cand as select distinct on(p.id,b.play_date)p.id pid,p.adm,p.j
   where b.club_id=cid and b.status<>'cancelled'and b.reserved_time_id is null and b.tee_time between'05:30'and'09:30'and x.member_id is not null and x.member_id<>b.booked_by
     and x.member_id not in(select id from p)and b.play_date between t-58 and t+7 and b.play_date not in(t,t-14,t+4)
     and(b.play_date>t or b.status='checked_in')
+    and not exists(select from booking_players y join bookings z on z.id=y.booking_id where y.member_id=p.id and z.play_date=b.play_date and z.status<>'cancelled')
   order by p.id,b.play_date,pg_temp.r(p.id||''||x.id);
 delete from cand using k where not case when d>t then d-t in(1,2,3,5,6)and(cand.adm or d-t in(2,5))
   else pg_temp.r(pid||''||d)<case when cand.adm then .33 else .12 end end;
@@ -92,11 +97,12 @@ insert into rounds(club_id,member_id,tee_set_id,played_on,holes,scores,marker_id
 
 -- Every member gets rounds and a handicap: their last five rounds played (from the tee sheet) and three older cards.
 create temp table nr as select m.id,9+floor(pg_temp.r(m.id||'sk')*22)::int sk from members m,k where m.club_id=cid and m.active and m.family_of is null
+  and(not exists(select from golfer_names)or m.name in(select n from golfer_names))
   and not exists(select from rounds r where r.member_id=m.id and r.status='confirmed');
 create temp table nrr as select pg_temp.u()id,nr.id mid,nr.sk,b.id bid,b.play_date d,(select x.member_id from booking_players x where x.booking_id=b.id and x.member_id is not null and x.member_id<>nr.id order by x.id limit 1)mk
   from nr,k,lateral(select b.* from bookings b join booking_players x on x.booking_id=b.id and x.member_id=nr.id where b.club_id=cid and b.status='checked_in'and b.play_date<t
     and not exists(select from rounds r where r.booking_id=b.id and r.member_id=nr.id)order by b.play_date desc limit 5)b
-  union all select pg_temp.u(),nr.id,nr.sk,null,t-o,(select x.id from members x where x.club_id=cid and x.role='member'and x.active and x.family_of is null and x.id<>nr.id order by pg_temp.r(x.id||''||nr.id||o)limit 1)
+  union all select pg_temp.u(),nr.id,nr.sk,null,t-o,(select x.id from m x where x.id<>nr.id order by pg_temp.r(x.id||''||nr.id||o)limit 1)
   from nr,k,unnest('{70,95,120}'::int[])o;
 delete from nrr where mk is null;
 insert into rounds(id,club_id,member_id,tee_set_id,played_on,holes,scores,marker_id,status,booking_id,confirmed_at,created_at,attested_at)
@@ -213,9 +219,10 @@ insert into shots(club_id,member_id,played_on,hole,from_lat,from_lng,to_lat,to_l
   where p.adm;
 
 -- Games looking for players: one posted by each secretary.
-insert into game_posts(club_id,member_id,play_date,from_time,to_time,holes,note,status,created_at)select cid,id,t+2+j,'06:00','07:30',18,'Looking for two more','open',now()-interval'6 hours'from p,k where p.adm;
-insert into game_post_players(post_id,club_id,member_id,joined_at)select g.id,g.club_id,g.member_id,g.created_at from game_posts g,k where g.club_id=cid and g.member_id in(select id from p where adm)
-  union all select g.id,g.club_id,pg_temp.mm(600),g.created_at+interval'2 hours'from game_posts g,k where g.club_id=cid and g.member_id=(select id from p where j=1);
+create temp table np as select pg_temp.u()id,p.id mid,p.j,t+2+p.j d from p,k where p.adm;
+insert into game_posts(id,club_id,member_id,play_date,from_time,to_time,holes,note,status,created_at)select np.id,cid,mid,d,'06:00','07:30',18,'Looking for two more','open',now()-interval'6 hours'from np,k;
+insert into game_post_players(post_id,club_id,member_id,joined_at)select np.id,cid,mid,now()-interval'6 hours'from np,k
+  union all select np.id,cid,pg_temp.mm(600),now()-interval'4 hours'from np,k where j=1;
 
 -- Visitors with coaching (pay at the desk).
 create temp table vi as select pg_temp.u()id,n,'0998'||lpad(i::text,6,'0')ph,i from(values(1,'Rahul Menon (sample)'),(2,'Priya Nair (sample)'),(3,'Arun Iyer (sample)'),(4,'Sneha Kulkarni (sample)'),(5,'Vikram Das (sample)'))v(i,n);
