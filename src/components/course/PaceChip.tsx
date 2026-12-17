@@ -32,20 +32,20 @@ export default function PaceChip({ pace }: { pace: RoundPace }) {
   if (!p.started || p.minutesOnCourse > pace.target * 2) return null;
   const late = p.lateBy;
   const tone = late == null ? "bg-neutral-400" : p.slow ? "bg-red-500" : late > 0 ? "bg-amber-400" : "bg-green-500";
-  const word = late == null ? null : late > 0 ? `${late} min behind` : "On pace";
+  const word = late == null ? null : late > 0 ? `${late} min behind` : "On time";
   return (
     <button
       type="button"
       onClick={() => setOpen(!open)}
       aria-expanded={open}
-      className="pointer-events-auto inline-flex min-h-8 items-center gap-1.5 rounded-full bg-white/95 px-3 text-xs font-medium shadow-sm"
+      className="pointer-events-auto inline-flex min-h-10 items-center gap-2 rounded-full bg-white/95 px-3.5 text-[15px] font-semibold shadow-sm"
       data-testid="pace-chip"
     >
-      <span className={`size-2 rounded-full ${tone}`} aria-hidden />
+      <span className={`size-3 rounded-full ${tone}`} aria-hidden />
       <span className="num">{formatDuration(p.minutesOnCourse)}</span>
-      {word && <span className={p.slow ? "text-red-700" : "text-muted"}>· {word}</span>}
+      {word && <span className={p.slow ? "text-red-700" : late != null && late > 0 ? "text-amber-700" : "text-green-700"}>· {word}</span>}
       {open && (
-        <span className="text-muted">
+        <span className="font-medium text-muted">
           · Club pace {formatDuration(pace.target)} for {pace.holes}
         </span>
       )}

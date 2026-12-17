@@ -476,3 +476,24 @@ test("short club names for map labels", () => {
     ["Dr", "3W", "4H", "5i", "PW", "GW", "52°", "SW", "LW", "MD"],
   );
 });
+
+test("today's flag sits halfway between the middle and the front or back dot; nothing set means the middle as before", async () => {
+  const { flagPoint, haversine, greenMiddle } = await import("../src/lib/course");
+  const hole = {
+    hole: 1,
+    tees: [{ name: "Blue", lat: 12.9, lng: 74.9 }],
+    green: { front: { lat: 12.9020, lng: 74.9 }, middle: { lat: 12.9022, lng: 74.9 }, back: { lat: 12.9024, lng: 74.9 } },
+    hazards: [],
+  } as unknown as Parameters<typeof flagPoint>[0];
+  const mid = greenMiddle(hole)!;
+  assert.equal(flagPoint(hole, null), null);
+  assert.deepEqual(flagPoint(hole, "middle"), mid);
+  const front = flagPoint(hole, "front")!;
+  const back = flagPoint(hole, "back")!;
+  const tee = hole.tees[0];
+  assert.ok(haversine(tee, front) < haversine(tee, mid) && haversine(tee, mid) < haversine(tee, back));
+  assert.ok(Math.abs(haversine(front, mid) - haversine(hole.green.front!, mid) / 2) < 0.5);
+  // A green without a front dot: no flag point, so distances stay to the middle.
+  const noFront = { ...hole, green: { middle: mid, back: hole.green.back } } as typeof hole;
+  assert.equal(flagPoint(noFront, "front"), null);
+});

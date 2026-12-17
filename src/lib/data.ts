@@ -21,6 +21,9 @@ export type Club = {
   checkin_key: string;
   consent_required: boolean; // ask each person for privacy consent once, at first sign-in
   logo: string | null; // folder in /public with logo and app icons, e.g. "/clubs/pilikula"
+  card_marks?: "standard" | "club"; // score card marks: usual, or the club's own (circle = par, triangle = birdie)
+  flag?: "front" | "middle" | "back" | null; // the day's flag position, set by the desk
+  flag_on?: string | null; // the day (YYYY-MM-DD) that flag is for
 };
 
 export type Member = {

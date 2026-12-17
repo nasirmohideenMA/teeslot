@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { db } from "./db";
-import { requireMember } from "./data";
+import { requireMember, requirePermission } from "./data";
 import { courseHoles } from "./course-data";
 import { bagCount, formatDuration, groupAhead, MAX_CLUBS, nearestHole, parseBag, parseCourse, parseHole, type HoleMap } from "./course";
 import type { FormState } from "./actions";
@@ -59,6 +59,22 @@ export async function savePace(slug: string, _: FormState, form: FormData): Prom
   await db()`update clubs set pace_minutes = ${eighteen}, pace9_minutes = ${nine} where id = ${club.id}`;
   revalidatePath(`/${slug}`, "layout");
   return { ok: `Pace saved: ${formatDuration(nine)} for 9 holes, ${formatDuration(eighteen)} for 18.` };
+}
+
+/** Secretary picks the score card marks: the usual ones, or the club's own (circle = par, triangle = birdie). */
+export async function saveCardMarks(slug: string, form: FormData) {
+  const { club } = await requireMember(slug, ["admin"]);
+  const marks = form.get("marks") === "club" ? "club" : "standard";
+  await db()`update clubs set card_marks = ${marks} where id = ${club.id}`;
+  revalidatePath(`/${slug}`, "layout");
+}
+
+/** The desk sets today's flag position on every green (front, middle or back), or clears it. Today only. */
+export async function setTodayFlag(slug: string, flag: string) {
+  const { club, now } = await requirePermission(slug, "teesheet");
+  const f = flag === "front" || flag === "middle" || flag === "back" ? flag : null;
+  await db()`update clubs set flag = ${f}, flag_on = ${f ? now.date : null} where id = ${club.id}`;
+  revalidatePath(`/${slug}`, "layout");
 }
 
 export async function setDistanceUnit(slug: string, unit: "yd" | "m") {

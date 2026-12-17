@@ -27,13 +27,16 @@ import {
   WEAK_GPS_METRES,
   windWord,
   heightAt,
+  flagPoint,
+  FLAG_NAMES,
+  type Flag,
 } from "@/lib/course";
 import { rainSoon, type ForecastPoint } from "@/lib/weather";
 import PaceChip, { type RoundPace } from "./PaceChip";
 import { setDistanceUnit, setShareLocation, type postPosition } from "@/lib/course-actions";
 import type { LiveCard } from "@/lib/play-data";
 import ScoreBar from "../play/ScoreBar";
-import { makePlan, planKey, readSaved, writeSaved, type Plan } from "@/lib/plan";
+import { APPROACH_KEY, DEFAULT_APPROACH, extraKey, makePlan, MAX_EXTRA, MAX_POINTS, planKey, readNumber, readSaved, snapToLine, writeNumber, writeSaved, type Plan } from "@/lib/plan";
 import { ShotBar, useShots, type Mark } from "./ShotMarker";
 import { dot, esc, GREEN_COLOUR, HAZARD_COLOURS, ll, pointUp, TEE_COLOUR, useLeafletMap, type L } from "./leaflet";
 
@@ -61,6 +64,7 @@ export default function HoleGps({
   temp = null,
   rain = [],
   pace = null,
+  flag = null,
 }: {
   slug: string;
   memberId: string;
@@ -88,12 +92,13 @@ export default function HoleGps({
   /** Hourly forecast steps (cached), for a rain warning. */
   rain?: ForecastPoint[];
   pace?: RoundPace | null;
+  /** Today's flag position set by the desk (null = not set: distances to the middle as usual). */
+  flag?: Flag | null;
 }) {
   const [unit, setUnit] = useState<Unit>(prefs.unit);
   const [share, setShare] = useState(prefs.share);
   const [fix, setFix] = useState<Fix | null>(null);
   const [gpsError, setGpsError] = useState<string | null>(null);
-  const [tapped, setTapped] = useState<LatLng | null>(null);
   const [onHole, setOnHole] = useState<number | null>(null);
   // The group ahead (an unnamed position), sent back while this player shares their own location.
   const [ahead, setAhead] = useState<(LatLng & { hole: number; metres: number }) | null>(null);
@@ -174,27 +179,100 @@ export default function HoleGps({
   const good = fix && fix.accuracy <= WEAK_GPS_METRES ? fix : null;
   const dist = useMemo(() => holeDistances(hole, good, holes), [hole, good, holes]);
   const middle = greenMiddle(hole);
+  // Today's flag, when the desk set one and this green has the dots to place it: the big number, plays-like and the
+  // club are then to the flag. Otherwise everything is to the middle, as always.
+  // Near the green the player can drag the flag to where the pin really is today (kept on this phone for the day).
+  const pinKey = `teeslot:pin:${slug}:${hole.hole}:${today}`;
+  const [myPin, setMyPin] = useState<LatLng | null>(null);
+  useEffect(() => setMyPin(readSaved(pinKey)?.[0] ?? null), [pinKey]);
+  const movePin = (p: LatLng | null) => {
+    writeSaved(pinKey, p ? [p] : null);
+    setMyPin(p);
+  };
+  const deskPin = useMemo(() => flagPoint(hole, flag), [hole, flag]);
+  const pin = myPin ?? deskPin;
+  const pinWord = myPin ? "Pin" : flag && deskPin ? `${FLAG_NAMES[flag].colour} flag` : null;
+  const pinHex = !myPin && flag && deskPin ? FLAG_NAMES[flag].hex : null;
+  const toPin = pin && dist.origin ? haversine(dist.origin, pin) : null;
+  const nearGreen = !dist.fromTee && dist.middle != null && dist.middle <= 150 * 0.9144;
+  const flagAt = pin ?? middle;
+  const pinMovable = nearGreen || !!myPin;
+  // Kept the same object until something changes, so a GPS update never redraws the flag in the middle of a drag.
+  const pinMark = useMemo(
+    () => (flagAt ? { at: flagAt, hex: pinHex, movable: pinMovable } : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [flagAt?.lat, flagAt?.lng, pinHex, pinMovable],
+  );
+  const target = pin ?? middle;
+  const big = toPin ?? dist.middle;
   // The scorecard length when the club has it: the straight line on the map is shorter on doglegs.
   const length = yards ? yards * 0.9144 : hole.tees[0] && middle ? haversine(hole.tees[0], middle) : null;
-  const measure =
-    tapped && dist.origin ? { toPoint: haversine(dist.origin, tapped), toGreen: middle ? haversine(tapped, middle) : null } : null;
   const hazards = [...dist.hazards].sort((a, b) => a.distance - b.distance);
   // Uphill plays longer, downhill shorter; the club is picked for the distance it plays.
-  const plays = playsLike(dist.middle, dist.origin, middle, heights, wind);
+  const plays = playsLike(big, dist.origin, target, heights, wind);
   // A club only when the green can be reached in one shot: "Driver" for 429 yards would mislead.
-  const club = inReach(plays?.metres ?? dist.middle, bag) ? clubFromBag(plays?.metres ?? dist.middle, bag) : null;
+  const club = inReach(plays?.metres ?? big, bag) ? clubFromBag(plays?.metres ?? big, bag) : null;
   // Playing points for a par 4 or 5: the player's own (dragged on the map, kept on this phone) or worked out from the bag.
   // Anything going wrong here only hides the plan; the rest of the screen is unchanged.
   const teeKey = planKey(slug, hole.hole, hole.tees[0]?.name ?? "tee");
   const [saved, setSaved] = useState<LatLng[] | null>(null);
   useEffect(() => setSaved(readSaved(teeKey)), [teeKey]);
+  // Extra shots for a shorter hitter (+ Shot), kept on this phone for this hole and tee until taken away (− Shot).
+  const xKey = extraKey(slug, hole.hole, hole.tees[0]?.name ?? "tee");
+  const [extra, setExtra] = useState(0);
+  useEffect(() => setExtra(readNumber(xKey, 0, 0, MAX_EXTRA)), [xKey]);
+  // What a lay-up leaves to the green (one setting for all holes, under More).
+  const [approach, setApproach] = useState(DEFAULT_APPROACH);
+  useEffect(() => setApproach(readNumber(APPROACH_KEY, DEFAULT_APPROACH, 20, 220)), []);
   const plan = useMemo<Plan | null>(() => {
     try {
-      return makePlan({ hole, par, origin: dist.origin, fromTee: dist.fromTee, bag, heights, saved, wind });
+      return makePlan({ hole, par, origin: dist.origin, fromTee: dist.fromTee, bag, heights, saved, wind, extra, approach });
     } catch {
       return null;
     }
-  }, [hole, par, dist.origin, dist.fromTee, bag, heights, saved, wind]);
+  }, [hole, par, dist.origin, dist.fromTee, bag, heights, saved, wind, extra, approach]);
+  const saveExtra = (n: number) => {
+    writeNumber(xKey, n > 0 ? n : null);
+    setExtra(n);
+  };
+  // + Shot: one more point, the plan worked out again (points the player moved on this hole go back to the app's).
+  const addShot = () => {
+    if (extra >= MAX_EXTRA) return;
+    writeSaved(teeKey, null);
+    setSaved(null);
+    saveExtra(extra + 1);
+  };
+  // − Shot: takes the extra point away (and any points the player added or moved on this hole).
+  const removeShot = () => {
+    writeSaved(teeKey, null);
+    setSaved(null);
+    if (extra > 0) saveExtra(extra - 1);
+  };
+  const canRemove = extra > 0 || !!plan?.custom;
+  // Long-press on the white line: a point there. Long-press on a point: that point goes.
+  const addPointAt = (p: LatLng) => {
+    const mid = greenMiddle(hole);
+    if (!dist.origin || !mid) return;
+    const pts = plan?.points ?? [];
+    const q = snapToLine([dist.origin, ...pts, mid], p);
+    if (!q || pts.length >= MAX_POINTS) return;
+    const next = [...pts, q].sort((a, b) => haversine(b, mid) - haversine(a, mid));
+    writeSaved(teeKey, next);
+    setSaved(next);
+  };
+  const dropPoint = (i: number) => {
+    if (!plan) return;
+    const next = plan.points.filter((_, j) => j !== i);
+    if (!next.length) return removeShot();
+    writeSaved(teeKey, next);
+    setSaved(next);
+  };
+  const changeApproach = (by: number) => {
+    const step = unit === "yd" ? 10 * 0.9144 : 10;
+    const v = Math.max(20, Math.min(220, Math.round((approach + by * step) / step) * step));
+    writeNumber(APPROACH_KEY, v);
+    setApproach(v);
+  };
   // The club for the next shot: to the first playing point when there is a plan, otherwise to the green when in reach.
   const nextClub = plan?.shots[0]?.club ?? club;
   const movePoint = (i: number, p: LatLng) => {
@@ -207,8 +285,6 @@ export default function HoleGps({
     writeSaved(teeKey, null);
     setSaved(null);
   };
-  const playsToPoint = measure && tapped ? playsLike(measure.toPoint, dist.origin, tapped, heights, wind) : null;
-  const clubToPoint = measure && inReach(playsToPoint?.metres ?? measure.toPoint, bag) ? clubFromBag(playsToPoint?.metres ?? measure.toPoint, bag) : null;
   // Optional shot marking: only on the course with live GPS.
   const live = !dist.fromTee && good != null;
   const shots = useShots(slug, memberId, hole, today, live ? good : null);
@@ -286,7 +362,6 @@ export default function HoleGps({
     };
   }, []);
   useEffect(() => {
-    setTapped(null);
     setMore(false);
     setTip(null);
   }, [n]);
@@ -322,18 +397,19 @@ export default function HoleGps({
         hole={hole}
         origin={dist.origin}
         player={dist.fromTee ? null : good}
-        tapped={tapped}
-        onTap={setTapped}
         marks={shots.marks}
         tee={shots.marks.length ? shots.tee : null}
         plan={plan}
         onMovePoint={movePoint}
+        onAddPoint={addPointAt}
+        onDropPoint={dropPoint}
         unit={unit}
         greenClub={club}
-        toPoint={measure ? { metres: measure.toPoint, club: clubToPoint } : null}
         rings={layers.rings}
         ahead={share && ahead && (ahead.hole === n || ahead.hole === next) ? ahead : null}
         reach={reachList}
+        pin={pinMark}
+        onMovePin={movePin}
       />
 
       {/* Top: leave, hole with previous/next, more. */}
@@ -367,19 +443,6 @@ export default function HoleGps({
               Rough map: can be out by 20 to 30 yards
             </span>
           )}
-          {measure && (
-            <button
-              type="button"
-              className="pointer-events-auto inline-flex min-h-9 items-center gap-1.5 rounded-full bg-white/95 px-3.5 text-sm font-medium shadow-[var(--shadow-raised)]"
-              onClick={() => setTapped(null)}
-              data-testid="measure"
-            >
-              <span className="size-2.5 rounded-full bg-yellow-400" aria-hidden />
-              {formatDistance(measure.toPoint, unit)}
-              {measure.toGreen != null && <span className="text-muted">then {formatDistance(measure.toGreen, unit)}</span>}
-              <span className="ml-1 text-lg leading-none text-muted" aria-label="Clear">×</span>
-            </button>
-          )}
         </div>
       </div>
 
@@ -402,18 +465,25 @@ export default function HoleGps({
         <div className="pointer-events-auto rounded-[var(--radius-card)] bg-white/95 px-2.5 pt-2 pb-2.5 text-center shadow-[var(--shadow-raised)] backdrop-blur-xl" data-testid="green-distances">
           <EdgeRow label="Back" m={dist.back} unit={unit} />
           <div className="my-0.5">
-            <span className="sr-only">Middle</span>
+            <span className="sr-only">{toPin != null && pinWord ? pinWord : "Middle"}</span>
             <span className="num block text-[2.75rem] leading-none font-extrabold tracking-tight text-ink" data-testid="dist-middle">
-              {formatDistance(dist.middle, unit).split(" ")[0]}
+              {formatDistance(big, unit).split(" ")[0]}
             </span>
-            <span className="text-[10px] font-semibold tracking-wider text-brand uppercase">Middle · {unit}</span>
+            {toPin != null && pinWord ? (
+              <span className="inline-flex items-center gap-1 text-[11px] font-bold whitespace-nowrap text-ink uppercase" data-testid="flag-label">
+                {pinHex && <span className="size-2.5 rounded-full ring-1 ring-neutral-400" style={{ background: pinHex }} aria-hidden />}
+                {pinWord}
+              </span>
+            ) : (
+              <span className="text-[10px] font-semibold tracking-wider text-brand uppercase">Middle · {unit}</span>
+            )}
           </div>
           <EdgeRow label="Front" m={dist.front} unit={unit} />
           {/* Always shown (Nasir's ask): on a still, level, standard day it is simply the middle distance. */}
           {dist.middle != null && (
             <div className="mt-2 border-t border-line pt-1.5" data-testid="plays-like">
               <span className="block text-[10px] font-semibold tracking-wider text-muted uppercase">Plays like</span>
-              <span className="num text-[1.375rem] leading-tight font-bold text-ink">{formatDistance(plays?.metres ?? dist.middle, unit).split(" ")[0]}</span>
+              <span className="num text-[1.375rem] leading-tight font-bold text-ink">{formatDistance(plays?.metres ?? big, unit).split(" ")[0]}</span>
             </div>
           )}
           {nextClub && <NextClub club={nextClub} />}
@@ -456,6 +526,18 @@ export default function HoleGps({
             </svg>
             <span>Rings</span>
           </button>
+          {par != null && extra < MAX_EXTRA && (
+            <button type="button" className="rail-item" onClick={addShot} aria-label="Add a shot to the plan" data-testid="add-shot">
+              <b className="text-xl leading-none text-ink">+</b>
+              <span>Shot</span>
+            </button>
+          )}
+          {canRemove && (
+            <button type="button" className="rail-item" onClick={removeShot} aria-label="Take the extra shot away" data-testid="remove-shot">
+              <b className="text-xl leading-none text-ink">−</b>
+              <span>Shot</span>
+            </button>
+          )}
           <button type="button" className="rail-item" aria-label="Plan, hazards and settings" onClick={() => setMore(true)} data-testid="hole-more">
             <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden>
               <path d="M5 7h14M5 12h14M5 17h9" />
@@ -494,6 +576,23 @@ export default function HoleGps({
       {more && (
         <MoreSheet title={`Hole ${n}`} onClose={() => setMore(false)}>
           {plan && <PlanCard plan={plan} unit={unit} onReset={resetPlan} />}
+          <div className="mt-3 flex items-center justify-between gap-3 text-sm" data-testid="approach">
+            <span>
+              Extra shots leave
+              <span className="block text-xs text-muted">+ Shot on the map adds one; long-press the line to add, a point to remove</span>
+            </span>
+            <span className="flex shrink-0 items-center gap-1">
+              <button type="button" className="btn-ghost btn-sm size-10 text-lg" onClick={() => changeApproach(-1)} aria-label="Shorter">−</button>
+              <strong className="num w-16 text-center text-lg">{formatDistance(approach, unit)}</strong>
+              <button type="button" className="btn-ghost btn-sm size-10 text-lg" onClick={() => changeApproach(1)} aria-label="Longer">+</button>
+            </span>
+          </div>
+          {myPin && (
+            <div className="mt-3 flex items-center justify-between text-sm" data-testid="pin-moved">
+              <span>You moved the pin on this hole</span>
+              <button type="button" className="btn-ghost btn-sm -mr-2" onClick={() => movePin(null)}>Reset</button>
+            </div>
+          )}
           {hazards.length > 0 && (
             <section className="mt-4" data-testid="hazards">
               <h2 className="eyebrow text-muted">Hazards</h2>
@@ -515,11 +614,10 @@ export default function HoleGps({
           )}
           {plays && (
             <p className="mt-4 text-sm text-muted">
-              To the middle it plays like <strong className="text-ink">{formatDistance(plays.metres, unit)}</strong>
+              To the {toPin != null ? "flag" : "middle"} it plays like <strong className="text-ink">{formatDistance(plays.metres, unit)}</strong>
               {playsParts(plays, unit) && <> ({playsParts(plays, unit)})</>}.
             </p>
           )}
-          <p className="mt-2 text-sm text-muted">Tap anywhere on the map to measure to that spot.</p>
           <p className="mt-2 flex items-start gap-1.5 text-sm text-muted">
             <span className={`mt-1.5 size-2 shrink-0 rounded-full ${dist.fromTee ? "bg-amber-400" : "bg-green-500"}`} aria-hidden />
             {status}
@@ -645,8 +743,8 @@ function EdgeRow({ label, m, unit }: { label: "Front" | "Back"; m: number | null
 }
 
 /** A label on the map: a distance, with the club under it. Sits on the line of play. */
-function pill(L: L, text: string, sub: string | null, tone: "plan" | "measure" | "next") {
-  const border = tone === "measure" ? "#facc15" : "#fff";
+function pill(L: L, text: string, sub: string | null, tone: "plan" | "next") {
+  const border = "#fff";
   // The next shot: the club comes first, big, with the distance smaller under it, so the pick reads at a glance.
   if (tone === "next" && sub) {
     const html = `<div class="map-pill" style="position:absolute;left:0;top:0;transform:translate(-50%,-50%);white-space:nowrap;text-align:center;background:rgba(10,14,12,.9);color:#fff;border:2px solid #fde68a;border-radius:16px;padding:4px 12px 5px;box-shadow:0 2px 8px rgba(0,0,0,.45);font:800 22px/1.1 system-ui">${esc(sub)}<div style="font:700 14px/1.2 system-ui;color:#fde68a;font-variant-numeric:tabular-nums">${esc(text)}</div></div>`;
@@ -677,48 +775,55 @@ function HoleMapView({
   hole,
   origin,
   player,
-  tapped,
-  onTap,
   marks,
   tee,
   plan,
   onMovePoint,
+  onAddPoint,
+  onDropPoint,
+  onMovePin,
   unit,
   greenClub,
-  toPoint,
   rings = false,
   reach = null,
   ahead = null,
+  pin = null,
 }: {
   hole: HoleMap;
   origin: LatLng | null;
   player: Fix | null;
-  tapped: LatLng | null;
-  onTap: (p: LatLng) => void;
   marks: Mark[];
   tee: LatLng | null;
   plan: Plan | null;
   onMovePoint: (i: number, p: LatLng) => void;
+  onAddPoint: (p: LatLng) => void;
+  onDropPoint: (i: number) => void;
+  onMovePin: (p: LatLng) => void;
   unit: Unit;
   /** Club for the whole distance to the green (par 3s, or no plan). */
   greenClub: string | null;
-  toPoint: { metres: number; club: string | null } | null;
   /** 100 and 150 (yards or metres) round the middle of the green. */
   rings?: boolean;
   /** Clubs to draw as arcs from where the player stands. */
   reach?: { name: string; metres: number; spread: number }[] | null;
   /** The group ahead: an unnamed dot with how far away it is. */
   ahead?: (LatLng & { hole: number; metres: number }) | null;
+  /** The flag on the green: today's (desk or player), or the middle. Draggable when the player is near the green. */
+  pin?: { at: LatLng; hex: string | null; movable: boolean } | null;
 }) {
   const moveRef = useRef(onMovePoint);
   moveRef.current = onMovePoint;
+  const addRef = useRef(onAddPoint);
+  addRef.current = onAddPoint;
+  const dropRef = useRef(onDropPoint);
+  dropRef.current = onDropPoint;
+  const pinRef = useRef(onMovePin);
+  pinRef.current = onMovePin;
   const el = useRef<HTMLDivElement>(null);
   const start = greenMiddle(hole) ?? hole.tees[0] ?? { lat: 0, lng: 0 };
   const ready = useLeafletMap(el, start, 17, { rotate: true });
   const fixed = useRef<Leaflet.LayerGroup | null>(null);
   const live = useRef<Leaflet.LayerGroup | null>(null);
-  const tapRef = useRef(onTap);
-  tapRef.current = onTap;
 
   // The hole itself: drawn once.
   useEffect(() => {
@@ -737,7 +842,9 @@ function HoleMapView({
       const p = hole.green[k];
       if (p) L.marker(ll(p), { icon: dot(L, GREEN_COLOUR, "", 12), keyboard: false }).bindTooltip(`Green ${k}`).addTo(g);
     }
-    if (mid) L.marker(ll(mid), { icon: dot(L, GREEN_COLOUR, "⚑", 26), keyboard: false, zIndexOffset: 400 }).bindTooltip("Middle of green").addTo(g);
+    if (mid) L.marker(ll(mid), { icon: dot(L, GREEN_COLOUR, "", 12), keyboard: false }).bindTooltip("Middle of green").addTo(g);
+    // Long-press (or right-click) on the white line adds a playing point there.
+    map.on("contextmenu", (e: Leaflet.LeafletMouseEvent) => addRef.current({ lat: e.latlng.lat, lng: e.latlng.lng }));
     for (const z of hole.hazards)
       L.marker(ll(z), { icon: dot(L, HAZARD_COLOURS[z.type], "", 14), keyboard: false }).bindTooltip(esc(z.label)).addTo(g);
     // Tee at the bottom, green at the top, like a yardage book; the hole fills the screen between the bars.
@@ -747,15 +854,14 @@ function HoleMapView({
       if (hole.tees[0] && mid) pointUp(map, bearing(hole.tees[0], mid));
       if (b) map.fitBounds([ll(b[0]), ll(b[1])], { paddingTopLeft: [40, 120], paddingBottomRight: [40, 110], maxZoom: 18.5, animate: false });
     } catch {}
-    map.on("click", (e: Leaflet.LeafletMouseEvent) => tapRef.current({ lat: e.latlng.lat, lng: e.latlng.lng }));
     return () => {
       g.remove();
       live.current?.remove();
-      map.off("click");
+      map.off("contextmenu");
     };
   }, [ready, hole]);
 
-  // The player, marked shots and the measuring line: redrawn as they change.
+  // The player and marked shots: redrawn as they change.
   useEffect(() => {
     if (!ready || !live.current) return;
     const { L } = ready;
@@ -765,22 +871,27 @@ function HoleMapView({
       L.circle(ll(player), { radius: player.accuracy, color: "#3b82f6", weight: 1, fillOpacity: 0.15 }).addTo(g);
       L.marker(ll(player), { icon: dot(L, "#2563eb", "", 18), keyboard: false, zIndexOffset: 600 }).bindTooltip("You").addTo(g);
     }
+    if (pin) {
+      // The flag: big enough to grab with a thumb when it can be moved (near the green).
+      const size = pin.movable ? 34 : 26;
+      const f = L.marker(ll(pin.at), {
+        icon: dot(L, pin.hex ?? GREEN_COLOUR, "⚑", size, pin.hex ? "#111" : "#fff"),
+        keyboard: false,
+        draggable: pin.movable,
+        zIndexOffset: 900,
+      }).addTo(g);
+      if (pin.movable) f.on("dragend", () => {
+        const q = f.getLatLng();
+        pinRef.current({ lat: q.lat, lng: q.lng });
+      });
+    }
     // Shots the player marked on this hole: white dots joined from where they teed off.
     if (marks.length) {
       const path = [tee, ...marks.map((m) => m.at)].filter(Boolean).map((p) => ll(p!));
       if (path.length > 1) L.polyline(path, { color: "#fff", weight: 2, opacity: 0.9 }).addTo(g);
       marks.forEach((m, i) => L.marker(ll(m.at), { icon: dot(L, "#fff", String(i + 1), 16, "#111"), keyboard: false }).addTo(g));
     }
-    const mid = greenMiddle(hole);
-    if (tapped) {
-      const line = [origin, tapped, mid].filter(Boolean).map((p) => ll(p!));
-      L.polyline(line, { color: "#facc15", weight: 3 }).addTo(g);
-      L.marker(ll(tapped), { icon: dot(L, "#facc15", "", 16), keyboard: false, zIndexOffset: 700 }).addTo(g);
-      const opts = { keyboard: false, interactive: false, zIndexOffset: 800 };
-      if (origin && toPoint) L.marker(ll(halfway(origin, tapped)), { ...opts, icon: pill(L, num(toPoint.metres, unit), toPoint.club, toPoint.club ? "next" : "measure") }).addTo(g);
-      if (mid) L.marker(ll(halfway(tapped, mid)), { ...opts, icon: pill(L, num(haversine(tapped, mid), unit), null, "measure") }).addTo(g);
-    }
-  }, [ready, player, tapped, origin, hole, marks, tee, toPoint, unit]);
+  }, [ready, player, hole, marks, tee, pin]);
 
   // Line of play from the player (or tee) to the green, through any playing points (drag one to move it),
   // with each shot's distance and club on the line.
@@ -791,19 +902,19 @@ function HoleMapView({
     const g = L.layerGroup().addTo(map);
     planLayer.current = g;
     try {
-      const mid = greenMiddle(hole);
+      // The line ends at the flag when it has been placed (desk or player), else the middle of the green.
+      const mid = pin?.at ?? greenMiddle(hole);
       if (origin && mid) {
         const points = plan?.points ?? [];
         const path = [origin, ...points, mid];
-        L.polyline(path.map(ll), { color: "#fff", weight: 2.5, opacity: tapped ? 0.45 : 0.9, interactive: false }).addTo(g);
-        // Labels only when not measuring, so the two never sit on top of each other.
-        if (!tapped) {
+        L.polyline(path.map(ll), { color: "#fff", weight: 2.5, opacity: 0.9, interactive: false }).addTo(g);
+        {
           const shots = plan?.shots ?? [{ metres: haversine(origin, mid), club: greenClub }];
           shots.forEach((s, i) => {
             if (!path[i + 1]) return;
             // The next shot's club is shown big in the distance box with plays-like; its line label keeps the distance.
             L.marker(ll(halfway(path[i], path[i + 1])), {
-              icon: pill(L, num(s.metres, unit), i === 0 ? null : s.club, "plan"),
+              icon: pill(L, num(i === path.length - 2 ? haversine(path[i], path[i + 1]) : s.metres, unit), i === 0 ? null : s.club, "plan"),
               keyboard: false,
               interactive: false,
               zIndexOffset: 300,
@@ -821,6 +932,10 @@ function HoleMapView({
             const q = m.getLatLng();
             moveRef.current(i, { lat: q.lat, lng: q.lng });
           });
+          m.on("contextmenu", (e: Leaflet.LeafletMouseEvent) => {
+            L.DomEvent.stop(e);
+            dropRef.current(i);
+          });
         });
       }
     } catch {
@@ -829,7 +944,7 @@ function HoleMapView({
     return () => {
       g.remove();
     };
-  }, [ready, plan, origin, hole, tapped, unit, greenClub]);
+  }, [ready, plan, origin, hole, unit, greenClub, pin]);
 
   // Rings round the green and club reach arcs, each behind its own switch. Never let them break the map.
   useEffect(() => {

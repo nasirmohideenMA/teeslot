@@ -80,6 +80,47 @@ export function autoPoints(par: number, line: LatLng[], bag: BagClub[], fromTee:
   return points;
 }
 
+/** Default distance a lay-up leaves to the middle of the green, for an extra shot: 100 yards. */
+export const DEFAULT_APPROACH = 100 * YD;
+/** Most extra shots a player can add on one hole. */
+export const MAX_EXTRA = 2;
+/** Most playing points on one hole (app's plus extra, or the player's own). */
+export const MAX_POINTS = 4;
+/** Shortest shot between two points the app will plan. */
+const MIN_SHOT = 30;
+
+/**
+ * Playing points with extra shots for a shorter hitter: one more point for each extra shot, the last one leaving
+ * `approach` to the green (e.g. 100 yd), the others evenly spaced before it. With no extra shots, the usual points.
+ */
+export function extraPoints(base: LatLng[], line: LatLng[], extra: number, approach = DEFAULT_APPROACH): LatLng[] {
+  if (extra <= 0) return base;
+  const lastAt = lineLength(line) - approach;
+  let n = Math.min(MAX_POINTS, base.length + extra);
+  while (n > 1 && lastAt / n < MIN_SHOT) n--;
+  if (n < 1 || lastAt < MIN_SHOT) return base;
+  return Array.from({ length: n }, (_, k) => pointOnLine(line, (lastAt * (k + 1)) / n));
+}
+
+/** Where a press near the line of play falls on it (the nearest point of the line), or null when too far off it. */
+export function snapToLine(path: LatLng[], p: LatLng, within = 30): LatLng | null {
+  let best: { q: LatLng; d: number } | null = null;
+  for (let i = 1; i < path.length; i++) {
+    const a = path[i - 1], b = path[i];
+    const seg = haversine(a, b);
+    if (seg < 0.5) continue;
+    // Flat metres along the segment: good enough over a golf hole.
+    const k = 111_320 * Math.cos((a.lat * Math.PI) / 180);
+    const ax = (b.lng - a.lng) * k, ay = (b.lat - a.lat) * 111_320;
+    const px = (p.lng - a.lng) * k, py = (p.lat - a.lat) * 111_320;
+    const t = Math.max(0, Math.min(1, (px * ax + py * ay) / (ax * ax + ay * ay)));
+    const q = along(a, b, t * seg);
+    const d = haversine(q, p);
+    if (!best || d < best.d) best = { q, d };
+  }
+  return best && best.d <= within ? best.q : null;
+}
+
 /** Each shot of the plan: from the player (or tee) to each point, then to the green, with a club and plays-like. */
 export function planShots(origin: LatLng, points: LatLng[], green: LatLng, bag: BagClub[], heights: HeightGrid | null, wind?: Wind | null): PlanShot[] {
   const stops = [...points, green];
@@ -106,16 +147,24 @@ export function makePlan(args: {
   heights: HeightGrid | null;
   saved: LatLng[] | null;
   wind?: Wind | null;
+  /** Extra shots the player added on this hole (0 = the app's usual plan). */
+  extra?: number;
+  /** What a lay-up should leave to the green, in metres. */
+  approach?: number;
 }): Plan | null {
-  const { hole, par, origin, fromTee, bag, heights, saved, wind } = args;
-  if (!par || par < 4 || !origin) return null;
+  const { hole, par, origin, fromTee, bag, heights, saved, wind, extra = 0, approach = DEFAULT_APPROACH } = args;
+  if (!par || !origin) return null;
+  // Par 3s are one shot, unless the player added a shot or a point of their own.
+  if (par < 4 && extra <= 0 && !saved?.length) return null;
   const line = playLine(hole, origin);
   if (!line) return null;
   const green = line[line.length - 1];
   const toGreen = haversine(origin, green);
   const ahead = (saved ?? []).filter((p) => haversine(p, green) < toGreen - AHEAD_METRES);
   const custom = ahead.length > 0;
-  const points = custom ? ahead.sort((a, b) => haversine(b, green) - haversine(a, green)) : autoPoints(par, line, bag, fromTee, wind);
+  const points = custom
+    ? ahead.sort((a, b) => haversine(b, green) - haversine(a, green))
+    : extraPoints(par < 4 ? [] : autoPoints(par, line, bag, fromTee, wind), line, extra, approach);
   if (!points.length) return null;
   return { points, shots: planShots(origin, points, green, bag, heights, wind), custom };
 }
@@ -128,7 +177,7 @@ export function readSaved(key: string): LatLng[] | null {
     const v = JSON.parse(localStorage.getItem(key) ?? "null");
     if (!Array.isArray(v)) return null;
     const pts = v.filter((p) => p && Number.isFinite(p.lat) && Number.isFinite(p.lng)).map((p) => ({ lat: Number(p.lat), lng: Number(p.lng) }));
-    return pts.length ? pts.slice(0, 2) : null;
+    return pts.length ? pts.slice(0, MAX_POINTS) : null;
   } catch {
     return null;
   }
@@ -138,5 +187,26 @@ export function writeSaved(key: string, points: LatLng[] | null) {
   try {
     if (points?.length) localStorage.setItem(key, JSON.stringify(points));
     else localStorage.removeItem(key);
+  } catch {}
+}
+
+/** Phone storage key for how many extra shots a player added on a hole from one tee. */
+export const extraKey = (slug: string, hole: number, tee: string) => `teeslot:extra:${slug}:${hole}:${tee.toLowerCase()}`;
+/** Phone storage key for the distance a lay-up should leave (metres), one for all holes. */
+export const APPROACH_KEY = "teeslot:approach";
+
+export function readNumber(key: string, fallback: number, min: number, max: number): number {
+  try {
+    const v = Number(localStorage.getItem(key));
+    return localStorage.getItem(key) != null && Number.isFinite(v) ? Math.max(min, Math.min(max, v)) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+export function writeNumber(key: string, v: number | null) {
+  try {
+    if (v == null) localStorage.removeItem(key);
+    else localStorage.setItem(key, String(v));
   } catch {}
 }
