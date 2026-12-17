@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { db } from "./db";
 import { requireMember } from "./data";
-import { confirmerFor, groupReady, playOrder } from "./play";
+import { confirmerFor, groupReady, holesFor, playOrder, roundFor } from "./play";
 import { inGroup, liveCard, type LiveCard } from "./play-data";
 
 type NewPlayer = { memberId?: string; guestName?: string };
@@ -79,9 +79,10 @@ export async function saveHoleScores(
   const r = await playerOf(slug, groupId);
   if (!r) return { error: "You're not on this card." };
   const sql = db();
-  const [g] = await sql`select status, holes, nine from play_groups where id = ${groupId}`;
+  const [g] = await sql`select status, holes, nine, start_hole, ended_after from play_groups where id = ${groupId}`;
   if (g?.status !== "playing") return { error: "This round is finished." };
-  if (!playOrder({ holes: g.holes, nine: g.nine, start: 1 }).includes(hole)) return { error: "That hole isn't part of this round." };
+  const order = playOrder({ holes: g.holes, nine: g.nine, start: g.start_hole }).slice(0, g.ended_after ?? g.holes);
+  if (!order.includes(hole)) return { error: "That hole isn't part of this round." };
   const players = new Set((await sql`select id from play_players where group_id = ${groupId}`).map((p) => p.id as string));
   await sql.begin(async (tx) => {
     for (const row of rows) {
@@ -134,21 +135,25 @@ export async function finishGroup(slug: string, groupId: string): Promise<{ ok?:
   if (!check.ready)
     return { error: check.flagged ? "Some holes have two different scores. Agree on them first." : "Some holes have no score yet." };
   const members = card.players.filter((p) => p.memberId).map((p) => p.memberId!);
-  const first = card.holes === 18 ? 1 : card.nine;
-  const holes = Array.from({ length: card.holes }, (_, i) => first + i);
   const sql = db();
   await sql.begin(async (tx) => {
     const [g] = await tx`update play_groups set status = 'finished', finished_at = now() where id = ${groupId} and status = 'playing' returning id`;
     if (!g) return;
     for (const p of card.players) {
       if (!p.memberId) continue;
+      // All 18, or a full front or back nine; fewer holes (joined late, or stopped after a nine
+      // that isn't the front or back) stay on the card but make no handicap round.
+      const kind = roundFor(holesFor(card.order, p.fromHole));
+      if (!kind) continue;
+      const holes = Array.from({ length: kind.holes }, (_, i) => kind.start + i);
       const ok = holes.map((h) => p.holes[h]).filter((s) => s.state === "ok") as { strokes: number; putts: number | null }[];
+      if (ok.length !== holes.length) continue;
       const scores = ok.map((s) => s.strokes);
       const putts = ok.every((s) => s.putts != null) ? ok.map((s) => s.putts!) : null;
       const marker = confirmerFor(p.memberId, members, r.member.id);
       const [round] = await tx`
         insert into rounds (club_id, member_id, tee_set_id, played_on, start_hole, holes, scores, putts, marker_id, booking_id, play_group_id, attested_at)
-        values (${r.club.id}, ${p.memberId}, ${card.teeId}, ${card.playedOn}, ${first}, ${card.holes}, ${scores}, ${putts},
+        values (${r.club.id}, ${p.memberId}, ${card.teeId}, ${card.playedOn}, ${kind.start}, ${kind.holes}, ${scores}, ${putts},
           ${marker}, ${card.bookingId}, ${groupId}, ${p.memberId === r.member.id ? tx`now()` : null})
         on conflict do nothing returning id`;
       if (round) await tx`update play_players set round_id = ${round.id} where id = ${p.id}`;
@@ -172,4 +177,67 @@ export async function leaveGroup(slug: string, groupId: string): Promise<{ ok?: 
   });
   revalidatePath(`/${slug}/golf`);
   return { ok: true };
+}
+
+/** Someone joins the group part way round (a member or a guest): they're scored from this hole on. */
+export async function addPlayer(
+  slug: string,
+  groupId: string,
+  fromHole: number,
+  p: NewPlayer,
+): Promise<{ card?: LiveCard; error?: string }> {
+  const r = await playerOf(slug, groupId);
+  if (!r) return { error: "You're not on this card." };
+  const card = await liveCard(r.club.id, groupId);
+  if (!card || card.status !== "playing") return { error: "This round is finished." };
+  if (!card.order.includes(fromHole)) return { error: "That hole isn't part of this round." };
+  if (card.players.length >= 8) return { error: "The card is full." };
+  // Joining on the first hole is the same as being there from the start.
+  const from = fromHole === card.order[0] ? null : fromHole;
+  const sql = db();
+  if (p.memberId) {
+    if (card.players.some((x) => x.memberId === p.memberId)) return { error: "Already on the card." };
+    const [m] = await sql`select id from members where id = ${p.memberId} and club_id = ${r.club.id} and active`;
+    if (!m) return { error: "That player isn't on the member list." };
+    await sql.begin(async (tx) => {
+      // Like starting a new round: they come off any other card still being played.
+      const left = await tx`delete from play_players x using play_groups g where x.group_id = g.id and g.status = 'playing'
+        and x.member_id = ${m.id} and g.club_id = ${r.club.id} and g.id <> ${groupId} returning g.id`;
+      for (const l of left)
+        await tx`update play_groups set status = 'abandoned' where id = ${l.id} and status = 'playing'
+          and not exists (select 1 from play_players where group_id = ${l.id} and member_id is not null)`;
+      await tx`insert into play_players (club_id, group_id, member_id, position, from_hole)
+        values (${r.club.id}, ${groupId}, ${m.id}, ${card.players.length}, ${from})`;
+    });
+  } else {
+    const name = p.guestName?.trim().slice(0, 60);
+    if (!name) return { error: "Type the guest's name." };
+    await sql`insert into play_players (club_id, group_id, guest_name, position, from_hole)
+      values (${r.club.id}, ${groupId}, ${name}, ${card.players.length}, ${from})`;
+  }
+  return { card: (await liveCard(r.club.id, groupId)) ?? undefined };
+}
+
+/** Members to add to a card, by name (not already on it). */
+export async function findMembers(slug: string, groupId: string, q: string): Promise<{ id: string; name: string }[]> {
+  const r = await playerOf(slug, groupId);
+  const term = q.trim().slice(0, 40);
+  if (!r || term.length < 2) return [];
+  const rows = await db()`
+    select m.id, m.name from members m
+    where m.club_id = ${r.club.id} and m.active and m.name ilike ${"%" + term.replace(/[%_\\]/g, "") + "%"}
+      and not exists (select 1 from play_players p where p.group_id = ${groupId} and p.member_id = m.id)
+    order by m.name limit 6`;
+  return rows.map((m) => ({ id: m.id as string, name: m.name as string }));
+}
+
+/** At the turn of an 18-hole round: play on to 18, or finish after these nine. Either can be undone until the card is sent. */
+export async function answerTurn(slug: string, groupId: string, choice: "on" | "nine"): Promise<{ card?: LiveCard; error?: string }> {
+  const r = await playerOf(slug, groupId);
+  if (!r) return { error: "You're not on this card." };
+  const [g] = await db()`
+    update play_groups set ended_after = ${choice === "nine" ? 9 : null}, turn_answered = true
+    where id = ${groupId} and club_id = ${r.club.id} and status = 'playing' and holes = 18 returning id`;
+  if (!g) return { error: "This round is finished." };
+  return { card: (await liveCard(r.club.id, groupId)) ?? undefined };
 }

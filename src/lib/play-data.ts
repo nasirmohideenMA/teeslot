@@ -12,6 +12,7 @@ export type LivePlayer = {
   roundStatus: "pending" | "confirmed" | "rejected" | null;
   markerId: string | null;
   accepted: boolean; // the player accepted their own score
+  fromHole: number | null; // joined part way round, on this hole
 };
 
 /** The group's shared card, as every phone in the group sees it. */
@@ -22,7 +23,9 @@ export type LiveCard = {
   holes: 9 | 18;
   nine: 1 | 10;
   start: number;
-  order: number[];
+  order: number[]; // holes in the order played (only the first nine when finished after nine)
+  endedAfter: number | null; // an 18-hole card finished after 9
+  turnAnswered: boolean; // someone answered "play on or finish after 9?"
   status: "playing" | "finished" | "abandoned";
   createdBy: string;
   bookingId: string | null;
@@ -44,12 +47,13 @@ export async function liveCard(clubId: string, groupId: string): Promise<LiveCar
   if (!/^[0-9a-f-]{36}$/i.test(groupId)) return null;
   const sql = db();
   const [g] = await sql`
-    select id, to_char(played_on, 'YYYY-MM-DD') as played_on, tee_set_id, holes, nine, start_hole, status, created_by, booking_id
+    select id, to_char(played_on, 'YYYY-MM-DD') as played_on, tee_set_id, holes, nine, start_hole, status, created_by, booking_id,
+           ended_after, turn_answered
     from play_groups where id = ${groupId} and club_id = ${clubId}`;
   if (!g) return null;
   const players = await sql`
     select p.id, p.member_id, coalesce(m.name, p.guest_name) as name, p.member_id is null as guest, p.round_id,
-           r.status as round_status, r.marker_id, r.attested_at is not null as accepted
+           r.status as round_status, r.marker_id, r.attested_at is not null as accepted, p.from_hole
     from play_players p left join members m on m.id = p.member_id left join rounds r on r.id = p.round_id
     where p.group_id = ${groupId} order by p.position, p.id`;
   const scores = await sql`
@@ -68,11 +72,13 @@ export async function liveCard(clubId: string, groupId: string): Promise<LiveCar
     playedOn: g.played_on,
     teeId: g.tee_set_id,
     ...setup,
-    order: playOrder(setup),
+    order: playOrder(setup).slice(0, g.ended_after ?? setup.holes),
+    endedAfter: g.ended_after ?? null,
+    turnAnswered: !!g.turn_answered,
     status: g.status,
     createdBy: g.created_by,
     bookingId: g.booking_id,
-    version: `${version}|${scores.length}|${g.status}`,
+    version: `${version}|${scores.length}|${g.status}|${players.length}|${g.ended_after ?? ""}|${g.turn_answered}`,
     players: players.map((p) => ({
       id: p.id,
       memberId: p.member_id,
@@ -82,6 +88,7 @@ export async function liveCard(clubId: string, groupId: string): Promise<LiveCar
       roundStatus: p.round_status ?? null,
       markerId: p.marker_id ?? null,
       accepted: !!p.accepted,
+      fromHole: p.from_hole ?? null,
       holes: Object.fromEntries(
         Array.from({ length: 18 }, (_, i) => i + 1).map((h) => [h, resolveHole(byKey.get(`${p.id}:${h}`) ?? [])]),
       ),
