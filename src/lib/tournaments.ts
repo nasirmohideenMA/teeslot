@@ -103,6 +103,16 @@ const compSelect = (where: ReturnType<ReturnType<typeof db>>, sql = db()) => sql
   from competitions c where ${where}
   order by c.play_date, c.created_at`;
 
+/** The club's most recent competition with results typed from its sheet, for the Club screen's results card. */
+export async function latestPaperResults(clubId: string): Promise<{ id: string; name: string; play_date: string; sections: PaperSection[] } | null> {
+  const [r] = await db()`
+    select id, name, to_char(play_date, 'YYYY-MM-DD') as play_date, paper_results as sections
+    from competitions
+    where club_id = ${clubId} and results_published_at is not null and paper_results is not null
+    order by play_date desc, created_at desc limit 1`;
+  return (r as never) ?? null;
+}
+
 export async function listCompetitions(clubId: string): Promise<Competition[]> {
   return (await compSelect(db()`c.club_id = ${clubId}`)) as unknown as Competition[];
 }

@@ -275,3 +275,15 @@ test("competitors: individual divisions, fourball pairs and scramble teams", asy
   assert.equal(hcpText(-2), "+2");
   assert.equal(hcpText(12), "12");
 });
+
+test("latest results card shows the top 5 of each category, and the full field only when there are no categories", async () => {
+  const { topOfSections } = await import("../src/lib/paper");
+  const rows = (n: number) => Array.from({ length: n }, (_, i) => ({ place: i + 1, name: `P${i + 1}`, points: 40 - i }));
+  const withCats = topOfSections([
+    { title: "19-36 category", rows: rows(8) },
+    { title: "All players", rows: rows(50) },
+  ]);
+  assert.deepEqual(withCats.map((s) => [s.title, s.rows.length]), [["19-36 category", 5]]);
+  const fieldOnly = topOfSections([{ title: "All players", rows: [{ place: "WD", name: "X" }, ...rows(3)] }]);
+  assert.deepEqual(fieldOnly[0].rows.map((r) => r.name), ["P1", "P2", "P3"]);
+});
