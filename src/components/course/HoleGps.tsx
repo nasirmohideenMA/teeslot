@@ -1010,10 +1010,20 @@ function HoleMapView({
                 const x0 = side === "left" ? pt.x - 4 - w : pt.x + 4;
                 return { q: map.containerPointToLatLng(pt), side, box: { x0, x1: x0 + w, y0: pt.y - 15, y1: pt.y + 15 } };
               };
-              const bad = (o: ReturnType<typeof at>) =>
+              // Zoomed in, both ends of a long club's arc can sit off the screen or under the boxes: then the name
+              // goes on the arc itself, a little in from either end, so the arc is never hidden for want of a spot.
+              const on = (t: number, dy: number) => {
+                const p = map.latLngToContainerPoint(ll(offset(origin, b + t * h, c.metres)));
+                const pt = L.point(p.x, p.y + dy);
+                return { q: map.containerPointToLatLng(pt), side: "center" as const, box: { x0: pt.x - w / 2, x1: pt.x + w / 2, y0: pt.y - 15, y1: pt.y + 15 } };
+              };
+              const bad = (o: { box: Box }) =>
                 taken.filter((t) => hits(o.box, t)).length + (o.box.x0 < 6 || o.box.x1 > size.x - 6 || o.box.y0 < 125 ? 5 : 0);
               const sides: ("left" | "right")[] = i % 2 ? ["right", "left"] : ["left", "right"];
-              const tries = [0, 1].flatMap((k) => [0, -12, 12].flatMap((dy) => sides.map((sd) => at(sd, k, dy))));
+              const tries: { q: Leaflet.LatLng; side: "left" | "right" | "center"; box: Box }[] = [
+                ...[0, 1].flatMap((k) => [0, -12, 12].flatMap((dy) => sides.map((sd) => at(sd, k, dy)))),
+                ...[0.7, -0.7, 0.45, -0.45, 0.2, -0.2].flatMap((t) => [0, -16, 16].map((dy) => on(i % 2 ? -t : t, dy))),
+              ];
               const pick = tries.find((o) => bad(o) === 0);
               if (!pick) return;
               taken.push(pick.box);
@@ -1227,8 +1237,8 @@ function tag(L: L, text: string, colour: string, align: "centre" | "right" | "le
  * A big, bold club name (Dr, 3W, 5i) in white on a dark pill, for the end of a reach arc: readable at arm's length
  * without glasses. "left" puts the pill to the left of the arc's end, "right" to its right.
  */
-function clubTag(L: L, text: string, side: "left" | "right") {
-  const x = side === "left" ? "calc(-100% - 4px)" : "4px";
+function clubTag(L: L, text: string, side: "left" | "right" | "center") {
+  const x = side === "left" ? "calc(-100% - 4px)" : side === "center" ? "-50%" : "4px";
   const html = `<div style="position:absolute;left:0;top:0;transform:translate(${x},-50%);white-space:nowrap;background:rgba(10,14,12,.9);color:#fff;border:2px solid #fde68a;border-radius:999px;padding:2px 9px;box-shadow:0 2px 6px rgba(0,0,0,.45);font:800 19px/1.15 system-ui">${esc(text)}</div>`;
   return L.divIcon({ className: "", iconSize: [0, 0], iconAnchor: [0, 0], html });
 }

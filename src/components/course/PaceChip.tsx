@@ -29,7 +29,8 @@ export default function PaceChip({ pace }: { pace: RoundPace }) {
     holes: pace.holes,
     paceMinutes: pace.target,
   });
-  if (!p.started || p.minutesOnCourse > pace.target * 2) return null;
+  // A round left open long after it ended (hours behind) says nothing useful about pace: no chip.
+  if (!p.started || p.minutesOnCourse > pace.target + 120 || (p.lateBy ?? 0) > 120) return null;
   const late = p.lateBy;
   const tone = late == null ? "bg-neutral-400" : p.slow ? "bg-red-500" : late > 0 ? "bg-amber-400" : "bg-green-500";
   const word = late == null ? null : late > 0 ? `${late} min behind` : "On time";
