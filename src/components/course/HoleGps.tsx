@@ -1064,6 +1064,33 @@ function HoleMapView({
     };
   }, [ready, ahead, unit, hole]);
 
+  // Once the player is out on this hole, turn the map so the line from them to the green runs straight up the screen
+  // (Nasir: never sideways), and fit them and the green in. Only when the direction changes by more than a few
+  // degrees, so the map doesn't wobble with every GPS update. From the tee (or away from the hole) it stays tee-up.
+  useEffect(() => {
+    if (!ready || !player) return;
+    try {
+      const mid = greenMiddle(hole);
+      const tee = hole.tees[0];
+      if (!mid || !tee) return;
+      const toGreen = haversine(player, mid);
+      // Near enough to this hole to be playing it: no further from the green than the tee is (plus a little),
+      // and not standing on the green.
+      if (toGreen > haversine(tee, mid) + 30 || toGreen < 15) return;
+      const deg = bearing(player, mid);
+      const { L, map } = ready;
+      // The direction now pointing up the screen (the plug-in's bearing turns the map the other way).
+      const up = (360 - ((map as Leaflet.Map & { getBearing?: () => number }).getBearing?.() ?? 0)) % 360;
+      if (Math.abs(((deg - up + 540) % 360) - 180) < 12) return;
+      map.stop();
+      pointUp(map, deg);
+      if (toGreen > 50 * 0.9144) {
+        const pts = [hole.green.front, hole.green.back, mid, player].filter(Boolean).map((p) => ll(p!));
+        map.fitBounds(L.latLngBounds(pts), { paddingTopLeft: [60, 140], paddingBottomRight: [60, 130], maxZoom: 18.5, animate: false });
+      }
+    } catch {}
+  }, [ready, player, hole]);
+
   // Close to the green (50 yards), zoom in on it once, so the player sees its shape and where they stand.
   const closeUp = useRef<number | null>(null);
   useEffect(() => {
