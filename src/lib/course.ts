@@ -148,9 +148,29 @@ export function walkProblem(accuracy: number, p: LatLng, holes: HoleMap[]): stri
   return null;
 }
 
-/** Everything the hole screen shows. Far from the course (or no GPS) we measure from the first tee. */
+/** How far off a hole's line of play a player can be and still get distances from where they stand. */
+export const NEAR_HOLE_METRES = 100;
+
+/** Distance from p to a hole's line of play: from each tee through any dogleg corners to the middle of the green. */
+export function distanceToHole(h: HoleMap, p: LatLng): number {
+  const g = greenMiddle(h);
+  if (!g) return Infinity;
+  const corners = h.hazards.filter((z) => z.type === "dogleg").sort((a, b) => haversine(b, g) - haversine(a, g));
+  let best = haversine(p, g);
+  for (const t of h.tees.length ? h.tees : [g]) {
+    const path: LatLng[] = [t, ...corners, g];
+    for (let i = 1; i < path.length; i++) best = Math.min(best, distanceToSegment(p, path[i - 1], path[i]));
+  }
+  return best;
+}
+
+/**
+ * Everything the hole screen shows. Measured from the player when they are on or near this hole; otherwise (no GPS,
+ * away from the course, or over on another hole looking ahead) from the first tee, so the line of play always runs
+ * tee to green and never sideways across the course.
+ */
 export function holeDistances(h: HoleMap, player: LatLng | null, allHoles: HoleMap[] = [h]): HoleDistances {
-  const far = !player || distanceToCourse(allHoles, player) > OFF_COURSE_METRES;
+  const far = !player || distanceToCourse(allHoles, player) > OFF_COURSE_METRES || distanceToHole(h, player) > NEAR_HOLE_METRES;
   const origin = far ? (h.tees[0] ?? null) : player;
   const d = (q: LatLng | null) => (origin && q ? haversine(origin, q) : null);
   const edges = origin ? greenEdges(h, origin) : null;

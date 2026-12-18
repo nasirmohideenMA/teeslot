@@ -249,7 +249,7 @@ export default function HoleGps({
     if (extra > 0) saveExtra(extra - 1);
   };
   const canRemove = extra > 0 || !!plan?.custom;
-  // Long-press on the white line: a point there. Long-press on a point: that point goes.
+  // Long-press on the white line: a point there.
   const addPointAt = (p: LatLng) => {
     const mid = greenMiddle(hole);
     if (!dist.origin || !mid) return;
@@ -257,13 +257,6 @@ export default function HoleGps({
     const q = snapToLine([dist.origin, ...pts, mid], p);
     if (!q || pts.length >= MAX_POINTS) return;
     const next = [...pts, q].sort((a, b) => haversine(b, mid) - haversine(a, mid));
-    writeSaved(teeKey, next);
-    setSaved(next);
-  };
-  const dropPoint = (i: number) => {
-    if (!plan) return;
-    const next = plan.points.filter((_, j) => j !== i);
-    if (!next.length) return removeShot();
     writeSaved(teeKey, next);
     setSaved(next);
   };
@@ -370,7 +363,7 @@ export default function HoleGps({
     ? fix && !good
       ? `GPS signal is weak (±${Math.round(fix.accuracy)} m), so distances are from the ${hole.tees[0]?.name ?? ""} tee for now.`
       : fix
-        ? `You're not at the course, so distances are from the ${hole.tees[0]?.name ?? ""} tee.`
+        ? `You're not on this hole, so distances are from the ${hole.tees[0]?.name ?? ""} tee.`
         : (gpsError ?? "Finding your location… distances are from the tee for now.")
     : `Live GPS ±${Math.round(good!.accuracy)} m`;
   const bars = gpsBars(fix?.accuracy);
@@ -402,7 +395,6 @@ export default function HoleGps({
         plan={plan}
         onMovePoint={movePoint}
         onAddPoint={addPointAt}
-        onDropPoint={dropPoint}
         unit={unit}
         greenClub={club}
         rings={layers.rings}
@@ -579,7 +571,7 @@ export default function HoleGps({
           <div className="mt-3 flex items-center justify-between gap-3 text-sm" data-testid="approach">
             <span>
               Extra shots leave
-              <span className="block text-xs text-muted">+ Shot on the map adds one; long-press the line to add, a point to remove</span>
+              <span className="block text-xs text-muted">+ Shot adds one, − Shot takes it away; long-press the line to add one there</span>
             </span>
             <span className="flex shrink-0 items-center gap-1">
               <button type="button" className="btn-ghost btn-sm size-10 text-lg" onClick={() => changeApproach(-1)} aria-label="Shorter">−</button>
@@ -780,7 +772,6 @@ function HoleMapView({
   plan,
   onMovePoint,
   onAddPoint,
-  onDropPoint,
   onMovePin,
   unit,
   greenClub,
@@ -797,7 +788,6 @@ function HoleMapView({
   plan: Plan | null;
   onMovePoint: (i: number, p: LatLng) => void;
   onAddPoint: (p: LatLng) => void;
-  onDropPoint: (i: number) => void;
   onMovePin: (p: LatLng) => void;
   unit: Unit;
   /** Club for the whole distance to the green (par 3s, or no plan). */
@@ -815,10 +805,18 @@ function HoleMapView({
   moveRef.current = onMovePoint;
   const addRef = useRef(onAddPoint);
   addRef.current = onAddPoint;
-  const dropRef = useRef(onDropPoint);
-  dropRef.current = onDropPoint;
   const pinRef = useRef(onMovePin);
   pinRef.current = onMovePin;
+  // While a point or the flag is being dragged, nothing under the finger is redrawn (a GPS update would otherwise
+  // rebuild the marker mid-drag and it would stick); layers that should have gone are removed when the drag ends.
+  const dragging = useRef(false);
+  const stale = useRef<Leaflet.LayerGroup[]>([]);
+  // Bumped when a drag ends, so anything skipped during it is drawn again.
+  const [dragTick, setDragTick] = useState(0);
+  const dropStale = () => {
+    stale.current.forEach((l) => l.remove());
+    stale.current = [];
+  };
   const el = useRef<HTMLDivElement>(null);
   const start = greenMiddle(hole) ?? hole.tees[0] ?? { lat: 0, lng: 0 };
   const ready = useLeafletMap(el, start, 17, { rotate: true });
@@ -844,7 +842,9 @@ function HoleMapView({
     }
     if (mid) L.marker(ll(mid), { icon: dot(L, GREEN_COLOUR, "", 12), keyboard: false }).bindTooltip("Middle of green").addTo(g);
     // Long-press (or right-click) on the white line adds a playing point there.
-    map.on("contextmenu", (e: Leaflet.LeafletMouseEvent) => addRef.current({ lat: e.latlng.lat, lng: e.latlng.lng }));
+    map.on("contextmenu", (e: Leaflet.LeafletMouseEvent) => {
+      if (!dragging.current) addRef.current({ lat: e.latlng.lat, lng: e.latlng.lng });
+    });
     for (const z of hole.hazards)
       L.marker(ll(z), { icon: dot(L, HAZARD_COLOURS[z.type], "", 14), keyboard: false }).bindTooltip(esc(z.label)).addTo(g);
     // Tee at the bottom, green at the top, like a yardage book; the hole fills the screen between the bars.
@@ -871,34 +871,48 @@ function HoleMapView({
       L.circle(ll(player), { radius: player.accuracy, color: "#3b82f6", weight: 1, fillOpacity: 0.15 }).addTo(g);
       L.marker(ll(player), { icon: dot(L, "#2563eb", "", 18), keyboard: false, zIndexOffset: 600 }).bindTooltip("You").addTo(g);
     }
-    if (pin) {
-      // The flag: big enough to grab with a thumb when it can be moved (near the green).
-      const size = pin.movable ? 34 : 26;
-      const f = L.marker(ll(pin.at), {
-        icon: dot(L, pin.hex ?? GREEN_COLOUR, "⚑", size, pin.hex ? "#111" : "#fff"),
-        keyboard: false,
-        draggable: pin.movable,
-        zIndexOffset: 900,
-      }).addTo(g);
-      if (pin.movable) f.on("dragend", () => {
-        const q = f.getLatLng();
-        pinRef.current({ lat: q.lat, lng: q.lng });
-      });
-    }
     // Shots the player marked on this hole: white dots joined from where they teed off.
     if (marks.length) {
       const path = [tee, ...marks.map((m) => m.at)].filter(Boolean).map((p) => ll(p!));
       if (path.length > 1) L.polyline(path, { color: "#fff", weight: 2, opacity: 0.9 }).addTo(g);
       marks.forEach((m, i) => L.marker(ll(m.at), { icon: dot(L, "#fff", String(i + 1), 16, "#111"), keyboard: false }).addTo(g));
     }
-  }, [ready, player, hole, marks, tee, pin]);
+  }, [ready, player, hole, marks, tee]);
+
+  // The flag: big enough to grab with a thumb when it can be moved (near the green).
+  useEffect(() => {
+    if (!ready || !pin || dragging.current) return;
+    const { L, map } = ready;
+    dropStale();
+    const g = L.layerGroup().addTo(map);
+    const f = L.marker(ll(pin.at), {
+      icon: dot(L, pin.hex ?? GREEN_COLOUR, "⚑", pin.movable ? 34 : 26, pin.hex ? "#111" : "#fff"),
+      keyboard: false,
+      draggable: pin.movable,
+      zIndexOffset: 900,
+    }).addTo(g);
+    if (pin.movable) {
+      f.on("dragstart", () => (dragging.current = true));
+      f.on("dragend", () => {
+        dragging.current = false;
+        setDragTick((t) => t + 1);
+        const q = f.getLatLng();
+        pinRef.current({ lat: q.lat, lng: q.lng });
+      });
+    }
+    return () => {
+      if (dragging.current) stale.current.push(g);
+      else g.remove();
+    };
+  }, [ready, pin, dragTick]);
 
   // Line of play from the player (or tee) to the green, through any playing points (drag one to move it),
   // with each shot's distance and club on the line.
   const planLayer = useRef<Leaflet.LayerGroup | null>(null);
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || dragging.current) return;
     const { L, map } = ready;
+    dropStale();
     const g = L.layerGroup().addTo(map);
     planLayer.current = g;
     try {
@@ -928,13 +942,12 @@ function HoleMapView({
             keyboard: false,
             zIndexOffset: 500,
           }).addTo(g);
+          m.on("dragstart", () => (dragging.current = true));
           m.on("dragend", () => {
+            dragging.current = false;
+            setDragTick((t) => t + 1);
             const q = m.getLatLng();
             moveRef.current(i, { lat: q.lat, lng: q.lng });
-          });
-          m.on("contextmenu", (e: Leaflet.LeafletMouseEvent) => {
-            L.DomEvent.stop(e);
-            dropRef.current(i);
           });
         });
       }
@@ -942,9 +955,10 @@ function HoleMapView({
       g.clearLayers(); // never let the plan break the map
     }
     return () => {
-      g.remove();
+      if (dragging.current) stale.current.push(g);
+      else g.remove();
     };
-  }, [ready, plan, origin, hole, unit, greenClub, pin]);
+  }, [ready, plan, origin, hole, unit, greenClub, pin, dragTick]);
 
   // Rings round the green and club reach arcs, each behind its own switch. Never let them break the map.
   useEffect(() => {
@@ -1063,33 +1077,6 @@ function HoleMapView({
       g.remove();
     };
   }, [ready, ahead, unit, hole]);
-
-  // Once the player is out on this hole, turn the map so the line from them to the green runs straight up the screen
-  // (Nasir: never sideways), and fit them and the green in. Only when the direction changes by more than a few
-  // degrees, so the map doesn't wobble with every GPS update. From the tee (or away from the hole) it stays tee-up.
-  useEffect(() => {
-    if (!ready || !player) return;
-    try {
-      const mid = greenMiddle(hole);
-      const tee = hole.tees[0];
-      if (!mid || !tee) return;
-      const toGreen = haversine(player, mid);
-      // Near enough to this hole to be playing it: no further from the green than the tee is (plus a little),
-      // and not standing on the green.
-      if (toGreen > haversine(tee, mid) + 30 || toGreen < 15) return;
-      const deg = bearing(player, mid);
-      const { L, map } = ready;
-      // The direction now pointing up the screen (the plug-in's bearing turns the map the other way).
-      const up = (360 - ((map as Leaflet.Map & { getBearing?: () => number }).getBearing?.() ?? 0)) % 360;
-      if (Math.abs(((deg - up + 540) % 360) - 180) < 12) return;
-      map.stop();
-      pointUp(map, deg);
-      if (toGreen > 50 * 0.9144) {
-        const pts = [hole.green.front, hole.green.back, mid, player].filter(Boolean).map((p) => ll(p!));
-        map.fitBounds(L.latLngBounds(pts), { paddingTopLeft: [60, 140], paddingBottomRight: [60, 130], maxZoom: 18.5, animate: false });
-      }
-    } catch {}
-  }, [ready, player, hole]);
 
   // Close to the green (50 yards), zoom in on it once, so the player sees its shape and where they stand.
   const closeUp = useRef<number | null>(null);
