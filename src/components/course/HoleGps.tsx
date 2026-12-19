@@ -382,10 +382,10 @@ export default function HoleGps({
   const humidity = wind?.humidity != null && Number.isFinite(wind.humidity) ? Math.round(wind.humidity) : null;
   const hasBar = !!(scorePar && scoreSi);
   // Floating boxes sit above the score bar (and the shot bar when it shows).
-  const above = showShots ? "bottom-[calc(env(safe-area-inset-bottom)+10.5rem)]" : hasBar ? "bottom-[calc(env(safe-area-inset-bottom)+6.25rem)]" : "bottom-[calc(env(safe-area-inset-bottom)+1rem)]";
+  const above = showShots ? "bottom-[calc(env(safe-area-inset-bottom)+10.5rem)]" : hasBar ? "bottom-[calc(env(safe-area-inset-bottom)+6.75rem)]" : "bottom-[calc(env(safe-area-inset-bottom)+1rem)]";
 
   return (
-    <div className={`fixed inset-0 z-[45] overflow-hidden bg-neutral-900 [--bar-lift:0.75rem] ${showShots ? "hole-shots" : ""}`} data-testid="hole-screen">
+    <div className={`fixed inset-0 z-[45] overflow-hidden bg-neutral-900 [--bar-lift:1.25rem] ${showShots ? "hole-shots" : ""}`} data-testid="hole-screen">
       <HoleMapView
         hole={hole}
         origin={dist.origin}

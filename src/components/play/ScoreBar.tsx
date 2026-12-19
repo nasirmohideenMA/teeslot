@@ -224,22 +224,30 @@ export default function ScoreBar({
       <Bar>
         <CardButton onClick={() => setOpen("card")} />
         <button type="button" className="min-w-0 flex-1 py-1 text-left" onClick={() => setOpen("card")} data-testid="running">
-          <span className="flex gap-3 overflow-hidden whitespace-nowrap text-[15px]">
-            {card.players.map((p) => {
+          {/* Every player: gross strokes so far, big, and + or − against par for the holes played (Nasir's ask). */}
+          <span className={`grid gap-x-2.5 gap-y-0.5 ${card.players.length > 1 ? "grid-cols-2" : "grid-cols-1"}`}>
+            {card.players.slice(0, 4).map((p) => {
               const t = totals(p, par);
               return (
-                <span key={p.id} className="shrink-0">
-                  <span className="text-muted">{p.memberId === memberId ? "You" : shortName(p)}</span>{" "}
-                  <strong className={`tabular-nums ${t.thru && t.toPar < 0 ? "text-brand" : "text-ink"}`}>{t.thru ? toParText(t.toPar) : "–"}</strong>
+                <span key={p.id} className="flex min-w-0 items-baseline gap-1 whitespace-nowrap" data-testid="bar-player">
+                  <span className="min-w-0 truncate text-[13px] text-muted">{p.memberId === memberId ? "You" : shortName(p)}</span>
+                  <strong className="text-[17px] leading-tight tabular-nums text-ink">{t.thru ? t.strokes : "–"}</strong>
+                  {t.thru > 0 && (
+                    <span className={`text-[13px] font-semibold tabular-nums ${t.toPar < 0 ? "text-brand" : t.toPar > 0 ? "text-red-700" : "text-muted"}`}>
+                      {toParText(t.toPar)}
+                    </span>
+                  )}
                 </span>
               );
             })}
           </span>
-          <span className={`mt-0.5 block truncate text-xs ${check.flagged || offline ? "font-medium text-amber-700" : "text-muted"}`}>
-            {check.flagged ? `${check.flagged} ${check.flagged === 1 ? "score" : "scores"} to agree · ` : ""}
-            {offline ? "No signal, scores kept on this phone · " : ""}
-            Hole {hole}, par {par[hole - 1]}
-          </span>
+          {(card.players.length > 4 || check.flagged > 0 || offline) && (
+            <span className={`mt-0.5 block truncate text-xs ${check.flagged || offline ? "font-medium text-amber-700" : "text-muted"}`}>
+              {check.flagged ? `${check.flagged} ${check.flagged === 1 ? "score" : "scores"} to agree · ` : ""}
+              {offline ? "No signal, scores kept on this phone · " : ""}
+              {card.players.length > 4 ? `+${card.players.length - 4} more on the card` : ""}
+            </span>
+          )}
         </button>
         {check.ready || (isLast && allIn) ? (
           <button type="button" className="btn shrink-0 rounded-xl px-4" onClick={() => setOpen("finish")} data-testid="finish">
@@ -541,7 +549,7 @@ function Bar({ children }: { children: React.ReactNode }) {
         className="pointer-events-none fixed inset-x-0 bottom-[calc(var(--bar-lift,calc(var(--nav-h)+2.25rem))+env(safe-area-inset-bottom))] z-30 px-3 md:bottom-4 print:hidden"
         data-testid="score-bar"
       >
-        <div className="pointer-events-auto mx-auto flex max-w-2xl items-center justify-between gap-3 rounded-[var(--radius-card)] border border-line/70 bg-white/95 p-2 shadow-[var(--shadow-raised)] backdrop-blur-xl">
+        <div className="pointer-events-auto mx-auto flex max-w-2xl items-center justify-between gap-3 rounded-[1.75rem] border border-white/60 bg-white/85 p-2 shadow-[0_12px_32px_-8px_rgb(0_0_0/0.45),0_2px_6px_rgb(0_0_0/0.12)] ring-1 ring-black/5 backdrop-blur-xl">
           {children}
         </div>
       </div>
