@@ -1,9 +1,12 @@
-// Pure helpers for the course weather card (no server-only imports, unit tested). Data: MET Norway Locationforecast.
+// Pure helpers for the course weather card (no server-only imports, unit tested). Data: MET Norway Locationforecast
+// ("complete", which adds gusts to "compact").
+import { feltWind, mph, strongGustMph } from "./course";
 
 export type Weather = {
   temp: number; // °C
   humidity: number; // %
-  windKmh: number;
+  windKmh: number; // forecast at 10 m; members see the felt wind (lib/course feltWind)
+  gustKmh?: number; // strongest gust expected (MET "complete" forecast; older readings have none)
   windFrom: string; // compass point the wind blows from, e.g. "NW"
   windDeg?: number; // the same in degrees (readings cached before it was kept have only the compass point)
   sky: string; // plain words, e.g. "Partly cloudy"
@@ -12,14 +15,26 @@ export type Weather = {
   pressure?: number; // air pressure at sea level, hPa (readings cached before it was kept have none)
 };
 
+/** Wind as felt on an open hole, in whole mph (the forecast at 10 m is about double; see lib/course feltWind). */
+export function feltMph(kmh: number): number {
+  return mph((feltWind({ kmh, fromDeg: 0 })?.kmh ?? 0));
+}
+
+/** Strong gusts as felt on an open hole, in mph; null when not strong or not forecast. */
+export function feltGust(w: { windKmh: number; gustKmh?: number }): number | null {
+  const f = feltWind({ kmh: w.windKmh, fromDeg: 0, gustKmh: w.gustKmh ?? null });
+  return f ? strongGustMph(f.kmh, f.gustKmh) : null;
+}
+
 const COMPASS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
 
 /** Wind for the hole map: speed and the direction it blows from in degrees (from the compass point if that's all we have). */
-export function windOf(w: Pick<Weather, "windKmh" | "windFrom" | "windDeg"> | null | undefined): { kmh: number; fromDeg: number } | null {
+export function windOf(w: Pick<Weather, "windKmh" | "windFrom" | "windDeg" | "gustKmh"> | null | undefined): { kmh: number; fromDeg: number; gustKmh?: number } | null {
   if (!w || !Number.isFinite(w.windKmh)) return null;
   const i = COMPASS.indexOf(w.windFrom);
   const deg = typeof w.windDeg === "number" && Number.isFinite(w.windDeg) ? w.windDeg : i >= 0 ? i * 45 : null;
-  return deg == null ? null : { kmh: w.windKmh, fromDeg: deg };
+  if (deg == null) return null;
+  return typeof w.gustKmh === "number" && Number.isFinite(w.gustKmh) ? { kmh: w.windKmh, fromDeg: deg, gustKmh: w.gustKmh } : { kmh: w.windKmh, fromDeg: deg };
 }
 
 /** The compass point for a wind direction in degrees. */
@@ -51,7 +66,7 @@ export function skyWords(symbol: string): string {
   return all.charAt(0).toUpperCase() + all.slice(1);
 }
 
-/** Reads the current conditions out of a Locationforecast 2.0 "compact" answer. Null if it isn't one. */
+/** Reads the current conditions out of a Locationforecast 2.0 "compact" or "complete" answer. Null if it isn't one. */
 export function parseMet(json: unknown): Weather | null {
   const ts = (json as { properties?: { timeseries?: unknown[] } })?.properties?.timeseries;
   const first = Array.isArray(ts) ? (ts[0] as { time?: string; data?: Record<string, unknown> }) : null;
@@ -65,6 +80,7 @@ export function parseMet(json: unknown): Weather | null {
     temp: Math.round(d.air_temperature),
     humidity: Math.round(d.relative_humidity ?? 0),
     windKmh: Math.round((d.wind_speed ?? 0) * 3.6),
+    ...(typeof d.wind_speed_of_gust === "number" ? { gustKmh: Math.round(d.wind_speed_of_gust * 3.6) } : {}),
     windFrom: compass(d.wind_from_direction ?? 0),
     windDeg: Math.round(d.wind_from_direction ?? 0),
     sky: symbol ? skyWords(symbol) : "",
@@ -87,6 +103,7 @@ export type ForecastPoint = {
   temp: number;
   humidity: number;
   windKmh: number;
+  gustKmh?: number;
   windFrom: string;
   rainMm: number; // rain expected during the step
   sky: string;
@@ -112,6 +129,7 @@ export function parseMetSeries(json: unknown): ForecastPoint[] {
       temp: Math.round(d.air_temperature),
       humidity: Math.round(d.relative_humidity ?? 0),
       windKmh: Math.round((d.wind_speed ?? 0) * 3.6),
+      ...(typeof d.wind_speed_of_gust === "number" ? { gustKmh: Math.round(d.wind_speed_of_gust * 3.6) } : {}),
       windFrom: compass(d.wind_from_direction ?? 0),
       rainMm: Math.round((next.details?.precipitation_amount ?? 0) * 10) / 10,
       sky: next.summary?.symbol_code ? skyWords(next.summary.symbol_code) : "",
