@@ -138,11 +138,24 @@ export function resolveHole(all: Entry[]): HoleScore {
   return { state: "ok", strokes: distinct[0], putts: latest.putts ?? entries.find((e) => e.putts != null)?.putts ?? null };
 }
 
-/** The holes a player has to score: all of the round, or from the hole they joined on. */
-export function holesFor(order: number[], fromHole?: number | null): number[] {
-  if (fromHole == null) return order;
-  const at = order.indexOf(fromHole);
-  return at < 0 ? [] : order.slice(at); // joined after the holes the round ended on
+/** The holes a player has to score: all of the round, or from the hole they joined on, up to the hole they left after. */
+export function holesFor(order: number[], fromHole?: number | null, toHole?: number | null): number[] {
+  const at = fromHole == null ? 0 : order.indexOf(fromHole);
+  if (at < 0) return []; // joined after the holes the round ended on
+  const end = toHole == null ? order.length : order.indexOf(toHole) + 1;
+  return order.slice(at, end <= 0 ? order.length : end);
+}
+
+/** The last hole a player has an agreed score on, in the order played (for leaving part way). */
+export function lastScored(order: number[], holes: Record<number, HoleScore>): number | null {
+  const done = order.filter((h) => holes[h]?.state === "ok");
+  return done.length ? done[done.length - 1] : null;
+}
+
+/** Holes kept when a round is closed early (left, or overnight): the agreed ones, and the handicap round they make. */
+export function closedRound(order: number[], p: { fromHole?: number | null; toHole?: number | null; holes: Record<number, HoleScore> }) {
+  const played = holesFor(order, p.fromHole, p.toHole).filter((h) => p.holes[h]?.state === "ok");
+  return { played, kind: roundFor(played) };
 }
 
 /** A hole still holding up the finish: someone has no score on it, or two different scores. */
@@ -156,12 +169,12 @@ export type Gap = { hole: number; playerId?: string; name?: string; kind: "missi
  */
 export function groupReady(
   order: number[],
-  players: { id?: string; name?: string; memberId?: string | null; fromHole?: number | null; holes: Record<number, HoleScore> }[],
+  players: { id?: string; name?: string; memberId?: string | null; fromHole?: number | null; toHole?: number | null; holes: Record<number, HoleScore> }[],
 ) {
   let flagged = 0;
   let missing = 0;
   const gaps: Gap[] = [];
-  const mine = players.map((p) => holesFor(order, p.fromHole));
+  const mine = players.map((p) => holesFor(order, p.fromHole, p.toHole));
   for (const h of order)
     players.forEach((p, i) => {
       if (p.memberId === null) return; // a guest
@@ -208,11 +221,11 @@ export function atTurn(card: {
   competition?: boolean;
   endedAfter: number | null;
   turnAnswered: boolean;
-  players: { memberId?: string | null; holes: Record<number, HoleScore>; fromHole?: number | null }[];
+  players: { memberId?: string | null; holes: Record<number, HoleScore>; fromHole?: number | null; toHole?: number | null }[];
 }) {
   if (!asksAtTurn(card) || card.endedAfter || card.turnAnswered) return false;
   const nine = card.order.slice(0, 9);
-  return card.players.every((p) => p.memberId === null || holesFor(card.order, p.fromHole).filter((h) => nine.includes(h)).every((h) => p.holes[h]?.state === "ok"));
+  return card.players.every((p) => p.memberId === null || holesFor(card.order, p.fromHole, p.toHole).filter((h) => nine.includes(h)).every((h) => p.holes[h]?.state === "ok"));
 }
 
 /** Who confirms a member's round from a group card: any other member in the group; none means the secretary. */
@@ -223,12 +236,12 @@ export function confirmerFor(memberId: string, groupMembers: string[], scorer: s
 
 /** For "Carry on playing": the next hole without everyone's score, and my running score. */
 export function carryOn(
-  card: { order: number[]; players: { memberId: string | null; holes: Record<number, HoleScore>; fromHole?: number | null }[] },
+  card: { order: number[]; players: { memberId: string | null; holes: Record<number, HoleScore>; fromHole?: number | null; toHole?: number | null }[] },
   memberId: string,
   par: number[] | null,
 ) {
   const next =
-    card.order.find((h) => card.players.some((p) => holesFor(card.order, p.fromHole).includes(h) && (p.holes[h]?.state ?? "empty") !== "ok")) ??
+    card.order.find((h) => card.players.some((p) => holesFor(card.order, p.fromHole, p.toHole).includes(h) && (p.holes[h]?.state ?? "empty") !== "ok")) ??
     card.order[card.order.length - 1];
   const me = card.players.find((p) => p.memberId === memberId);
   const scores: Record<string, number> = {};

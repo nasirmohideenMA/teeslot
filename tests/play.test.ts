@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { asksAtTurn, atTurn, startsStraight, carryOn, cardComplete, confirmerFor, groupReady, holesFor, roundFor, resolveHole, nextInRound, playOrder, puttsFor, running, startChoices, toParText, trend, type PlaySetup } from "../src/lib/play";
+import { asksAtTurn, atTurn, closedRound, lastScored, startsStraight, carryOn, cardComplete, confirmerFor, groupReady, holesFor, roundFor, resolveHole, nextInRound, playOrder, puttsFor, running, startChoices, toParText, trend, type PlaySetup } from "../src/lib/play";
 import { cardTotals } from "../src/lib/card-score";
 
 const setup = (o: Partial<PlaySetup>): PlaySetup => ({ tee: "t", holes: 18, nine: 1, start: 1, players: [], ...o });
@@ -187,4 +187,22 @@ test("no 'finish with 9?' in competitions or after a nine that isn't the front o
   assert.equal(asksAtTurn({ holes: 18, order: order(1, true), competition: true }), false);
   assert.equal(asksAtTurn({ holes: 18, order: order(7, true) }), false);
   assert.equal(asksAtTurn({ holes: 9, order: order(1, false).slice(0, 9) }), false);
+});
+
+test("exit part way: holes up to the last one scored stay; a full nine still makes a round", () => {
+  const order = playOrder({ holes: 18, nine: 1, start: 1 });
+  assert.deepEqual(holesFor(order, null, 9), [1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  assert.deepEqual(holesFor(order, 4, 6), [4, 5, 6]);
+  const ok = (hs: number[]) => Object.fromEntries(hs.map((h) => [h, { state: "ok" as const, strokes: 4, putts: null }]));
+  assert.equal(lastScored(order, ok([1, 2, 3])), 3);
+  assert.equal(lastScored(order, {}), null);
+  assert.deepEqual(closedRound(order, { toHole: 9, holes: ok([1, 2, 3, 4, 5, 6, 7, 8, 9]) }).kind, { holes: 9, start: 1 });
+  assert.equal(closedRound(order, { toHole: 7, holes: ok([1, 2, 3, 4, 5, 6, 7]) }).kind, null);
+  assert.deepEqual(closedRound(order, { holes: ok(order) }).kind, { holes: 18, start: 1 });
+  // A player who left after hole 9 doesn't hold up the finish of the back nine.
+  const players = [
+    { memberId: "a", toHole: 9, holes: ok([1, 2, 3, 4, 5, 6, 7, 8, 9]) },
+    { memberId: "b", holes: ok(order) },
+  ];
+  assert.equal(groupReady(order, players).ready, true);
 });

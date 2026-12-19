@@ -25,7 +25,7 @@ export default async function PlayPage({ params }: { params: Promise<{ club: str
     where c.club_id = ${club.id} and c.play_date = ${now.date} and e.member_id = ${member.id} and e.status = 'entered'
     order by c.start_time limit 1`;
   const card = groupId ? await liveCard(club.id, groupId) : null;
-  const active = card ? carryOn(card, member.id, null) : null;
+  const active = card ? { ...carryOn(card, member.id, null), groupId: card.id } : null;
   // Today's booking nearest to now (one that started up to 5 hours ago counts): fills in the group and the hole.
   const today = bookings
     .filter((b) => b.play_date === now.date && minutesUntil(now, b.play_date, b.tee_time) > -300)

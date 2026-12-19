@@ -35,6 +35,8 @@ import {
 } from "@/lib/course";
 import { rainSoon, type ForecastPoint } from "@/lib/weather";
 import PaceChip, { type RoundPace } from "./PaceChip";
+import PauseExit, { PausedScreen } from "@/components/play/PauseExit";
+import { usePause } from "@/lib/pause";
 import { setDistanceUnit, setShareLocation, type postPosition } from "@/lib/course-actions";
 import type { LiveCard } from "@/lib/play-data";
 import ScoreBar from "../play/ScoreBar";
@@ -101,6 +103,9 @@ export default function HoleGps({
   flag?: Flag | null;
 }) {
   const [unit, setUnit] = useState<Unit>(prefs.unit);
+  // Pause (this phone only): GPS and the round clock stop until Resume.
+  const myCard = card?.status === "playing" && card.players.some((p) => p.memberId === memberId && p.toHole == null) ? card.id : null;
+  const { paused } = usePause(myCard);
   const [share, setShare] = useState(prefs.share);
   const [fix, setFix] = useState<Fix | null>(null);
   const [gpsError, setGpsError] = useState<string | null>(null);
@@ -130,8 +135,9 @@ export default function HoleGps({
     return i > 0 ? { ...shown, tees: [shown.tees[i], ...shown.tees.filter((_, j) => j !== i)] } : shown;
   }, [shown, teeName]);
 
-  // ---- live position from the phone ----
+  // ---- live position from the phone (not while the round is paused) ----
   useEffect(() => {
+    if (paused) return setFix(null);
     if (!("geolocation" in navigator)) {
       setGpsError("This phone or browser can't share its location.");
       return;
@@ -150,7 +156,7 @@ export default function HoleGps({
       { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 },
     );
     return () => navigator.geolocation.clearWatch(id);
-  }, []);
+  }, [paused]);
 
   // ---- share position for pace of play, every 30 s while this screen is open ----
   const fixRef = useRef<Fix | null>(null);
@@ -395,6 +401,7 @@ export default function HoleGps({
 
   return (
     <div className={`fixed inset-0 z-[45] overflow-hidden bg-neutral-900 [--bar-lift:0.75rem] ${showShots ? "hole-shots" : ""}`} data-testid="hole-screen">
+      {paused && myCard && <PausedScreen slug={slug} groupId={myCard} hole={n} />}
       <HoleMapView
         hole={hole}
         origin={dist.origin}
@@ -576,6 +583,11 @@ export default function HoleGps({
 
       {more && (
         <MoreSheet title={`Hole ${n}`} onClose={() => setMore(false)}>
+          {myCard && (
+            <div className="mb-4">
+              <PauseExit slug={slug} groupId={myCard} onPause={() => setMore(false)} />
+            </div>
+          )}
           {plan && <PlanCard plan={plan} unit={unit} onReset={resetPlan} />}
           <div className="mt-3 flex items-center justify-between gap-3 text-sm" data-testid="approach">
             <span>

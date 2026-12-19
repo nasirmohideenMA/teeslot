@@ -3,8 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { db } from "./db";
 import { requireMember } from "./data";
-import { confirmerFor, groupReady, holesFor, playOrder, roundFor, startChoices, startsStraight } from "./play";
+import { confirmerFor, groupReady, holesFor, lastScored, playOrder, roundFor, startChoices, startsStraight } from "./play";
 import { inGroup, liveCard, type LiveCard } from "./play-data";
+import { closeGroup } from "./play-close";
 
 type NewPlayer = { memberId?: string; guestName?: string };
 
@@ -40,7 +41,7 @@ export async function startGroup(
     // A new round takes this member off any card still being played. The others on it carry on;
     // a card with no member left on it is dropped.
     const left = await tx`delete from play_players p using play_groups g where p.group_id = g.id and g.status = 'playing'
-      and p.member_id = ${member.id} and g.club_id = ${club.id} returning g.id`;
+      and p.member_id = ${member.id} and p.to_hole is null and g.club_id = ${club.id} returning g.id`;
     for (const l of left)
       await tx`update play_groups set status = 'abandoned' where id = ${l.id} and status = 'playing'
         and not exists (select 1 from play_players where group_id = ${l.id} and member_id is not null)`;
@@ -145,7 +146,7 @@ export async function finishGroup(slug: string, groupId: string): Promise<{ ok?:
       if (!p.memberId) continue;
       // All 18, or a full front or back nine; fewer holes (joined late, or stopped after a nine
       // that isn't the front or back) stay on the card but make no handicap round.
-      const kind = roundFor(holesFor(card.order, p.fromHole));
+      const kind = roundFor(holesFor(card.order, p.fromHole, p.toHole));
       if (!kind) continue;
       const holes = Array.from({ length: kind.holes }, (_, i) => kind.start + i);
       const ok = holes.map((h) => p.holes[h]).filter((s) => s.state === "ok") as { strokes: number; putts: number | null }[];
@@ -165,19 +166,27 @@ export async function finishGroup(slug: string, groupId: string): Promise<{ ok?:
   return { ok: true };
 }
 
-/** Leave a card (or, for the person who started it with no scores yet, drop it). */
+/**
+ * Exit the round: I leave, the group plays on, and my holes stay on the card (a full front or back nine,
+ * or all 18, still makes a handicap round when the card is finished or closed). With no score yet I simply
+ * come off the card. When no member is left playing, the card closes now, keeping the holes played.
+ */
 export async function leaveGroup(slug: string, groupId: string): Promise<{ ok?: true }> {
   const r = await playerOf(slug, groupId);
   if (!r) return {};
+  const card = await liveCard(r.club.id, groupId);
+  if (!card || card.status !== "playing") return {};
+  const me = card.players.find((p) => p.memberId === r.member.id && p.toHole == null);
+  if (!me) return { ok: true };
+  const last = lastScored(holesFor(card.order, me.fromHole), me.holes);
   const sql = db();
   await sql.begin(async (tx) => {
-    await tx`delete from play_players p using play_groups g where p.group_id = g.id and g.id = ${groupId}
-      and g.status = 'playing' and p.member_id = ${r.member.id}`;
-    // Nobody left who can score: the card is dropped.
-    await tx`update play_groups set status = 'abandoned' where id = ${groupId} and status = 'playing'
-      and not exists (select 1 from play_players where group_id = ${groupId} and member_id is not null)`;
+    if (last == null) await tx`delete from play_players where id = ${me.id}`;
+    else await tx`update play_players set to_hole = ${last} where id = ${me.id}`;
   });
-  revalidatePath(`/${slug}/golf`);
+  const stillPlaying = card.players.some((p) => p.memberId && p.toHole == null && p.id !== me.id);
+  if (!stillPlaying) await closeGroup(r.club.id, groupId);
+  revalidatePath(`/${slug}`, "layout");
   return { ok: true };
 }
 
@@ -204,7 +213,7 @@ export async function addPlayer(
     await sql.begin(async (tx) => {
       // Like starting a new round: they come off any other card still being played.
       const left = await tx`delete from play_players x using play_groups g where x.group_id = g.id and g.status = 'playing'
-        and x.member_id = ${m.id} and g.club_id = ${r.club.id} and g.id <> ${groupId} returning g.id`;
+        and x.member_id = ${m.id} and x.to_hole is null and g.club_id = ${r.club.id} and g.id <> ${groupId} returning g.id`;
       for (const l of left)
         await tx`update play_groups set status = 'abandoned' where id = ${l.id} and status = 'playing'
           and not exists (select 1 from play_players where group_id = ${l.id} and member_id is not null)`;

@@ -13,6 +13,7 @@ export type LivePlayer = {
   markerId: string | null;
   accepted: boolean; // the player accepted their own score
   fromHole: number | null; // joined part way round, on this hole
+  toHole: number | null; // left the round after this hole (their holes stay on the card)
 };
 
 /** The group's shared card, as every phone in the group sees it. */
@@ -39,7 +40,7 @@ export type LiveCard = {
 export async function activeGroupId(clubId: string, memberId: string, today: string): Promise<string | null> {
   const [g] = await db()`
     select g.id from play_groups g join play_players p on p.group_id = g.id
-    where g.club_id = ${clubId} and p.member_id = ${memberId} and g.status = 'playing'
+    where g.club_id = ${clubId} and p.member_id = ${memberId} and p.to_hole is null and g.status = 'playing'
       and g.played_on >= ${today}::date - 1
     order by g.created_at desc limit 1`;
   return (g?.id as string) ?? null;
@@ -55,7 +56,7 @@ export async function liveCard(clubId: string, groupId: string): Promise<LiveCar
   if (!g) return null;
   const players = await sql`
     select p.id, p.member_id, coalesce(m.name, p.guest_name) as name, p.member_id is null as guest, p.round_id,
-           r.status as round_status, r.marker_id, r.attested_at is not null as accepted, p.from_hole
+           r.status as round_status, r.marker_id, r.attested_at is not null as accepted, p.from_hole, p.to_hole
     from play_players p left join members m on m.id = p.member_id left join rounds r on r.id = p.round_id
     where p.group_id = ${groupId} order by p.position, p.id`;
   const scores = await sql`
@@ -92,6 +93,7 @@ export async function liveCard(clubId: string, groupId: string): Promise<LiveCar
       markerId: p.marker_id ?? null,
       accepted: !!p.accepted,
       fromHole: p.from_hole ?? null,
+      toHole: p.to_hole ?? null,
       holes: Object.fromEntries(
         Array.from({ length: 18 }, (_, i) => i + 1).map((h) => [h, resolveHole(byKey.get(`${p.id}:${h}`) ?? [])]),
       ),

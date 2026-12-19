@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { playOrder, startChoices, startsStraight, type Person } from "@/lib/play";
 import { startGroup } from "@/lib/play-actions";
+import { usePause } from "@/lib/pause";
+import PauseExit from "./PauseExit";
 
 type Player = Person & { guest?: boolean };
 
@@ -22,7 +24,7 @@ export default function PlaySetup({
   members,
 }: {
   slug: string;
-  active: { next: number; thru: number; strokes: number } | null;
+  active: { next: number; thru: number; strokes: number; groupId: string } | null;
   tees: Person[];
   startTees: string[];
   /** Today's competition the member is entered in, if any: the round starts as a competition round. */
@@ -34,6 +36,7 @@ export default function PlaySetup({
 }) {
   const router = useRouter();
   const [fresh, setFresh] = useState(false);
+  const { paused, resume } = usePause(active?.groupId);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [guest, setGuest] = useState("");
@@ -57,13 +60,24 @@ export default function PlaySetup({
     return (
       <div className="mt-5 space-y-3" data-testid="resume">
         <div className="card-hero p-6 text-center">
-          <p className="eyebrow text-white/70">Next up</p>
+          <p className="eyebrow text-white/70">{paused ? "Round paused" : "Next up"}</p>
           <p className="mt-1 text-5xl font-bold tracking-tight">Hole {active.next}</p>
           <p className="mt-2 text-sm text-white/80">
-            Your group has a round under way{active.thru ? `: ${active.thru} ${active.thru === 1 ? "hole" : "holes"} in` : ""}.
+            {paused
+              ? "GPS and the round clock are off on this phone."
+              : `Your group has a round under way${active.thru ? `: ${active.thru} ${active.thru === 1 ? "hole" : "holes"} in` : ""}.`}
           </p>
         </div>
-        <Link href={`/${slug}/course/${active.next}`} className="btn min-h-14 w-full text-lg">Carry on at hole {active.next}</Link>
+        {paused ? (
+          <Link href={`/${slug}/course/${active.next}`} className="btn min-h-14 w-full text-lg" onClick={resume} data-testid="resume-round">
+            Resume at hole {active.next}
+          </Link>
+        ) : (
+          <>
+            <Link href={`/${slug}/course/${active.next}`} className="btn min-h-14 w-full text-lg">Carry on at hole {active.next}</Link>
+            <PauseExit slug={slug} groupId={active.groupId} />
+          </>
+        )}
         <button type="button" className="btn-quiet w-full" onClick={() => setFresh(true)}>
           Start a new round instead
         </button>

@@ -60,6 +60,7 @@ export default async function HolePage({ params }: { params: Promise<{ club: str
                   target: paceTarget(targets, card.holes),
                   holes: card.holes,
                   startHole: card.start,
+                  groupId: card.id,
                   holesDone: card.order.filter((h) => card.players.some((p) => p.holes[h]?.state !== "empty")).length,
                 },
           )
