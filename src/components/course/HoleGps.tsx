@@ -12,12 +12,14 @@ import {
   holeBounds,
   holeDistances,
   HAZARD_TYPES,
-  clubFromBag,
   clubShort,
   gpsBars,
   reachClubs,
   inReach,
-  playsLike,
+  playsLikeWithClub,
+  feltWind,
+  mph,
+  strongGustMph,
   type BagClub,
   type HeightGrid,
   type HoleMap,
@@ -33,6 +35,8 @@ import {
 } from "@/lib/course";
 import { rainSoon, type ForecastPoint } from "@/lib/weather";
 import PaceChip, { type RoundPace } from "./PaceChip";
+import PauseExit, { PausedScreen } from "@/components/play/PauseExit";
+import { usePause } from "@/lib/pause";
 import { setDistanceUnit, setShareLocation, type postPosition } from "@/lib/course-actions";
 import type { LiveCard } from "@/lib/play-data";
 import ScoreBar from "../play/ScoreBar";
@@ -60,7 +64,8 @@ export default function HoleGps({
   heights,
   hcps,
   hcpNote,
-  wind = null,
+  wind: forecastWind = null,
+  sheltered = [],
   temp = null,
   rain = [],
   pace = null,
@@ -88,6 +93,8 @@ export default function HoleGps({
   hcpNote?: string | null;
   /** Forecast wind for the course (null when the weather can't be had: plays-like then uses slope only). */
   wind?: Wind | null;
+  /** Holes the club marks as sheltered by trees: less wind felt there. */
+  sheltered?: number[];
   temp?: number | null;
   /** Hourly forecast steps (cached), for a rain warning. */
   rain?: ForecastPoint[];
@@ -96,6 +103,9 @@ export default function HoleGps({
   flag?: Flag | null;
 }) {
   const [unit, setUnit] = useState<Unit>(prefs.unit);
+  // Pause (this phone only): GPS and the round clock stop until Resume.
+  const myCard = card?.status === "playing" && card.players.some((p) => p.memberId === memberId && p.toHole == null) ? card.id : null;
+  const { paused } = usePause(myCard);
   const [share, setShare] = useState(prefs.share);
   const [fix, setFix] = useState<Fix | null>(null);
   const [gpsError, setGpsError] = useState<string | null>(null);
@@ -114,6 +124,9 @@ export default function HoleGps({
       window.history.replaceState(window.history.state, "", `/${slug}/course/${h}`);
     } catch {}
   };
+  // Only the wind felt on this hole is shown or used: about half the forecast, less on a sheltered hole.
+  const isSheltered = sheltered.includes(holeNo);
+  const wind = useMemo(() => feltWind(forecastWind, isSheltered), [forecastWind, isSheltered]);
   const par = scorePar?.[holeNo - 1] ?? null;
   const yards = yardsAll?.[holeNo - 1] ?? null;
   // The player's own tee first, so "from the tee" and the hole length are from their tee.
@@ -122,8 +135,9 @@ export default function HoleGps({
     return i > 0 ? { ...shown, tees: [shown.tees[i], ...shown.tees.filter((_, j) => j !== i)] } : shown;
   }, [shown, teeName]);
 
-  // ---- live position from the phone ----
+  // ---- live position from the phone (not while the round is paused) ----
   useEffect(() => {
+    if (paused) return setFix(null);
     if (!("geolocation" in navigator)) {
       setGpsError("This phone or browser can't share its location.");
       return;
@@ -142,7 +156,7 @@ export default function HoleGps({
       { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 },
     );
     return () => navigator.geolocation.clearWatch(id);
-  }, []);
+  }, [paused]);
 
   // ---- share position for pace of play, every 30 s while this screen is open ----
   const fixRef = useRef<Fix | null>(null);
@@ -209,9 +223,10 @@ export default function HoleGps({
   const length = yards ? yards * 0.9144 : hole.tees[0] && middle ? haversine(hole.tees[0], middle) : null;
   const hazards = [...dist.hazards].sort((a, b) => a.distance - b.distance);
   // Uphill plays longer, downhill shorter; the club is picked for the distance it plays.
-  const plays = playsLike(big, dist.origin, target, heights, wind);
+  // The wind counts more for a high wedge than a low driver, so the club for the shot is picked first.
+  const { plays, club: playClub } = playsLikeWithClub(big, dist.origin, target, heights, wind, bag);
   // A club only when the green can be reached in one shot: "Driver" for 429 yards would mislead.
-  const club = inReach(plays?.metres ?? big, bag) ? clubFromBag(plays?.metres ?? big, bag) : null;
+  const club = big != null && inReach(plays?.metres ?? big, bag) ? playClub : null;
   // Playing points for a par 4 or 5: the player's own (dragged on the map, kept on this phone) or worked out from the bag.
   // Anything going wrong here only hides the plan; the rest of the screen is unchanged.
   const teeKey = planKey(slug, hole.hole, hole.tees[0]?.name ?? "tee");
@@ -386,6 +401,7 @@ export default function HoleGps({
 
   return (
     <div className={`fixed inset-0 z-[45] overflow-hidden bg-neutral-900 [--bar-lift:0.75rem] ${showShots ? "hole-shots" : ""}`} data-testid="hole-screen">
+      {paused && myCard && <PausedScreen slug={slug} groupId={myCard} hole={n} />}
       <HoleMapView
         hole={hole}
         origin={dist.origin}
@@ -567,6 +583,11 @@ export default function HoleGps({
 
       {more && (
         <MoreSheet title={`Hole ${n}`} onClose={() => setMore(false)}>
+          {myCard && (
+            <div className="mb-4">
+              <PauseExit slug={slug} groupId={myCard} onPause={() => setMore(false)} />
+            </div>
+          )}
           {plan && <PlanCard plan={plan} unit={unit} onReset={resetPlan} />}
           <div className="mt-3 flex items-center justify-between gap-3 text-sm" data-testid="approach">
             <span>
@@ -1157,54 +1178,50 @@ function MoreSheet({ title, onClose, children }: { title: string; onClose: () =>
 }
 
 /**
- * Forecast wind for the area, drawn for this hole as the map shows it (tee at the bottom, green at the top):
- * the arrow points the way the wind blows. Speed is rounded to 5 km/h; it is a forecast, not a reading on the course.
+ * The wind felt on this hole, drawn as the map shows it (tee at the bottom, green at the top): the arrow points the
+ * way the wind blows. Steady wind in mph is the big number; gusts show small, only when strong. Never "Calm".
  */
 function WindBox({ wind, from, to, onClick, open }: { wind: Wind; from: LatLng; to: LatLng; onClick: () => void; open: boolean }) {
   const turn = (wind.fromDeg + 180 - bearing(from, to) + 360) % 360;
-  const kmh = Math.round(wind.kmh / 5) * 5;
+  const speed = mph(wind.kmh);
+  const gust = strongGustMph(wind.kmh, wind.gustKmh);
   const word = windWord(wind, from, to);
-  const calm = word === "Calm";
   return (
     <button
       type="button"
       onClick={onClick}
       aria-expanded={open}
-      aria-label={`Wind ${calm ? "calm" : `${kmh} km/h, ${word}`}`}
-      className="pointer-events-auto flex w-full items-center gap-2 rounded-[var(--radius-card)] bg-white/95 px-2.5 py-2 text-left shadow-[var(--shadow-raised)] backdrop-blur-xl"
+      aria-label={`Wind ${speed} mph, ${word}${gust ? `, gusts ${gust} mph` : ""}`}
+      className="pointer-events-auto flex w-full items-center gap-2 rounded-[var(--radius-card)] bg-white/95 px-2 py-2 text-left shadow-[var(--shadow-raised)] backdrop-blur-xl"
       data-testid="wind"
     >
       <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-brand text-white" aria-hidden>
-        {calm ? (
-          <span className="text-[11px] font-bold">Calm</span>
-        ) : (
-          <svg viewBox="0 0 24 24" className="size-7" style={{ transform: `rotate(${turn}deg)` }} fill="none" stroke="currentColor" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round">
-            <path d="M12 20V4M6 10l6-6 6 6" />
-          </svg>
-        )}
+        <svg viewBox="0 0 24 24" className="size-7" style={{ transform: `rotate(${turn}deg)` }} fill="none" stroke="currentColor" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round">
+          <path d="M12 20V4M6 10l6-6 6 6" />
+        </svg>
       </span>
       <span className="min-w-0 leading-none">
-        {calm ? (
-          <b className="text-base text-ink">Calm</b>
-        ) : (
-          <>
-            <b className="num text-xl text-ink">{kmh}</b>
-            <span className="text-xs font-semibold text-muted"> km/h</span>
-          </>
+        <span className="block whitespace-nowrap">
+          <b className="num text-2xl text-ink" data-testid="wind-speed">{speed}</b>
+          <span className="text-sm font-semibold text-muted"> mph</span>
+        </span>
+        <span className="mt-1 block text-xs leading-tight font-semibold text-muted" data-testid="wind-word">{word}</span>
+        {gust && (
+          <span className="num mt-0.5 block text-[11px] font-semibold text-amber-700" data-testid="wind-gust">
+            Gusts {gust}
+          </span>
         )}
-        <span className="mt-0.5 block truncate text-[11px] font-semibold text-muted">{calm ? "Wind" : word.startsWith("Into") ? "Into you" : word.startsWith("Helping") ? "Helping" : "Across"}</span>
       </span>
     </button>
   );
 }
 
-/** The wind in words, for the tip next to the strip: "Wind 10 km/h, from the left. 25°C." */
+/** The wind in words, for the tip next to the strip: "Wind 6 mph, left to right. 25°C." */
 function windText(wind: Wind, temp: number | null, from: LatLng, to: LatLng): string {
   const word = windWord(wind, from, to);
-  const kmh = Math.round(wind.kmh / 5) * 5;
-  const said = word.replace("Into", "into you").replace("Helping", "behind you").replace("From the", "from the");
-  const how = word === "Calm" ? "Calm, almost no wind." : `Wind ${kmh} km/h, ${said}.`;
-  return `${how}${temp != null ? ` ${temp}°C.` : ""} Forecast for the course; the arrow shows where it blows on this hole.`;
+  const said = word === "Into you" ? "into you" : word === "Helping" ? "behind you" : word.toLowerCase();
+  const gust = strongGustMph(wind.kmh, wind.gustKmh);
+  return `Wind ${mph(wind.kmh)} mph, ${said}.${gust ? ` Gusts up to ${gust} mph.` : ""}${temp != null ? ` ${temp}°C.` : ""} The wind you feel on this hole; the arrow shows where it blows.`;
 }
 
 /** What made up a plays-like number, in the player's unit: "wind +11, downhill −16". */

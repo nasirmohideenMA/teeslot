@@ -22,7 +22,7 @@ export async function courseWeather(clubId: string, grid: Grid | null): Promise<
   if (fromCache && Date.now() - cached!.fetched < FRESH_MS && cached!.series) return fromCache;
   try {
     const { lat, lng } = gridCentre(grid);
-    const res = await fetch(`https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=${lat}&lon=${lng}`, {
+    const res = await fetch(`https://api.met.no/weatherapi/locationforecast/2.0/complete?lat=${lat}&lon=${lng}`, {
       headers: { "User-Agent": `TeeSlot/1.0 ${await siteUrl()}`, Accept: "application/json" },
       signal: AbortSignal.timeout(4000),
     });

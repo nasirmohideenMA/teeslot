@@ -24,6 +24,7 @@ export type Club = {
   card_marks?: "standard" | "club"; // score card marks: usual, or the club's own (circle = par, triangle = birdie)
   flag?: "front" | "middle" | "back" | null; // the day's flag position, set by the desk
   flag_on?: string | null; // the day (YYYY-MM-DD) that flag is for
+  sheltered_holes?: number[]; // holes sheltered by trees: less wind felt there (secretary marks them)
 };
 
 export type Member = {

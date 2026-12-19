@@ -4,6 +4,7 @@ import { courseHoles, paceTargets } from "@/lib/course-data";
 import { teeSets } from "@/lib/scores";
 import CourseEditor from "@/components/course/CourseEditor";
 import PaceForm from "@/components/course/PaceForm";
+import ShelterForm from "@/components/course/ShelterForm";
 
 export default async function CourseMapAdmin({ params }: { params: Promise<{ club: string }> }) {
   const slug = (await params).club;
@@ -24,6 +25,9 @@ export default async function CourseMapAdmin({ params }: { params: Promise<{ clu
       <CourseEditor slug={slug} initial={holes} paceMinutes={pace.eighteen} teeNames={teeNames} />
       <div className="max-w-md">
         <PaceForm slug={slug} minutes={pace.eighteen} nine={pace.nine || Math.round(pace.eighteen / 2)} />
+      </div>
+      <div className="max-w-md">
+        <ShelterForm slug={slug} sheltered={club.sheltered_holes ?? []} />
       </div>
     </div>
   );

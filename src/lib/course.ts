@@ -566,12 +566,50 @@ export function heightAt(g: HeightGrid | null | undefined, p: LatLng | null | un
   return (v(x0, y0) * (1 - fx) + v(x0 + 1, y0) * fx) * (1 - fy) + (v(x0, y0 + 1) * (1 - fx) + v(x0 + 1, y0 + 1) * fx) * fy;
 }
 
-/** Forecast wind for the course: speed in km/h and the compass direction it blows FROM, in degrees. */
 /**
- * Forecast weather at the course: wind, and the air (temperature, humidity, sea-level pressure) when the forecast
- * has them. Plays-like uses all of it.
+ * Weather at the course: wind (speed in km/h, gusts when the forecast has them, and the compass direction it blows
+ * FROM, in degrees), and the air (temperature, humidity, sea-level pressure) when the forecast has them. On the hole
+ * screen the wind is the felt wind for that hole (see feltWind). Plays-like uses all of it.
  */
-export type Wind = { kmh: number; fromDeg: number; tempC?: number | null; humidity?: number | null; pressureHpa?: number | null };
+export type Wind = { kmh: number; fromDeg: number; gustKmh?: number | null; tempC?: number | null; humidity?: number | null; pressureHpa?: number | null };
+
+/**
+ * The forecast is wind at 10 m over open ground; a player standing on the course feels much less (trees, ground
+ * level). Members found the forecast about double what they feel on an open hole, so an open hole gets half of it
+ * and a hole the club marks as sheltered by trees gets 35% (30% less than an open hole).
+ */
+export const FELT_OPEN = 0.5;
+export const FELT_SHELTERED = 0.35;
+
+/** The wind as it is felt on a hole: speed and gusts scaled down, direction unchanged. */
+export function feltWind<W extends Wind>(wind: W | null | undefined, sheltered = false): (W & { gustKmh: number | null }) | null {
+  if (!wind || !Number.isFinite(wind.kmh)) return null;
+  const k = sheltered ? FELT_SHELTERED : FELT_OPEN;
+  return { ...wind, kmh: wind.kmh * k, gustKmh: wind.gustKmh != null && Number.isFinite(wind.gustKmh) ? wind.gustKmh * k : null };
+}
+
+export const KMH_PER_MPH = 1.609344;
+/** Whole mph from km/h (0 or more). */
+export const mph = (kmh: number) => Math.max(0, Math.round(kmh / KMH_PER_MPH));
+
+/** Gusts are shown (small) only when strong: at least 15 mph felt and 7 mph above the steady wind. Null otherwise. */
+export function strongGustMph(kmh: number, gustKmh: number | null | undefined): number | null {
+  if (gustKmh == null || !Number.isFinite(gustKmh)) return null;
+  const g = mph(gustKmh);
+  return g >= 15 && g - mph(kmh) >= 7 ? g : null;
+}
+
+/**
+ * High shots feel the wind more than low ones: wedges and short irons (8 and 9 iron) about a quarter more, driver,
+ * woods and hybrids about a quarter less (a starting estimate, to be tuned). Others and unknown clubs: as is.
+ */
+export function windClubFactor(club: string | null | undefined): number {
+  if (!club) return 1;
+  const c = club.toLowerCase();
+  if (/driver|wood|hybrid/.test(c)) return 0.75;
+  if (/wedge|^[89] iron/.test(c)) return 1.25;
+  return 1;
+}
 
 /**
  * Carries in a player's bag are taken as standard-day numbers: sea level, 25°C, 60% humidity, normal pressure.
@@ -617,12 +655,12 @@ const WIND_CAP_KMH = 50;
  * it hurts), and wind straight across doesn't change the distance. Only the part along the shot counts. Capped at
  * 50 km/h and at 20% of the shot, so a bad forecast value can't give a silly number.
  */
-export function windEffect(metres: number, from: LatLng, to: LatLng, wind: Wind | null | undefined): number {
+export function windEffect(metres: number, from: LatLng, to: LatLng, wind: Wind | null | undefined, club?: string | null): number {
   if (!wind || !Number.isFinite(wind.kmh) || !Number.isFinite(wind.fromDeg) || wind.kmh <= 0 || metres <= 0) return 0;
   const mph = Math.min(wind.kmh, WIND_CAP_KMH) / 1.609;
   // Positive when the wind comes from where the ball is going (into the player).
   const head = mph * Math.cos(rad(wind.fromDeg - bearing(from, to)));
-  const pct = head > 0 ? head * 1 : head * 0.5;
+  const pct = (head > 0 ? head * 1 : head * 0.5) * windClubFactor(club);
   return Math.max(-0.2, Math.min(0.2, pct / 100)) * metres;
 }
 
@@ -630,6 +668,7 @@ export function windEffect(metres: number, from: LatLng, to: LatLng, wind: Wind 
  * "Plays like" distance from everything the app knows: a target higher than you plays longer by about the rise and
  * downhill shorter (course height map); forecast wind along the shot (see windEffect); and the air, from the
  * forecast temperature, humidity and pressure and the course's height above the sea (see airEffect).
+ * `club` (the club for the shot) makes the wind count more for high shots (see windClubFactor).
  * Returns null when together they change it by under 2 m. `rise`, `wind` and `air` are the parts in metres.
  */
 export function playsLike(
@@ -638,11 +677,12 @@ export function playsLike(
   to: LatLng | null,
   g: HeightGrid | null | undefined,
   wind?: Wind | null,
+  club?: string | null,
 ): { metres: number; rise: number; wind: number; air: number } | null {
   if (metres == null) return null;
   const a = heightAt(g, from), b = heightAt(g, to);
   const rise = a != null && b != null && Math.abs(b - a) >= 1 ? b - a : 0;
-  const w = from && to ? windEffect(metres, from, to, wind) : 0;
+  const w = from && to ? windEffect(metres, from, to, wind, club) : 0;
   const windPart = Math.abs(w) >= 1 ? w : 0;
   const ground = a ?? b ?? (g ? g.h.reduce((x, y) => x + y, 0) / (g.h.length || 1) : null);
   const t = wind ? airEffect(metres, wind, ground) : ground != null ? airEffect(metres, null, ground) : 0;
@@ -651,14 +691,30 @@ export function playsLike(
   return { metres: Math.max(0, metres + rise + windPart + airPart), rise, wind: windPart, air: airPart };
 }
 
-/** How the wind meets a hole played from `from` to `to`: into, helping, or across from the left or right. */
-export function windWord(wind: Wind, from: LatLng, to: LatLng): string {
-  if (wind.kmh < 5) return "Calm";
+/**
+ * Plays-like for a shot with the club the player would pick: the club is chosen from the distance without the wind
+ * first, then the wind is counted for that club. Returns the plays-like and the club for the final distance.
+ */
+export function playsLikeWithClub(
+  metres: number | null,
+  from: LatLng | null,
+  to: LatLng | null,
+  g: HeightGrid | null | undefined,
+  wind: Wind | null | undefined,
+  bag: BagClub[],
+): { plays: ReturnType<typeof playsLike>; club: string | null } {
+  if (metres == null) return { plays: null, club: null };
+  const still = playsLike(metres, from, to, g, wind ? { ...wind, kmh: 0 } : null);
+  const plays = playsLike(metres, from, to, g, wind, clubFromBag(still?.metres ?? metres, bag));
+  return { plays, club: clubFromBag(plays?.metres ?? metres, bag) };
+}
+
+/** How the wind meets a hole played from `from` to `to`: into you, helping, or across left to right / right to left. */
+export function windWord(wind: Wind, from: LatLng, to: LatLng): "Into you" | "Helping" | "Left to right" | "Right to left" {
   const a = ((wind.fromDeg - bearing(from, to) + 540) % 360) - 180; // -180..180, 0 = straight into
-  if (Math.abs(a) <= 30) return "Into";
-  if (Math.abs(a) >= 150) return "Helping";
-  const side = a > 0 ? "right" : "left";
-  return Math.abs(a) < 60 ? `Into, from the ${side}` : Math.abs(a) > 120 ? `Helping, from the ${side}` : `From the ${side}`;
+  if (Math.abs(a) <= 45) return "Into you";
+  if (Math.abs(a) >= 135) return "Helping";
+  return a > 0 ? "Right to left" : "Left to right"; // from the right blows across to the left
 }
 
 // ---------- reading and checking map data (editor, import) ----------

@@ -79,9 +79,9 @@ test("plan: the player's own points are used while still ahead", () => {
 test("plan: a headwind shortens the points, plays-like shows the wind", () => {
   const h = hole(yd(520));
   const calm = makePlan({ hole: h, par: 5, origin: h.tees[0], fromTee: true, bag: defaultBag(), heights: null, saved: null })!;
-  // 16 km/h (10 mph) from the north, straight into a hole running north: about 10% shorter.
+  // 16 km/h (10 mph) from the north, straight into a hole running north: a driver feels a quarter less wind, so 7.5% shorter.
   const into = makePlan({ hole: h, par: 5, origin: h.tees[0], fromTee: true, bag: defaultBag(), heights: null, saved: null, wind: { kmh: 16.09, fromDeg: 0 } })!;
-  near(haversine(h.tees[0], into.points[0]), haversine(h.tees[0], calm.points[0]) * 0.9, 2);
+  near(haversine(h.tees[0], into.points[0]), haversine(h.tees[0], calm.points[0]) * 0.925, 2);
   assert.ok(into.shots[0].plays && into.shots[0].plays.wind > 0);
 });
 
