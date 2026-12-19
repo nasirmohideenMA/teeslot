@@ -69,6 +69,15 @@ export async function saveCardMarks(slug: string, form: FormData) {
   revalidatePath(`/${slug}`, "layout");
 }
 
+/** Secretary marks which holes are sheltered by trees (less wind felt there); the rest are open. */
+export async function saveSheltered(slug: string, _: FormState, form: FormData): Promise<FormState> {
+  const { club } = await requireMember(slug, ["admin"]);
+  const holes = [...new Set(form.getAll("sheltered").map(Number))].filter((h) => Number.isInteger(h) && h >= 1 && h <= 18).sort((a, b) => a - b);
+  await db()`update clubs set sheltered_holes = ${holes} where id = ${club.id}`;
+  revalidatePath(`/${slug}`, "layout");
+  return { ok: holes.length ? `Saved: ${holes.length} sheltered, ${18 - holes.length} open.` : "Saved: every hole open." };
+}
+
 /** The desk sets today's flag position on every green (front, middle or back), or clears it. Today only. */
 export async function setTodayFlag(slug: string, flag: string) {
   const { club, now } = await requirePermission(slug, "teesheet");

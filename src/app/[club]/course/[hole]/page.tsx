@@ -33,7 +33,8 @@ export default async function HolePage({ params }: { params: Promise<{ club: str
       .then((m) => m.get(member.id)?.index ?? null)
       .catch(() => null),
   ]);
-  // Forecast wind and air (temperature, humidity, pressure), all used for plays-like.
+  // Forecast wind and air (temperature, humidity, pressure), all used for plays-like. The hole screen turns the
+  // forecast wind into the wind felt on each hole (open or sheltered).
   const windNow = windOf(weather?.now);
   const wind = windNow
     ? { ...windNow, tempC: weather?.now.temp ?? null, humidity: weather?.now.humidity ?? null, pressureHpa: weather?.now.pressure ?? null }
@@ -59,6 +60,7 @@ export default async function HolePage({ params }: { params: Promise<{ club: str
                   target: paceTarget(targets, card.holes),
                   holes: card.holes,
                   startHole: card.start,
+                  groupId: card.id,
                   holesDone: card.order.filter((h) => card.players.some((p) => p.holes[h]?.state !== "empty")).length,
                 },
           )
@@ -105,6 +107,7 @@ export default async function HolePage({ params }: { params: Promise<{ club: str
       handicap={myIndex}
       heights={heights}
       wind={wind}
+      sheltered={club.sheltered_holes ?? []}
       temp={weather?.now.temp ?? null}
       rain={weather?.series ?? []}
       pace={pace}
