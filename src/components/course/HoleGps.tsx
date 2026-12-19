@@ -35,7 +35,7 @@ import { rainSoon, type ForecastPoint } from "@/lib/weather";
 import PaceChip, { type RoundPace } from "./PaceChip";
 import { setDistanceUnit, setShareLocation, type postPosition } from "@/lib/course-actions";
 import type { LiveCard } from "@/lib/play-data";
-import ScoreBar from "../play/ScoreBar";
+import ScoreBar, { CARD_STATE_EVENT, OPEN_CARD_EVENT } from "../play/ScoreBar";
 import { APPROACH_KEY, DEFAULT_APPROACH, extraKey, makePlan, MAX_EXTRA, MAX_POINTS, planKey, readNumber, readSaved, snapToLine, writeNumber, writeSaved, type Plan } from "@/lib/plan";
 import { ShotBar, useShots, type Mark } from "./ShotMarker";
 import { dot, esc, GREEN_COLOUR, HAZARD_COLOURS, ll, pointUp, TEE_COLOUR, useLeafletMap, type L } from "./leaflet";
@@ -286,6 +286,13 @@ export default function HoleGps({
   const next = n < 18 ? n + 1 : 1;
   const mapped = new Set(holes.map((h) => h.hole));
   const [more, setMore] = useState(false);
+  // The Scorecard box under the strip: shown while the group has a card (the score bar says when it does).
+  const [hasCard, setHasCard] = useState(!!card);
+  useEffect(() => {
+    const on = (e: Event) => setHasCard(!!(e as CustomEvent<boolean>).detail);
+    window.addEventListener(CARD_STATE_EVENT, on);
+    return () => window.removeEventListener(CARD_STATE_EVENT, on);
+  }, []);
   const [tip, setTip] = useState<"gps" | "wind" | "layers" | null>(null);
   // Map layers the player can turn on and off (kept on this phone): rings round the green, club reach arcs.
   const [layers, setLayers] = useState<Layers>({ rings: true, reach: false });
@@ -382,10 +389,20 @@ export default function HoleGps({
   const humidity = wind?.humidity != null && Number.isFinite(wind.humidity) ? Math.round(wind.humidity) : null;
   const hasBar = !!(scorePar && scoreSi);
   // Floating boxes sit above the score bar (and the shot bar when it shows).
-  const above = showShots ? "bottom-[calc(env(safe-area-inset-bottom)+10.5rem)]" : hasBar ? "bottom-[calc(env(safe-area-inset-bottom)+6.75rem)]" : "bottom-[calc(env(safe-area-inset-bottom)+1rem)]";
+  // A round being scored has the taller two-row score bar (players, then Add score).
+  const tall = hasBar && card?.status === "playing";
+  const above = showShots
+    ? tall
+      ? "bottom-[calc(env(safe-area-inset-bottom)+14.25rem)]"
+      : "bottom-[calc(env(safe-area-inset-bottom)+11rem)]"
+    : hasBar
+      ? tall
+        ? "bottom-[calc(env(safe-area-inset-bottom)+9.75rem)]"
+        : "bottom-[calc(env(safe-area-inset-bottom)+6.75rem)]"
+      : "bottom-[calc(env(safe-area-inset-bottom)+1rem)]";
 
   return (
-    <div className={`fixed inset-0 z-[45] overflow-hidden bg-neutral-900 [--bar-lift:1.25rem] ${showShots ? "hole-shots" : ""}`} data-testid="hole-screen">
+    <div className={`fixed inset-0 z-[45] overflow-hidden bg-neutral-900 [--bar-lift:1.25rem] ${showShots ? "hole-shots" : ""} ${tall ? "hole-tall" : ""}`} data-testid="hole-screen">
       <HoleMapView
         hole={hole}
         origin={dist.origin}
@@ -483,7 +500,7 @@ export default function HoleGps({
       </div>
 
       {/* Right: a slim strip of controls. */}
-      <div className="pointer-events-none absolute top-1/2 right-3 z-20 -translate-y-1/2">
+      <div className="pointer-events-none absolute top-[46%] right-3 z-20 -translate-y-1/2">
         <div className="pointer-events-auto flex w-[3.75rem] flex-col items-stretch divide-y divide-line/80 overflow-hidden rounded-full bg-white/95 py-1.5 shadow-[var(--shadow-raised)] backdrop-blur-xl" data-testid="rail">
           <button type="button" className="rail-item" onClick={() => setTip(tip === "gps" ? null : "gps")} aria-expanded={tip === "gps"} aria-label={`GPS ${bars} of 4. ${status}`} data-testid="gps-badge">
             <svg viewBox="0 0 24 24" className={`size-6 ${bars >= 3 ? "text-green-600" : bars === 2 ? "text-amber-500" : "text-red-500"}`} fill="currentColor" aria-hidden>
@@ -537,6 +554,23 @@ export default function HoleGps({
             <span>More</span>
           </button>
         </div>
+        {hasBar && hasCard && (
+          <button
+            type="button"
+            onClick={() => window.dispatchEvent(new Event(OPEN_CARD_EVENT))}
+            className="pointer-events-auto mt-2.5 flex w-[3.75rem] flex-col items-center gap-0.5 rounded-[1.25rem] bg-brand py-2.5 text-white shadow-[var(--shadow-raised)] active:bg-brand-dark"
+            aria-label="Open the scorecard"
+            data-testid="strip-scorecard"
+          >
+            <svg viewBox="0 0 24 24" className="size-7" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <rect x="3.5" y="4" width="17" height="16" rx="2.5" />
+              <path d="M3.5 9h17M3.5 14.5h17M9 4v16M14.5 4v16" />
+            </svg>
+            <span className="text-[10px] leading-tight font-bold">Score
+              <br />
+              card</span>
+          </button>
+        )}
         {tip && tip !== "wind" && (
           <p
             className="pointer-events-auto absolute top-1/2 right-full mr-2 w-56 -translate-y-1/2 rounded-[var(--radius-control)] bg-neutral-900/90 p-3 text-sm leading-snug text-white shadow-lg"
@@ -558,7 +592,7 @@ export default function HoleGps({
         )}
       </div>
       {showShots && (
-        <div className="absolute inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+5.5rem)] z-20">
+        <div className={`absolute inset-x-3 ${tall ? "bottom-[calc(env(safe-area-inset-bottom)+9.25rem)]" : "bottom-[calc(env(safe-area-inset-bottom)+6rem)]"} z-20`}>
           <div className="mx-auto max-w-2xl overflow-hidden rounded-[var(--radius-card)] shadow-[var(--shadow-raised)]">
             <ShotBar shots={shots} bag={bag} unit={unit} here={live ? good : null} />
           </div>
@@ -686,7 +720,7 @@ export default function HoleGps({
         </MoreSheet>
       )}
 
-      {hasBar && <ScoreBar slug={slug} memberId={memberId} hole={n} par={scorePar!} si={scoreSi!} initial={card} hcps={hcps} hcpNote={hcpNote} onHole={goTo} />}
+      {hasBar && <ScoreBar slug={slug} memberId={memberId} hole={n} par={scorePar!} si={scoreSi!} initial={card} hcps={hcps} hcpNote={hcpNote} onHole={goTo} stripCard />}
     </div>
   );
 }

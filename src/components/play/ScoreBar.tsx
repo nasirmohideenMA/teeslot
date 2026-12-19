@@ -22,7 +22,18 @@ type Row = { playerId: string; strokes: number | null; putts: number | null; ass
 type Pending = { groupId: string; hole: number; rows: Row[] };
 
 const firstName = (n: string) => n.split(" ")[0];
+/** Window events between the hole map's Scorecard box and this bar. */
+export const OPEN_CARD_EVENT = "teeslot:open-card";
+export const CARD_STATE_EVENT = "teeslot:card-state";
 const shortName = (p: LivePlayer) => (p.guest ? p.name : firstName(p.name));
+/** Initials for the score bar: "Nasir Mohideen" -> "NM", titles like "Dr." left out. */
+const initials = (p: LivePlayer) =>
+  p.name
+    .split(/\s+/)
+    .filter((w) => w && !/^(dr|mr|mrs|ms|prof)\.?$/i.test(w))
+    .slice(0, 2)
+    .map((w) => w[0]!.toUpperCase())
+    .join("") || "?";
 const pendingKey = (memberId: string) => `teeslot:pending:${memberId}`;
 
 function readPending(memberId: string): Pending[] {
@@ -87,6 +98,7 @@ export default function ScoreBar({
   hcps = {},
   hcpNote = null,
   onHole,
+  stripCard = false,
 }: {
   slug: string;
   memberId: string;
@@ -99,11 +111,24 @@ export default function ScoreBar({
   hcpNote?: string | null;
   /** Moves to another hole on the phone (the hole map); without it the page changes. */
   onHole?: (hole: number) => void;
+  /** The hole map shows its own Scorecard box in the right-hand strip, so the bar leaves its Card button out. */
+  stripCard?: boolean;
 }) {
   const hcpOf = (p: LivePlayer) => (p.memberId && p.memberId in hcps ? hcps[p.memberId] : null);
   const router = useRouter();
   const [card, setCard] = useState<LiveCard | null>(initial);
   const [open, setOpen] = useState<"hole" | "card" | "finish" | "add" | "turn" | null>(null);
+  // The hole map has its own Scorecard box in the right-hand strip: it opens the card here, and is shown only
+  // while there is a card to open.
+  useEffect(() => {
+    const show = () => setOpen("card");
+    window.addEventListener(OPEN_CARD_EVENT, show);
+    return () => window.removeEventListener(OPEN_CARD_EVENT, show);
+  }, []);
+  const hasCard = !!card;
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent(CARD_STATE_EVENT, { detail: hasCard }));
+  }, [hasCard]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [offline, setOffline] = useState(false);
@@ -221,47 +246,58 @@ export default function ScoreBar({
 
   return (
     <>
-      <Bar>
-        <CardButton onClick={() => setOpen("card")} />
-        <button type="button" className="min-w-0 flex-1 py-1 text-left" onClick={() => setOpen("card")} data-testid="running">
-          {/* Every player: gross strokes so far, big, and + or − against par for the holes played (Nasir's ask). */}
-          <span className={`grid gap-x-2.5 gap-y-0.5 ${card.players.length > 1 ? "grid-cols-2" : "grid-cols-1"}`}>
+      <Bar tall>
+        {/* Two rows (Nasir chose layout B): every player's gross total and + or − par, big, with the card button at
+            the end; then one wide button to score the hole. */}
+        <div className="flex items-stretch gap-2">
+          <button
+            type="button"
+            className={`grid min-w-0 flex-1 gap-1 text-left`}
+            style={{ gridTemplateColumns: `repeat(${Math.min(4, Math.max(1, card.players.length))}, minmax(0, 1fr))` }}
+            onClick={() => setOpen("card")}
+            data-testid="running"
+          >
             {card.players.slice(0, 4).map((p) => {
               const t = totals(p, par);
               return (
-                <span key={p.id} className="flex min-w-0 items-baseline gap-1 whitespace-nowrap" data-testid="bar-player">
-                  <span className="min-w-0 truncate text-[13px] text-muted">{p.memberId === memberId ? "You" : shortName(p)}</span>
-                  <strong className="text-[17px] leading-tight tabular-nums text-ink">{t.thru ? t.strokes : "–"}</strong>
-                  {t.thru > 0 && (
-                    <span className={`text-[13px] font-semibold tabular-nums ${t.toPar < 0 ? "text-brand" : t.toPar > 0 ? "text-red-700" : "text-muted"}`}>
-                      {toParText(t.toPar)}
-                    </span>
-                  )}
+                <span key={p.id} className="min-w-0 rounded-xl px-1.5 py-1" data-testid="bar-player">
+                  <span className="block truncate text-[11px] font-semibold tracking-wide text-muted uppercase">
+                    {p.memberId === memberId ? "You" : initials(p)}
+                  </span>
+                  <span className="flex items-baseline gap-1 whitespace-nowrap">
+                    <strong className="text-[1.375rem] leading-none tabular-nums text-ink">{t.thru ? t.strokes : "–"}</strong>
+                    {t.thru > 0 && (
+                      <span className={`text-[15px] font-bold tabular-nums ${t.toPar < 0 ? "text-brand" : t.toPar > 0 ? "text-red-700" : "text-muted"}`}>
+                        {toParText(t.toPar)}
+                      </span>
+                    )}
+                  </span>
                 </span>
               );
             })}
-          </span>
-          {(card.players.length > 4 || check.flagged > 0 || offline) && (
-            <span className={`mt-0.5 block truncate text-xs ${check.flagged || offline ? "font-medium text-amber-700" : "text-muted"}`}>
-              {check.flagged ? `${check.flagged} ${check.flagged === 1 ? "score" : "scores"} to agree · ` : ""}
-              {offline ? "No signal, scores kept on this phone · " : ""}
-              {card.players.length > 4 ? `+${card.players.length - 4} more on the card` : ""}
-            </span>
-          )}
-        </button>
+          </button>
+          {!stripCard && <CardButton onClick={() => setOpen("card")} />}
+        </div>
+        {(card.players.length > 4 || check.flagged > 0 || offline) && (
+          <p className={`truncate px-1.5 text-xs ${check.flagged || offline ? "font-medium text-amber-700" : "text-muted"}`}>
+            {check.flagged ? `${check.flagged} ${check.flagged === 1 ? "score" : "scores"} to agree · ` : ""}
+            {offline ? "No signal, scores kept on this phone · " : ""}
+            {card.players.length > 4 ? `+${card.players.length - 4} more on the card` : ""}
+          </p>
+        )}
         {check.ready || (isLast && allIn) ? (
-          <button type="button" className="btn shrink-0 rounded-xl px-4" onClick={() => setOpen("finish")} data-testid="finish">
+          <button type="button" className="btn w-full rounded-xl" onClick={() => setOpen("finish")} data-testid="finish">
             Finish round
           </button>
         ) : (
           <button
             type="button"
-            className={`btn shrink-0 rounded-xl px-4 ${flaggedHere ? "bg-amber-500 hover:bg-amber-600" : ""}`}
+            className={`btn w-full rounded-xl ${flaggedHere ? "bg-amber-500 hover:bg-amber-600" : ""}`}
             onClick={() => setOpen("hole")}
             data-testid="add-score"
             disabled={!inRound}
           >
-            {flaggedHere ? "Agree score" : allIn ? "Change" : "Add score"}
+            {flaggedHere ? "Agree score" : allIn ? "Change" : "Add score"} · hole {hole}
           </button>
         )}
       </Bar>
@@ -539,17 +575,17 @@ function CardButton({ onClick }: { onClick: () => void }) {
   );
 }
 
-function Bar({ children }: { children: React.ReactNode }) {
+function Bar({ children, tall = false }: { children: React.ReactNode; tall?: boolean }) {
   return (
     <>
-      <div className="h-24" aria-hidden />
+      <div className={tall ? "h-36" : "h-24"} aria-hidden />
       {/* Floats just above the tab bar, clear of the round Play button, so nothing sits under it.
           The full-screen hole map has no tab bar and sets --bar-lift to sit it at the bottom. */}
       <div
         className="pointer-events-none fixed inset-x-0 bottom-[calc(var(--bar-lift,calc(var(--nav-h)+2.25rem))+env(safe-area-inset-bottom))] z-30 px-3 md:bottom-4 print:hidden"
         data-testid="score-bar"
       >
-        <div className="pointer-events-auto mx-auto flex max-w-2xl items-center justify-between gap-3 rounded-[1.75rem] border border-white/60 bg-white/85 p-2 shadow-[0_12px_32px_-8px_rgb(0_0_0/0.45),0_2px_6px_rgb(0_0_0/0.12)] ring-1 ring-black/5 backdrop-blur-xl">
+        <div className={`pointer-events-auto mx-auto flex max-w-2xl ${tall ? "flex-col gap-1.5" : "items-center justify-between gap-3"} rounded-[1.75rem] border border-white/60 bg-white/85 p-2 shadow-[0_12px_32px_-8px_rgb(0_0_0/0.45),0_2px_6px_rgb(0_0_0/0.12)] ring-1 ring-black/5 backdrop-blur-xl`}>
           {children}
         </div>
       </div>
