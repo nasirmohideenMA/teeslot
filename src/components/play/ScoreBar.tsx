@@ -128,10 +128,10 @@ export default function ScoreBar({
     window.addEventListener(OPEN_CARD_EVENT, show);
     return () => window.removeEventListener(OPEN_CARD_EVENT, show);
   }, []);
-  const hasCard = !!card;
+  // The hole map follows the card: whether there is one (its Scorecard box) and which hole is being played.
   useEffect(() => {
-    window.dispatchEvent(new CustomEvent(CARD_STATE_EVENT, { detail: hasCard }));
-  }, [hasCard]);
+    window.dispatchEvent(new CustomEvent(CARD_STATE_EVENT, { detail: card }));
+  }, [card]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [offline, setOffline] = useState(false);

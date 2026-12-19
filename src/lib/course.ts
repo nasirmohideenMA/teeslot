@@ -169,8 +169,21 @@ export function distanceToHole(h: HoleMap, p: LatLng): number {
  * away from the course, or over on another hole looking ahead) from the first tee, so the line of play always runs
  * tee to green and never sideways across the course.
  */
-export function holeDistances(h: HoleMap, player: LatLng | null, allHoles: HoleMap[] = [h]): HoleDistances {
-  const far = !player || distanceToCourse(allHoles, player) > OFF_COURSE_METRES || distanceToHole(h, player) > NEAR_HOLE_METRES;
+export function holeDistances(
+  h: HoleMap,
+  player: LatLng | null,
+  allHoles: HoleMap[] = [h],
+  /**
+   * During a round: whether this is the hole being played. Only that hole measures from the player (even from a
+   * neighbouring fairway); every other hole, and every hole when no round is going (false), from its tee.
+   * Left out: from the player when they stand near this hole.
+   */
+  inPlay?: boolean,
+): HoleDistances {
+  const far =
+    !player ||
+    distanceToCourse(allHoles, player) > OFF_COURSE_METRES ||
+    (inPlay === undefined ? distanceToHole(h, player) > NEAR_HOLE_METRES : !inPlay);
   const origin = far ? (h.tees[0] ?? null) : player;
   const d = (q: LatLng | null) => (origin && q ? haversine(origin, q) : null);
   const edges = origin ? greenEdges(h, origin) : null;
@@ -524,24 +537,59 @@ export function clubSpread(name: string, metres: number, handicap: number | null
   return Math.tan((deg * Math.PI) / 180) * metres;
 }
 
+/** How near a tee counts as "on the tee" for the club arcs: 30 yards. */
+export const ON_TEE_METRES = 30 * 0.9144;
+
 /**
- * Clubs to draw as reach arcs from where the player stands, changing with the distance left: the longest clubs in the
- * bag that don't fly more than 10 yards past the green, at most `max` of them (seven, so from the tee of a long hole
- * it runs from the driver down to about the 7 iron; near the green, the short irons and wedges). Clubs under 30 yards
- * are left out. `spread` is how far either side of the line that club's shots usually finish, in metres, for
- * the player's handicap (see clubSpread).
+ * Clubs to draw as reach arcs from where the player stands. On the tee (within 30 yards of it): the driver (the
+ * longest club when there is no driver) and the next four longest, on every hole, par 3s too; the map leaves out an
+ * arc that doesn't fit on the screen. Past the tee: the four longest clubs that don't fly past the back of the green.
+ * Clubs under 30 yards are left out. `spread` is how far either side of the line that club's shots usually finish,
+ * in metres, for the player's handicap (see clubSpread): the arcs are wider for the longer clubs.
  */
-export function reachClubs(bag: BagClub[], toGreen: number | null, max = 7, handicap: number | null = null): { name: string; metres: number; spread: number }[] {
-  if (toGreen == null || !Number.isFinite(toGreen)) return [];
-  const limit = toGreen / 0.9144 + 10;
-  const clubs = bag.filter((c) => c.inBag && c.name !== "Putter" && c.yards >= 30 && c.yards <= limit).sort((a, b) => b.yards - a.yards);
-  // When the driver is in reach (a tee shot on a long hole), stop at the 7 iron: that is what a player checks to
-  // stay clear of trouble off the tee.
-  const seven = bag.find((c) => c.inBag && c.name === "7 iron")?.yards;
-  const list = clubs[0]?.name === "Driver" && seven ? clubs.filter((c) => c.yards >= seven) : clubs;
-  return list
-    .slice(0, max)
-    .map((c) => ({ name: c.name, metres: c.yards * 0.9144, spread: clubSpread(c.name, c.yards * 0.9144, handicap) }));
+export function reachClubs(
+  bag: BagClub[],
+  toBack: number | null,
+  onTee: boolean,
+  handicap: number | null = null,
+): { name: string; metres: number; spread: number }[] {
+  const all = bag.filter((c) => c.inBag && c.name !== "Putter" && c.yards >= 30).sort((a, b) => b.yards - a.yards);
+  let list: BagClub[];
+  if (onTee) {
+    const driver = all.find((c) => c.name === "Driver") ?? all[0];
+    list = driver ? [driver, ...all.filter((c) => c !== driver && c.yards <= driver.yards).slice(0, 4)] : [];
+  } else {
+    if (toBack == null || !Number.isFinite(toBack)) return [];
+    list = all.filter((c) => c.yards * 0.9144 <= toBack).slice(0, 4);
+  }
+  return list.map((c) => ({ name: c.name, metres: c.yards * 0.9144, spread: clubSpread(c.name, c.yards * 0.9144, handicap) }));
+}
+
+/**
+ * Where a club's arc crosses the line of play (player or tee, through the playing points, to the green): the first
+ * spot on the line that far from the start, straight-line, so on a dogleg each arc sits across the line where the
+ * ball would land. Past the end of the line, straight on towards its end (the flag). Null without a line.
+ */
+export function arcCentre(line: LatLng[], metres: number): LatLng | null {
+  if (line.length < 2) return null;
+  const o = line[0];
+  for (let i = 1; i < line.length; i++) {
+    const a = line[i - 1], b = line[i];
+    const da = haversine(o, a), db = haversine(o, b);
+    if (db >= metres && da <= metres) {
+      // Step along the leg until the spot is that far from the start.
+      let lo = 0, hi = 1;
+      for (let k = 0; k < 30; k++) {
+        const t = (lo + hi) / 2;
+        const p = { lat: a.lat + (b.lat - a.lat) * t, lng: a.lng + (b.lng - a.lng) * t };
+        if (haversine(o, p) < metres) lo = t;
+        else hi = t;
+      }
+      const t = (lo + hi) / 2;
+      return { lat: a.lat + (b.lat - a.lat) * t, lng: a.lng + (b.lng - a.lng) * t };
+    }
+  }
+  return offset(o, bearing(o, line[line.length - 1]), metres);
 }
 
 /** The club for a distance, for a player whose 7 iron carries `sevenIron` yards and who carries the standard bag. */

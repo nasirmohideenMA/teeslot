@@ -136,6 +136,27 @@ export function holesFor(order: number[], fromHole?: number | null): number[] {
   return at < 0 ? [] : order.slice(at); // joined after the holes the round ended on
 }
 
+/**
+ * The hole a player is on now, for the hole map: the one after the last hole the group has any score on (scores can
+ * be entered by anyone in the group), or the first hole of the round when nothing is scored yet. Null when there is
+ * no round going, or every hole has a score.
+ */
+export function holeInPlay(
+  card: { status: string; order: number[]; players: { memberId: string | null; fromHole: number | null; holes: Record<number, HoleScore> }[] } | null | undefined,
+  memberId: string,
+): number | null {
+  if (!card || card.status !== "playing" || !card.order.length) return null;
+  const me = card.players.find((p) => p.memberId === memberId);
+  const order = holesFor(card.order, me?.fromHole ?? null);
+  if (!order.length) return null;
+  const scored = (h: number) => card.players.some((p) => p.holes[h] && p.holes[h].state !== "empty");
+  let last = -1;
+  order.forEach((h, i) => {
+    if (scored(h)) last = i;
+  });
+  return last + 1 < order.length ? order[last + 1] : null;
+}
+
 /** A hole still holding up the finish: someone has no score on it, or two different scores. */
 export type Gap = { hole: number; playerId?: string; name?: string; kind: "missing" | "flagged" };
 
