@@ -37,7 +37,7 @@ import { setDistanceUnit, setShareLocation, type postPosition } from "@/lib/cour
 import type { LiveCard } from "@/lib/play-data";
 import ScoreBar, { CARD_STATE_EVENT, OPEN_CARD_EVENT } from "../play/ScoreBar";
 import { APPROACH_KEY, DEFAULT_APPROACH, extraKey, makePlan, MAX_EXTRA, MAX_POINTS, planKey, readNumber, readSaved, snapToLine, writeNumber, writeSaved, type Plan } from "@/lib/plan";
-import { ShotBar, useShots, type Mark } from "./ShotMarker";
+import { ShotBar, ShotButton, ShotClubs, useShots, type Mark } from "./ShotMarker";
 import { dot, esc, GREEN_COLOUR, HAZARD_COLOURS, ll, pointUp, TEE_COLOUR, useLeafletMap, type L } from "./leaflet";
 
 type Fix = LatLng & { accuracy: number };
@@ -391,10 +391,9 @@ export default function HoleGps({
   // Floating boxes sit above the score bar (and the shot bar when it shows).
   // A round being scored has the taller two-row score bar (players, then Add score).
   const tall = hasBar && card?.status === "playing";
-  const above = showShots
-    ? tall
-      ? "bottom-[calc(env(safe-area-inset-bottom)+14.25rem)]"
-      : "bottom-[calc(env(safe-area-inset-bottom)+11rem)]"
+  // While scoring, Mark ball sits in the score bar's bottom row, so it adds no height.
+  const above = showShots && !tall
+    ? "bottom-[calc(env(safe-area-inset-bottom)+11rem)]"
     : hasBar
       ? tall
         ? "bottom-[calc(env(safe-area-inset-bottom)+9.75rem)]"
@@ -402,7 +401,7 @@ export default function HoleGps({
       : "bottom-[calc(env(safe-area-inset-bottom)+1rem)]";
 
   return (
-    <div className={`fixed inset-0 z-[45] overflow-hidden bg-neutral-900 [--bar-lift:1.25rem] ${showShots ? "hole-shots" : ""} ${tall ? "hole-tall" : ""}`} data-testid="hole-screen">
+    <div className={`fixed inset-0 z-[45] overflow-hidden bg-neutral-900 [--bar-lift:1.25rem] ${showShots && !tall ? "hole-shots" : ""} ${tall ? "hole-tall" : ""}`} data-testid="hole-screen">
       <HoleMapView
         hole={hole}
         origin={dist.origin}
@@ -591,10 +590,17 @@ export default function HoleGps({
           </p>
         )}
       </div>
-      {showShots && (
-        <div className={`absolute inset-x-3 ${tall ? "bottom-[calc(env(safe-area-inset-bottom)+9.25rem)]" : "bottom-[calc(env(safe-area-inset-bottom)+6rem)]"} z-20`}>
+      {showShots && !tall && (
+        <div className="absolute inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+6rem)] z-20">
           <div className="mx-auto max-w-2xl overflow-hidden rounded-[var(--radius-card)] shadow-[var(--shadow-raised)]">
             <ShotBar shots={shots} bag={bag} unit={unit} here={live ? good : null} />
+          </div>
+        </div>
+      )}
+      {showShots && tall && (
+        <div className="absolute inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+9.25rem)] z-20">
+          <div className="mx-auto max-w-2xl overflow-hidden rounded-full shadow-[var(--shadow-raised)]">
+            <ShotClubs shots={shots} bag={bag} here={live ? good : null} />
           </div>
         </div>
       )}
@@ -720,7 +726,7 @@ export default function HoleGps({
         </MoreSheet>
       )}
 
-      {hasBar && <ScoreBar slug={slug} memberId={memberId} hole={n} par={scorePar!} si={scoreSi!} initial={card} hcps={hcps} hcpNote={hcpNote} onHole={goTo} stripCard />}
+      {hasBar && <ScoreBar slug={slug} memberId={memberId} hole={n} par={scorePar!} si={scoreSi!} initial={card} hcps={hcps} hcpNote={hcpNote} onHole={goTo} stripCard extra={showShots && tall ? <ShotButton shots={shots} unit={unit} here={live ? good : null} /> : null} />}
     </div>
   );
 }

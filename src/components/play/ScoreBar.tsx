@@ -99,6 +99,7 @@ export default function ScoreBar({
   hcpNote = null,
   onHole,
   stripCard = false,
+  extra = null,
 }: {
   slug: string;
   memberId: string;
@@ -113,6 +114,8 @@ export default function ScoreBar({
   onHole?: (hole: number) => void;
   /** The hole map shows its own Scorecard box in the right-hand strip, so the bar leaves its Card button out. */
   stripCard?: boolean;
+  /** Something to sit beside Add score in the bottom row (the hole map's Mark ball button). */
+  extra?: React.ReactNode;
 }) {
   const hcpOf = (p: LivePlayer) => (p.memberId && p.memberId in hcps ? hcps[p.memberId] : null);
   const router = useRouter();
@@ -260,7 +263,7 @@ export default function ScoreBar({
             {card.players.slice(0, 4).map((p) => {
               const t = totals(p, par);
               return (
-                <span key={p.id} className="min-w-0 rounded-xl px-1.5 py-1" data-testid="bar-player">
+                <span key={p.id} className="min-w-0 px-1.5 pt-0.5" data-testid="bar-player">
                   <span className="block truncate text-[11px] font-semibold tracking-wide text-muted uppercase">
                     {p.memberId === memberId ? "You" : initials(p)}
                   </span>
@@ -285,21 +288,24 @@ export default function ScoreBar({
             {card.players.length > 4 ? `+${card.players.length - 4} more on the card` : ""}
           </p>
         )}
-        {check.ready || (isLast && allIn) ? (
-          <button type="button" className="btn w-full rounded-xl" onClick={() => setOpen("finish")} data-testid="finish">
-            Finish round
-          </button>
-        ) : (
-          <button
-            type="button"
-            className={`btn w-full rounded-xl ${flaggedHere ? "bg-amber-500 hover:bg-amber-600" : ""}`}
-            onClick={() => setOpen("hole")}
-            data-testid="add-score"
-            disabled={!inRound}
-          >
-            {flaggedHere ? "Agree score" : allIn ? "Change" : "Add score"} · hole {hole}
-          </button>
-        )}
+        <div className="flex gap-1.5">
+          {extra}
+          {check.ready || (isLast && allIn) ? (
+            <button type="button" className="btn min-w-0 flex-1 rounded-xl px-3" onClick={() => setOpen("finish")} data-testid="finish">
+              Finish round
+            </button>
+          ) : (
+            <button
+              type="button"
+              className={`btn min-w-0 flex-1 rounded-xl px-3 ${flaggedHere ? "bg-amber-500 hover:bg-amber-600" : ""}`}
+              onClick={() => setOpen("hole")}
+              data-testid="add-score"
+              disabled={!inRound}
+            >
+              {flaggedHere ? "Agree score" : allIn ? "Change" : "Add score"} · hole {hole}
+            </button>
+          )}
+        </div>
       </Bar>
 
       {open && (
@@ -585,7 +591,7 @@ function Bar({ children, tall = false }: { children: React.ReactNode; tall?: boo
         className="pointer-events-none fixed inset-x-0 bottom-[calc(var(--bar-lift,calc(var(--nav-h)+2.25rem))+env(safe-area-inset-bottom))] z-30 px-3 md:bottom-4 print:hidden"
         data-testid="score-bar"
       >
-        <div className={`pointer-events-auto mx-auto flex max-w-2xl ${tall ? "flex-col gap-1.5" : "items-center justify-between gap-3"} rounded-[1.75rem] border border-white/60 bg-white/85 p-2 shadow-[0_12px_32px_-8px_rgb(0_0_0/0.45),0_2px_6px_rgb(0_0_0/0.12)] ring-1 ring-black/5 backdrop-blur-xl`}>
+        <div className={`pointer-events-auto mx-auto flex max-w-2xl ${tall ? "flex-col gap-1" : "items-center justify-between gap-3"} rounded-[1.75rem] border border-white/60 bg-white/85 p-2 shadow-[0_12px_32px_-8px_rgb(0_0_0/0.45),0_2px_6px_rgb(0_0_0/0.12)] ring-1 ring-black/5 backdrop-blur-xl`}>
           {children}
         </div>
       </div>
