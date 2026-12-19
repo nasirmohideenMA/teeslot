@@ -6,7 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import { addPlayer, agreeHole, answerTurn, findMembers, finishGroup, leaveGroup, saveHoleScores } from "@/lib/play-actions";
 import { confirmGroupRounds } from "@/lib/score-actions";
 import type { LiveCard, LivePlayer } from "@/lib/play-data";
-import { atTurn, groupReady, holesFor, roundFor, toParText, type Gap, type HoleScore } from "@/lib/play";
+import { asksAtTurn, atTurn, groupReady, holesFor, roundFor, toParText, type Gap, type HoleScore } from "@/lib/play";
 import ScoreMark, { resultName } from "./ScoreMark";
 import { cardTotals } from "@/lib/card-score";
 
@@ -285,7 +285,7 @@ export default function ScoreBar({
                 const saved = await save(rows);
                 setOpen(null);
                 // Ninth hole of an 18-hole round: ask whether to play on or finish here.
-                if (!changing && card.holes === 18 && !card.turnAnswered && !card.endedAfter && hole === card.order[8]) {
+                if (!changing && asksAtTurn(card) && !card.turnAnswered && !card.endedAfter && hole === card.order[8]) {
                   try {
                     localStorage.setItem(`teeslot:turn:${card.id}`, "1");
                   } catch {}

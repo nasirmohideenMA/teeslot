@@ -23,6 +23,8 @@ export type LiveCard = {
   holes: 9 | 18;
   nine: 1 | 10;
   start: number;
+  straight: boolean; // holes run on by number from the start
+  competition: boolean; // a competition round: no "finish after 9?" question
   order: number[]; // holes in the order played (only the first nine when finished after nine)
   endedAfter: number | null; // an 18-hole card finished after 9
   turnAnswered: boolean; // someone answered "play on or finish after 9?"
@@ -48,7 +50,7 @@ export async function liveCard(clubId: string, groupId: string): Promise<LiveCar
   const sql = db();
   const [g] = await sql`
     select id, to_char(played_on, 'YYYY-MM-DD') as played_on, tee_set_id, holes, nine, start_hole, status, created_by, booking_id,
-           ended_after, turn_answered
+           ended_after, turn_answered, straight, competition
     from play_groups where id = ${groupId} and club_id = ${clubId}`;
   if (!g) return null;
   const players = await sql`
@@ -59,7 +61,7 @@ export async function liveCard(clubId: string, groupId: string): Promise<LiveCar
   const scores = await sql`
     select s.player_id, s.hole, s.entered_by, s.strokes, s.putts, s.assumed, s.updated_at::text as at
     from play_scores s join play_players p on p.id = s.player_id where p.group_id = ${groupId}`;
-  const setup = { holes: g.holes as 9 | 18, nine: g.nine as 1 | 10, start: g.start_hole as number };
+  const setup = { holes: g.holes as 9 | 18, nine: g.nine as 1 | 10, start: g.start_hole as number, straight: !!g.straight };
   const byKey = new Map<string, Entry[]>();
   let version = "";
   for (const s of scores) {
@@ -73,6 +75,7 @@ export async function liveCard(clubId: string, groupId: string): Promise<LiveCar
     teeId: g.tee_set_id,
     ...setup,
     order: playOrder(setup).slice(0, g.ended_after ?? setup.holes),
+    competition: !!g.competition,
     endedAfter: g.ended_after ?? null,
     turnAnswered: !!g.turn_answered,
     status: g.status,

@@ -1,3 +1,4 @@
+import { db } from "@/lib/db";
 import { clubMembers, myBookings, requireMember } from "@/lib/data";
 import { teeSets } from "@/lib/scores";
 import { minutesUntil } from "@/lib/rules";
@@ -18,6 +19,11 @@ export default async function PlayPage({ params }: { params: Promise<{ club: str
     courseHoles(club.id),
     activeGroupId(club.id, member.id, now.date),
   ]);
+  // Entered in a competition today: the round starts as a competition round (holes straight on, no "finish after 9?").
+  const [comp] = await db()`
+    select c.name from comp_entries e join competitions c on c.id = e.competition_id
+    where c.club_id = ${club.id} and c.play_date = ${now.date} and e.member_id = ${member.id} and e.status = 'entered'
+    order by c.start_time limit 1`;
   const card = groupId ? await liveCard(club.id, groupId) : null;
   const active = card ? carryOn(card, member.id, null) : null;
   // Today's booking nearest to now (one that started up to 5 hours ago counts): fills in the group and the hole.
@@ -39,6 +45,7 @@ export default async function PlayPage({ params }: { params: Promise<{ club: str
           active={active}
           tees={tees.map((t) => ({ id: t.id, name: t.name }))}
           startTees={club.rules.startTees}
+          competition={(comp?.name as string) ?? null}
           mapped={holes.filter(holeReady).map((h) => h.hole)}
           booking={today ? { id: today.id, time: today.tee_time, start: Number(today.start_tee) || 1, holes: today.holes } : null}
           partners={partners}

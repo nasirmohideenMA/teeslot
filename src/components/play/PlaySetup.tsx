@@ -3,7 +3,7 @@
 import Link from "@/components/ui/Link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { startChoices, type Person } from "@/lib/play";
+import { playOrder, startChoices, startsStraight, type Person } from "@/lib/play";
 import { startGroup } from "@/lib/play-actions";
 
 type Player = Person & { guest?: boolean };
@@ -15,6 +15,7 @@ export default function PlaySetup({
   active,
   tees,
   startTees,
+  competition: compToday,
   mapped,
   booking,
   partners,
@@ -24,6 +25,8 @@ export default function PlaySetup({
   active: { next: number; thru: number; strokes: number } | null;
   tees: Person[];
   startTees: string[];
+  /** Today's competition the member is entered in, if any: the round starts as a competition round. */
+  competition: string | null;
   mapped: number[];
   booking: { id: string; time: string; start: number; holes: 9 | 18 } | null;
   partners: Person[];
@@ -38,7 +41,8 @@ export default function PlaySetup({
   const [mode, setMode] = useState<Mode>(booking?.holes === 9 ? (booking.start > 9 ? "back" : "front") : "18");
   const holes = mode === "18" ? 18 : 9;
   const nine = mode === "back" ? 10 : 1;
-  const choices = startChoices(startTees, holes, nine);
+  const choices = startChoices(holes, nine);
+  const [comp, setComp] = useState(!!compToday);
   const [start, setStart] = useState<number>(booking?.start ?? choices[0]);
   const [group, setGroup] = useState<Player[]>(partners);
   const [query, setQuery] = useState("");
@@ -77,6 +81,7 @@ export default function PlaySetup({
       holes,
       nine,
       start,
+      competition: holes === 18 && comp,
       bookingId: booking?.id,
       players: group.map((p) => (p.guest ? { guestName: p.name } : { memberId: p.id })),
     }).catch(() => ({ error: "No signal. Try again in a moment." }) as { id?: string; error?: string });
@@ -89,6 +94,9 @@ export default function PlaySetup({
 
   return (
     <div className="mt-5 space-y-6" data-testid="play-setup">
+      {compToday && comp && (
+        <p className="note-ok font-medium" data-testid="comp-note">{compToday}: competition round.</p>
+      )}
       {booking && (
         <p className="note-ok font-medium">
           Filled in from your {booking.time} booking today.
@@ -110,11 +118,34 @@ export default function PlaySetup({
           <Chip key={v} on={mode === v} onClick={() => setMode(v)}>{l}</Chip>
         ))}
       </Choice>
-      <Choice label="Starting hole">
-        {choices.map((h) => (
-          <Chip key={h} on={start === h} onClick={() => setStart(h)}>Hole {h}</Chip>
-        ))}
-      </Choice>
+      {mode === "18" && (
+        <Choice label="Round">
+          <Chip on={!comp} onClick={() => setComp(false)}>Normal</Chip>
+          <Chip on={comp} onClick={() => setComp(true)}>Competition</Chip>
+        </Choice>
+      )}
+      <div>
+        <span className="label">Starting hole</span>
+        <div className={`grid gap-2 ${choices.length > 9 ? "grid-cols-6" : "grid-cols-5"}`} data-testid="start-holes">
+          {choices.map((h) => (
+            <button
+              key={h}
+              type="button"
+              aria-pressed={start === h}
+              aria-label={`Hole ${h}`}
+              onClick={() => setStart(h)}
+              className="chip min-h-14 px-0 text-xl font-semibold tabular-nums"
+            >
+              {h}
+            </button>
+          ))}
+        </div>
+        {holes === 18 && start !== 1 && (
+          <p className="mt-2 text-sm text-muted" data-testid="start-order">
+            {orderText(playOrder({ holes, nine, start, straight: startsStraight(start, startTees, comp) }))}
+          </p>
+        )}
+      </div>
 
       <div>
         <span className="label">Playing with</span>
@@ -207,6 +238,18 @@ export default function PlaySetup({
       )}
     </div>
   );
+}
+
+/** "Plays 7 to 18, then 1 to 6" for the order a start gives. */
+function orderText(order: number[]) {
+  const runs: [number, number][] = [];
+  for (const h of order) {
+    const last = runs[runs.length - 1];
+    if (last && h === last[1] + 1) last[1] = h;
+    else runs.push([h, h]);
+  }
+  const part = ([a, b]: [number, number]) => (a === b ? `${a}` : b === a + 1 ? `${a}, ${b}` : `${a} to ${b}`);
+  return `Plays ${runs.map(part).join(", then ")}`;
 }
 
 function Choice({ label, children }: { label: string; children: React.ReactNode }) {

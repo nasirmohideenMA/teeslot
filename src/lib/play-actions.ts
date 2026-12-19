@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { db } from "./db";
 import { requireMember } from "./data";
-import { confirmerFor, groupReady, holesFor, playOrder, roundFor } from "./play";
+import { confirmerFor, groupReady, holesFor, playOrder, roundFor, startChoices, startsStraight } from "./play";
 import { inGroup, liveCard, type LiveCard } from "./play-data";
 
 type NewPlayer = { memberId?: string; guestName?: string };
@@ -11,14 +11,16 @@ type NewPlayer = { memberId?: string; guestName?: string };
 /** Start a round: one shared card for the group. Anyone on it can score; everyone sees it live. */
 export async function startGroup(
   slug: string,
-  s: { tee: string; holes: number; nine: number; start: number; bookingId?: string | null; players: NewPlayer[] },
+  s: { tee: string; holes: number; nine: number; start: number; competition?: boolean; bookingId?: string | null; players: NewPlayer[] },
 ): Promise<{ id?: string; error?: string }> {
   const { club, member, now } = await requireMember(slug);
   const sql = db();
   const holes = s.holes === 9 ? 9 : 18;
   const nine = holes === 9 && s.nine === 10 ? 10 : 1;
-  const order = playOrder({ holes, nine, start: 1 });
-  const start = order.includes(Number(s.start)) ? Number(s.start) : order[0];
+  const choices = startChoices(holes, nine);
+  const start = choices.includes(Number(s.start)) ? Number(s.start) : choices[0];
+  const competition = s.competition === true;
+  const straight = startsStraight(start, club.rules.startTees, competition);
   const [tee] = await sql`select id from tee_sets where id = ${s.tee} and club_id = ${club.id} and active`;
   if (!tee) return { error: "Choose the tees." };
   const others = (s.players ?? []).slice(0, 7);
@@ -43,8 +45,8 @@ export async function startGroup(
       await tx`update play_groups set status = 'abandoned' where id = ${l.id} and status = 'playing'
         and not exists (select 1 from play_players where group_id = ${l.id} and member_id is not null)`;
     const [g] = await tx`
-      insert into play_groups (club_id, played_on, tee_set_id, holes, nine, start_hole, booking_id, created_by)
-      values (${club.id}, ${now.date}, ${tee.id}, ${holes}, ${nine}, ${start}, ${bookingId}, ${member.id}) returning id`;
+      insert into play_groups (club_id, played_on, tee_set_id, holes, nine, start_hole, straight, competition, booking_id, created_by)
+      values (${club.id}, ${now.date}, ${tee.id}, ${holes}, ${nine}, ${start}, ${straight}, ${competition}, ${bookingId}, ${member.id}) returning id`;
     let pos = 0;
     for (const m of [member.id, ...memberIds])
       await tx`insert into play_players (club_id, group_id, member_id, position) values (${club.id}, ${g.id}, ${m}, ${pos++})`;
@@ -79,9 +81,9 @@ export async function saveHoleScores(
   const r = await playerOf(slug, groupId);
   if (!r) return { error: "You're not on this card." };
   const sql = db();
-  const [g] = await sql`select status, holes, nine, start_hole, ended_after from play_groups where id = ${groupId}`;
+  const [g] = await sql`select status, holes, nine, start_hole, straight, ended_after from play_groups where id = ${groupId}`;
   if (g?.status !== "playing") return { error: "This round is finished." };
-  const order = playOrder({ holes: g.holes, nine: g.nine, start: g.start_hole }).slice(0, g.ended_after ?? g.holes);
+  const order = playOrder({ holes: g.holes, nine: g.nine, start: g.start_hole, straight: g.straight }).slice(0, g.ended_after ?? g.holes);
   if (!order.includes(hole)) return { error: "That hole isn't part of this round." };
   const players = new Set((await sql`select id from play_players where group_id = ${groupId}`).map((p) => p.id as string));
   await sql.begin(async (tx) => {
@@ -237,7 +239,7 @@ export async function answerTurn(slug: string, groupId: string, choice: "on" | "
   if (!r) return { error: "You're not on this card." };
   const [g] = await db()`
     update play_groups set ended_after = ${choice === "nine" ? 9 : null}, turn_answered = true
-    where id = ${groupId} and club_id = ${r.club.id} and status = 'playing' and holes = 18 returning id`;
+    where id = ${groupId} and club_id = ${r.club.id} and status = 'playing' and holes = 18 and not competition returning id`;
   if (!g) return { error: "This round is finished." };
   return { card: (await liveCard(r.club.id, groupId)) ?? undefined };
 }
