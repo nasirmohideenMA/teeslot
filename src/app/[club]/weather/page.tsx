@@ -2,7 +2,7 @@ import Link from "@/components/ui/Link";
 import { requireMember } from "@/lib/data";
 import { courseHeights } from "@/lib/course-data";
 import { courseWeather } from "@/lib/weather-data";
-import type { ForecastPoint } from "@/lib/weather";
+import { feltGust, feltMph, type ForecastPoint } from "@/lib/weather";
 import Icon from "@/components/ui/Icon";
 
 const VIEWS = [
@@ -63,7 +63,8 @@ export default async function WeatherPage({
             <div>
               <dt className="text-xs text-white/60">Wind</dt>
               <dd className="font-semibold">
-                {weather.now.windKmh} km/h{weather.now.windKmh > 0 ? ` ${weather.now.windFrom}` : ""}
+                {feltMph(weather.now.windKmh)} mph {weather.now.windFrom}
+                {feltGust(weather.now) != null && <span className="block text-xs font-medium text-amber-200">Gusts {feltGust(weather.now)}</span>}
               </dd>
             </div>
             <div>
@@ -109,7 +110,8 @@ export default async function WeatherPage({
                         {p.rainMm >= 0.1 && <span className="block text-xs font-medium text-sky-700">{p.rainMm} mm rain</span>}
                       </span>
                       <span className="w-[4.75rem] shrink-0 text-right text-xs text-muted">
-                        {p.windKmh} km/h{p.windKmh > 0 ? ` ${p.windFrom}` : ""}
+                        {feltMph(p.windKmh)} mph {p.windFrom}
+                        {feltGust(p) != null && <span className="block text-amber-700">Gusts {feltGust(p)}</span>}
                       </span>
                       <span className="w-9 shrink-0 text-right text-base font-semibold">{p.temp}°</span>
                     </li>
