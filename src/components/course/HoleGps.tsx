@@ -474,8 +474,8 @@ export default function HoleGps({
           {/* Always shown (Nasir's ask): on a still, level, standard day it is simply the middle distance. */}
           {dist.middle != null && (
             <div className="mt-2 border-t border-line pt-1.5" data-testid="plays-like">
-              <span className="block text-[10px] font-semibold tracking-wider text-muted uppercase">Plays like</span>
-              <span className="num text-[1.375rem] leading-tight font-bold text-ink">{formatDistance(plays?.metres ?? big, unit).split(" ")[0]}</span>
+              <span className="block text-[10px] font-semibold tracking-wider text-brand uppercase">Plays like</span>
+              <span className="num text-[1.375rem] leading-tight font-bold text-brand">{formatDistance(plays?.metres ?? big, unit).split(" ")[0]}</span>
             </div>
           )}
           {nextClub && <NextClub club={nextClub} />}
