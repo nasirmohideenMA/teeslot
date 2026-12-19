@@ -16,7 +16,7 @@ import { sortNotices } from "@/lib/extras";
 import { myEventIds, upcomingEvents } from "@/lib/events-data";
 import { courseHeights } from "@/lib/course-data";
 import { courseWeather, type CourseWeather } from "@/lib/weather-data";
-import { isNight, nextHours, skyKind } from "@/lib/weather";
+import { feltMph, isNight, nextHours, skyKind } from "@/lib/weather";
 import WeatherIcon from "@/components/ui/WeatherIcon";
 import { landingFor, landingLabel } from "@/lib/permissions";
 import { db } from "@/lib/db";
@@ -308,7 +308,7 @@ function WeatherTile({ href, weather, altitude, timeZone }: { href: string; weat
         </span>
         <span className="inline-flex items-center gap-0.5 truncate">
           <Icon name="wind" className="size-3" />
-          {w.windKmh} km/h
+          {feltMph(w.windKmh)} mph
         </span>
       </span>
       {later.length > 0 && (

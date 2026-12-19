@@ -1,5 +1,5 @@
 // Playing points: where to aim each shot on a par 4 or par 5, worked out from the player's own bag. Pure functions.
-import { along, clubFromBag, windEffect, greenMiddle, haversine, playsLike, type BagClub, type HeightGrid, type HoleMap, type LatLng, type Wind } from "./course";
+import { along, windEffect, greenMiddle, haversine, playsLikeWithClub, type BagClub, type HeightGrid, type HoleMap, type LatLng, type Wind } from "./course";
 
 const YD = 0.9144;
 /** A dogleg marker counts as "still ahead" when it is at least this much nearer the green than the player. */
@@ -58,8 +58,8 @@ export function autoPoints(par: number, line: LatLng[], bag: BagClub[], fromTee:
   if (!clubs.length) return [];
   const fairway = clubs.filter((c) => !isWood(c.name));
   // A full shot goes less far into the wind and further with it (the same rule as plays-like, along the hole).
-  const windFactor = (m: number) => m - windEffect(m, line[0], line[line.length - 1], wind);
-  const longest = (first: boolean) => windFactor(((first && fromTee) || !fairway.length ? clubs[0] : fairway[0]).yards * YD);
+  const windFactor = (c: BagClub) => c.yards * YD - windEffect(c.yards * YD, line[0], line[line.length - 1], wind, c.name);
+  const longest = (first: boolean) => windFactor((first && fromTee) || !fairway.length ? clubs[0] : fairway[0]);
   const max = Math.max(0, Math.min(2, par - 3));
   const total = lineLength(line);
   const points: LatLng[] = [];
@@ -127,8 +127,8 @@ export function planShots(origin: LatLng, points: LatLng[], green: LatLng, bag: 
   let from = origin;
   return stops.map((to, i) => {
     const metres = haversine(from, to);
-    const plays = playsLike(metres, from, to, heights, wind);
-    const shot: PlanShot = { to, metres, plays, club: clubFromBag(plays?.metres ?? metres, bag), left: haversine(to, green), green: i === stops.length - 1 };
+    const { plays, club } = playsLikeWithClub(metres, from, to, heights, wind, bag);
+    const shot: PlanShot = { to, metres, plays, club, left: haversine(to, green), green: i === stops.length - 1 };
     from = to;
     return shot;
   });

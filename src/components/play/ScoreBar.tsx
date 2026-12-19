@@ -6,8 +6,9 @@ import { useCallback, useEffect, useState } from "react";
 import { addPlayer, agreeHole, answerTurn, findMembers, finishGroup, leaveGroup, saveHoleScores } from "@/lib/play-actions";
 import { confirmGroupRounds } from "@/lib/score-actions";
 import type { LiveCard, LivePlayer } from "@/lib/play-data";
-import { atTurn, groupReady, holesFor, roundFor, toParText, type Gap, type HoleScore } from "@/lib/play";
-import ScoreMark, { resultName } from "./ScoreMark";
+import { asksAtTurn, atTurn, groupReady, holesFor, roundFor, toParText, type Gap, type HoleScore } from "@/lib/play";
+import { resultName } from "./ScoreMark";
+import CardList from "./CardList";
 import { cardTotals } from "@/lib/card-score";
 
 const POLL_MS = 15000;
@@ -186,7 +187,7 @@ export default function ScoreBar({
   const me = card.players.find((p) => p.memberId === memberId);
   const check = groupReady(card.order, card.players);
   // Someone who joined part way round only has holes from where they joined.
-  const playingHere = card.players.filter((p) => holesFor(card.order, p.fromHole).includes(hole));
+  const playingHere = card.players.filter((p) => holesFor(card.order, p.fromHole, p.toHole).includes(hole));
   const flaggedHere = playingHere.filter((p) => p.holes[hole]?.state === "flagged").length;
   const allIn = playingHere.every((p) => p.holes[hole]?.state === "ok");
   const inRound = card.order.includes(hole);
@@ -235,7 +236,14 @@ export default function ScoreBar({
       memberId={memberId}
       onLeave={onLeave}
       onAdd={onLeave && card.status === "playing" && card.players.length < 8 ? () => setOpen("add") : undefined}
-      onHole={goHole}
+      onEnter={
+        onLeave
+          ? (h: number) => {
+              goHole(h);
+              setOpen("hole");
+            }
+          : undefined
+      }
     />
   );
 
@@ -335,7 +343,7 @@ export default function ScoreBar({
                 const saved = await save(rows);
                 setOpen(null);
                 // Ninth hole of an 18-hole round: ask whether to play on or finish here.
-                if (!changing && card.holes === 18 && !card.turnAnswered && !card.endedAfter && hole === card.order[8]) {
+                if (!changing && asksAtTurn(card) && !card.turnAnswered && !card.endedAfter && hole === card.order[8]) {
                   try {
                     localStorage.setItem(`teeslot:turn:${card.id}`, "1");
                   } catch {}
@@ -352,8 +360,8 @@ export default function ScoreBar({
           {open === "card" && (
             <>
               {cardView(async () => {
-                const alone = me && card.players.filter((p) => p.memberId).length === 1;
-                if (!confirm(alone ? "Throw away this round?" : "Leave this group's card? The others can carry on.")) return;
+                const alone = me && card.players.filter((p) => p.memberId && p.toHole == null).length === 1;
+                if (!confirm(alone ? "End this round now? The holes you played are kept." : "Exit this round? Your holes stay on the card and the group plays on.")) return;
                 await leaveGroup(slug, card.id);
                 setCard(null);
                 setOpen(null);
@@ -409,7 +417,7 @@ export default function ScoreBar({
               <ul className="list">
                 {card.players.map((p) => {
                   const t = cardTotals(agreed(p), par, si, hcpOf(p));
-                  const counts = !p.memberId || roundFor(holesFor(card.order, p.fromHole)) != null;
+                  const counts = !p.memberId || roundFor(holesFor(card.order, p.fromHole, p.toHole)) != null;
                   return (
                     <li key={p.id} className="row justify-between">
                       <span className="min-w-0">
@@ -611,7 +619,7 @@ function Sheet({ onClose, children }: { onClose: () => void; children: React.Rea
         <button
           type="button"
           aria-label="Close"
-          className="absolute top-3 right-3 flex size-10 items-center justify-center rounded-full bg-sunken text-xl text-muted"
+          className="absolute top-3 right-3 z-20 flex size-10 items-center justify-center rounded-full bg-sunken text-xl text-muted"
           onClick={onClose}
         >
           ×
@@ -798,7 +806,7 @@ function CardView({
   memberId,
   onLeave,
   onAdd,
-  onHole,
+  onEnter,
 }: {
   card: LiveCard;
   par: number[];
@@ -809,59 +817,12 @@ function CardView({
   memberId: string;
   onLeave?: () => void;
   onAdd?: () => void;
-  onHole: (hole: number) => void;
+  /** Score a hole from its line on the card. */
+  onEnter?: (hole: number) => void;
 }) {
-  const nines = card.holes === 18 ? [card.order.slice(0, 9), card.order.slice(9)] : [card.order];
-  const sum = (p: LivePlayer, hs: number[]) => hs.reduce((t, h) => t + (p.holes[h]?.state === "ok" ? (p.holes[h] as { strokes: number }).strokes : 0), 0);
   return (
     <div className="space-y-4" data-testid="card-view">
-      <h2 className="text-xl font-semibold tracking-tight">The card</h2>
-      {nines.map((nine, n) => (
-        <div key={n} className="-mx-1 overflow-x-auto">
-          <table className="w-full min-w-[22rem] table-fixed text-center text-sm">
-            <thead>
-              <tr className="bg-sunken/70 text-xs font-semibold text-muted">
-                <th className="w-16 rounded-l-lg py-2 pl-2 text-left font-semibold">Hole</th>
-                {nine.map((h) => (
-                  <th key={h} className={`py-2 ${h === hole ? "bg-brand text-white" : ""}`}>
-                    <button type="button" className="block w-full" onClick={() => onHole(h)} data-testid={`card-hole-${h}`}>{h}</button>
-                  </th>
-                ))}
-                <th className="w-10 rounded-r-lg py-2">{nines.length > 1 ? (n ? "In" : "Out") : "Tot"}</th>
-              </tr>
-              <tr className="text-xs text-muted">
-                <th className="py-1.5 pl-2 text-left font-normal">Par</th>
-                {nine.map((h) => (
-                  <td key={h} className={h === hole ? "bg-brand-soft" : ""}>{par[h - 1]}</td>
-                ))}
-                <td className="font-medium">{nine.reduce((t, h) => t + par[h - 1], 0)}</td>
-              </tr>
-            </thead>
-            <tbody>
-              {card.players.map((p) => (
-                <tr key={p.id} className="border-t border-line">
-                  <th className="truncate py-1.5 pl-2 text-left text-[13px] font-semibold">{p.memberId === memberId ? "You" : shortName(p)}</th>
-                  {nine.map((h) => {
-                    const s = p.holes[h];
-                    return (
-                      <td key={h} className={`py-1 ${h === hole ? "bg-brand-soft" : ""}`}>
-                        {s?.state === "ok" ? (
-                          <ScoreMark strokes={s.strokes} par={par[h - 1]} />
-                        ) : s?.state === "flagged" ? (
-                          <span className="inline-flex size-7 items-center justify-center rounded-md bg-amber-400 font-bold text-amber-950">!</span>
-                        ) : (
-                          <span className="text-neutral-300">–</span>
-                        )}
-                      </td>
-                    );
-                  })}
-                  <td className="font-semibold tabular-nums">{sum(p, nine) || <span className="text-neutral-300">–</span>}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ))}
+      <CardList card={card} par={par} si={si} hcpOf={hcpOf} hole={hole} memberId={memberId} onEnter={onEnter} />
       <CardTotalsTable
         rows={card.players.map((p) => ({ id: p.id, name: p.memberId === memberId ? "You" : shortName(p), hcp: hcpOf(p), t: cardTotals(agreed(p), par, si, hcpOf(p)) }))}
       />

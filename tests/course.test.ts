@@ -22,6 +22,11 @@ import {
   airDensity,
   windEffect,
   windWord,
+  feltWind,
+  mph,
+  strongGustMph,
+  windClubFactor,
+  playsLikeWithClub,
   suggestClub,
   cardRound,
   distanceToSegment,
@@ -299,10 +304,62 @@ test("plays like: wind along the shot, head costs more than tail gives, across d
   const p = playsLike(150, a, n, null, mph10)!;
   near(p.metres, 165, 0.1);
   assert.equal(p.rise, 0);
-  assert.equal(windWord(mph10, a, n), "Into");
+  assert.equal(windWord(mph10, a, n), "Into you");
+  assert.equal(windWord({ ...mph10, fromDeg: 40 }, a, n), "Into you");
   assert.equal(windWord({ ...mph10, fromDeg: 180 }, a, n), "Helping");
-  assert.equal(windWord({ ...mph10, fromDeg: 90 }, a, n), "From the right");
-  assert.equal(windWord({ kmh: 3, fromDeg: 0 }, a, n), "Calm");
+  assert.equal(windWord({ ...mph10, fromDeg: 90 }, a, n), "Right to left"); // from the east, playing north
+  assert.equal(windWord({ ...mph10, fromDeg: 270 }, a, n), "Left to right");
+  assert.equal(windWord({ kmh: 0, fromDeg: 300 }, a, n), "Left to right"); // never "Calm"
+});
+
+test("felt wind: half the forecast on an open hole, 35% on a sheltered one, gusts too, in whole mph", () => {
+  const w = { kmh: 20, fromDeg: 270, gustKmh: 40, tempC: 30 };
+  const open = feltWind(w)!;
+  near(open.kmh, 10, 1e-9);
+  near(open.gustKmh!, 20, 1e-9);
+  assert.equal(open.fromDeg, 270);
+  assert.equal(open.tempC, 30);
+  near(feltWind(w, true)!.kmh, 7, 1e-9);
+  assert.equal(feltWind(null), null);
+  assert.equal(feltWind({ kmh: 20, fromDeg: 0 })!.gustKmh, null);
+  // His afternoon complaint: 15 to 20 km/h forecast now shows 5 to 6 mph on an open hole.
+  assert.equal(mph(feltWind({ kmh: 15, fromDeg: 0 })!.kmh), 5);
+  assert.equal(mph(feltWind({ kmh: 20, fromDeg: 0 })!.kmh), 6);
+  assert.equal(mph(0), 0);
+});
+
+test("gusts show only when strong: 15 mph or more and 7 mph above the steady wind", () => {
+  assert.equal(strongGustMph(16, 40), 25); // 10 mph steady, gusts 25
+  assert.equal(strongGustMph(16, 22), null); // gusts 14: not strong
+  assert.equal(strongGustMph(32, 37), null); // 20 steady, gusts 23: only 3 more
+  assert.equal(strongGustMph(10, null), null);
+});
+
+test("plays like: wedges and short irons feel the wind a quarter more, driver, woods and hybrids a quarter less", () => {
+  const a = { lat: 12.9, lng: 74.9 };
+  const n = { lat: 12.91, lng: 74.9 };
+  const mph10 = { kmh: 16.09, fromDeg: 0 };
+  assert.equal(windClubFactor("Pitching wedge"), 1.25);
+  assert.equal(windClubFactor("Sand wedge, part swing"), 1.25);
+  assert.equal(windClubFactor("8 iron"), 1.25);
+  assert.equal(windClubFactor("9 iron"), 1.25);
+  assert.equal(windClubFactor("7 iron"), 1);
+  assert.equal(windClubFactor("Driver"), 0.75);
+  assert.equal(windClubFactor("3 wood"), 0.75);
+  assert.equal(windClubFactor("4 hybrid"), 0.75);
+  assert.equal(windClubFactor(null), 1);
+  near(windEffect(100, a, n, mph10, "Pitching wedge"), 12.5, 0.1); // 10 mph into: +12.5%
+  near(windEffect(200, a, n, mph10, "Driver"), 15, 0.1); // +7.5%
+  near(windEffect(150, a, n, { ...mph10, fromDeg: 180 }, "Driver"), -5.625, 0.1); // helping 0.5% x 0.75
+  // The club is picked for the shot without wind, then the wind counted for that club.
+  const bag = defaultBag(150); // 9 iron 130 yd, PW 120 yd
+  const r = playsLikeWithClub(120 * 0.9144, a, n, null, mph10, bag);
+  assert.ok(r.plays);
+  near(r.plays!.wind, 120 * 0.9144 * 0.125, 0.2); // pitching wedge distance: +12.5% into 10 mph
+  assert.equal(r.club, "8 iron"); // 135 yd plays: one more than the 9 iron
+  const still = playsLikeWithClub(120 * 0.9144, a, n, null, null, bag);
+  assert.equal(still.plays, null);
+  assert.equal(still.club, "Pitching wedge");
 });
 
 test("recording the green middle on a walk moves front and back with it", () => {

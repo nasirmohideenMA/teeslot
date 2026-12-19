@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { formatDuration, paceOf } from "@/lib/course";
+import { pausedMinutes } from "@/lib/pause";
 
 export type RoundPace = {
   minutesIn: number; // minutes since the round started, when the page was made
@@ -9,20 +10,27 @@ export type RoundPace = {
   holes: 9 | 18;
   startHole: number;
   holesDone: number; // holes on the card
+  groupId?: string; // time paused on this phone is left out
 };
 
 /** A small round clock against the club's pace. Tap for the target. Shows nothing it can't work out. */
 export default function PaceChip({ pace }: { pace: RoundPace }) {
   const [since, setSince] = useState(0);
   const [open, setOpen] = useState(false);
+  const [paused, setPaused] = useState(0);
   useEffect(() => {
     const at = Date.now();
-    const t = setInterval(() => setSince(Math.floor((Date.now() - at) / 60000)), 30000);
+    const tick = () => {
+      setSince(Math.floor((Date.now() - at) / 60000));
+      if (pace.groupId) setPaused(pausedMinutes(pace.groupId));
+    };
+    tick();
+    const t = setInterval(tick, 30000);
     return () => clearInterval(t);
-  }, []);
+  }, [pace.groupId]);
   const p = paceOf({
     teeMinutes: 0,
-    nowMinutes: pace.minutesIn + since,
+    nowMinutes: pace.minutesIn + since - paused,
     startHole: pace.startHole,
     currentHole: null,
     holesDone: pace.holesDone,
