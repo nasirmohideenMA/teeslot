@@ -7,6 +7,8 @@ import {
   gpsBars,
   groupAhead,
   reachClubs,
+  arcCentre,
+  offset,
   clubSpread,
   inReach,
   greenFromMiddle,
@@ -468,10 +470,14 @@ test("reach arcs follow the distance left: long clubs from the tee, short ones n
     { name: "2 iron", yards: 205, inBag: false, fav: false },
   ];
   const y = (n: number) => n * 0.9144;
-  // From the tee of a 400 yd hole: the driver down to the 7 iron, as Nasir described.
-  assert.deepEqual(reachClubs(bag, y(400)).map((c) => c.name), ["Driver", "3 wood", "4 hybrid", "5 iron", "6 iron", "7 iron"]);
-  // 150 yd left: nothing that flies more than 10 yd past the green.
-  assert.deepEqual(reachClubs(bag, y(150)).map((c) => c.name), ["7 iron", "8 iron", "9 iron", "Pitching", "Sand", "Lob"]);
+  // On the tee (Nasir, 19 Dec): the driver and the next four longest, whatever the hole's length, par 3s too.
+  assert.deepEqual(reachClubs(bag, y(400), true).map((c) => c.name), ["Driver", "3 wood", "4 hybrid", "5 iron", "6 iron"]);
+  assert.deepEqual(reachClubs(bag, y(140), true).map((c) => c.name), ["Driver", "3 wood", "4 hybrid", "5 iron", "6 iron"]);
+  // No driver in the bag: the longest club leads.
+  assert.deepEqual(reachClubs(bag.filter((c) => c.name !== "Driver"), y(400), true).map((c) => c.name), ["3 wood", "4 hybrid", "5 iron", "6 iron", "7 iron"]);
+  // Past the tee: the four longest that don't fly past the back of the green.
+  assert.deepEqual(reachClubs(bag, y(250), false).map((c) => c.name), ["Driver", "3 wood", "4 hybrid", "5 iron"]);
+  assert.deepEqual(reachClubs(bag, y(150), false).map((c) => c.name), ["7 iron", "8 iron", "9 iron", "Pitching"]);
   // Driver spread from Broadie's amateur study: about 5.5° for an 8 handicap, 7.9° for a 28 (both within 0.3°).
   const deg = (m: number, at: number) => (Math.atan(m / at) * 180) / Math.PI;
   near(deg(clubSpread("Driver", 200, 8), 200), 5.5, 0.3);
@@ -480,12 +486,37 @@ test("reach arcs follow the distance left: long clubs from the tee, short ones n
   assert.ok(clubSpread("Driver", y(230)) > 1.3 * clubSpread("3 wood", y(210)));
   assert.ok(clubSpread("7 iron", y(150), 24) > 1.4 * clubSpread("7 iron", y(150), 0));
   // Coned: each arc as wide as that club spreads, the driver widest and the wedges narrowest.
-  const spread = reachClubs(bag, y(400)).map((c) => c.spread);
+  const spread = reachClubs(bag, y(400), true).map((c) => c.spread);
   assert.ok(spread.every((v, i) => i === 0 || v <= spread[i - 1]));
   assert.ok(spread[0] > spread[spread.length - 1]);
   // 80 yd left: just the wedges that fit (the chipper is too short to draw).
-  assert.deepEqual(reachClubs(bag, y(80)).map((c) => c.name), ["Sand", "Lob"]);
-  assert.deepEqual(reachClubs(bag, null), []);
+  assert.deepEqual(reachClubs(bag, y(95), false).map((c) => c.name), ["Sand", "Lob"]);
+  assert.deepEqual(reachClubs(bag, null, false), []);
+});
+
+test("club arcs cross the line of play where the club lands, round a dogleg too", () => {
+  const o = { lat: 13, lng: 74 };
+  const corner = offset(o, 0, 200); // 200 m north, then the hole turns east
+  const green = offset(corner, 90, 200);
+  const line = [o, corner, green];
+  // Short of the corner: straight up the first leg.
+  near(bearing(o, arcCentre(line, 150)!), 0, 0.5);
+  // Past the corner: on the second leg, so the arc turns with the hole, and still that far from the start.
+  const c = arcCentre(line, 250)!;
+  near(haversine(o, c), 250, 0.5);
+  assert.ok(bearing(o, c) > 10 && bearing(o, c) < 60);
+  // Past the green: straight on towards the flag.
+  near(haversine(o, arcCentre(line, 400)!), 400, 1);
+  near(bearing(o, arcCentre(line, 400)!), 45, 1);
+  assert.equal(arcCentre([o], 100), null);
+});
+
+test("holes measure from the player only on the hole being played", () => {
+  const h = course[0];
+  const p = P(0, 200);
+  assert.equal(holeDistances(h, p, course).fromTee, false);
+  assert.equal(holeDistances(h, p, course, true).fromTee, false);
+  assert.equal(holeDistances(h, p, course, false).fromTee, true);
 });
 
 test("plays-like air: thinner air (hot, high, humid, low pressure) plays shorter; a standard day changes nothing", () => {
