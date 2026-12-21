@@ -294,7 +294,13 @@ details.fold[open] > summary::after {
   bottom: calc(env(safe-area-inset-bottom) + 5.4rem);
 }
 .hole-shots .hole-map .leaflet-bottom {
-  bottom: calc(env(safe-area-inset-bottom) + 10rem);
+  bottom: calc(env(safe-area-inset-bottom) + 10.5rem);
+}
+.hole-tall .hole-map .leaflet-bottom {
+  bottom: calc(env(safe-area-inset-bottom) + 9rem);
+}
+.hole-tall.hole-shots .hole-map .leaflet-bottom {
+  bottom: calc(env(safe-area-inset-bottom) + 13.5rem);
 }
 .hole-map .leaflet-control-attribution {
   max-width: 14rem;
@@ -303,7 +309,7 @@ details.fold[open] > summary::after {
   background: rgb(255 255 255 / 0.6);
 }
 .rail-item {
-  @apply flex min-h-14 flex-col items-center justify-center gap-1 px-1 py-2 text-[10px] leading-none font-semibold text-ink-soft active:bg-sunken;
+  @apply flex min-h-12 flex-col items-center justify-center gap-1 px-1 py-1.5 text-[10px] leading-none font-semibold text-ink-soft active:bg-sunken;
 }
 
 /* Score marks on cards (ScoreMark). Usual marks by default; data-marks="club" on the club layout switches to the
