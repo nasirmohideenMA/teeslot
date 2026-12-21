@@ -21,6 +21,10 @@ export type Club = {
   checkin_key: string;
   consent_required: boolean; // ask each person for privacy consent once, at first sign-in
   logo: string | null; // folder in /public with logo and app icons, e.g. "/clubs/pilikula"
+  card_marks?: "standard" | "club"; // score card marks: usual, or the club's own (circle = par, triangle = birdie)
+  flag?: "front" | "middle" | "back" | null; // the day's flag position, set by the desk
+  flag_on?: string | null; // the day (YYYY-MM-DD) that flag is for
+  sheltered_holes?: number[]; // holes sheltered by trees: less wind felt there (secretary marks them)
 };
 
 export type Member = {
@@ -42,6 +46,10 @@ export type Member = {
   consent_at: string | null;
   is_owner?: boolean; // the product owner: sees the usage report
   club_role: string | null; // title shown with the name: Captain, Treasurer, Coach…
+  /** A guest from another club: signs in with name and mobile, sees only Play, rounds are casual. */
+  play_guest?: boolean;
+  /** A guest's own club handicap, typed by them. */
+  own_handicap?: number | null;
 };
 
 export type Player = {
@@ -90,15 +98,20 @@ export const currentMember = cache(async (slug: string) => {
   const club = await getClubOr404(slug);
   const s = await readSession();
   if (!s || s.clubId !== club.id || s.visitorId) return { club, member: null }; // visitors are never members
-  const [m] = await db()`select *, to_char(joined_on, 'YYYY-MM-DD') as joined_on from members
-    where id = ${s.memberId} and club_id = ${club.id} and active`;
+  // Guests are never active (so they stay out of every member list) but may sign in to play.
+  const [m] = await db()`select *, to_char(joined_on, 'YYYY-MM-DD') as joined_on, own_handicap::float8 as own_handicap from members
+    where id = ${s.memberId} and club_id = ${club.id} and (active or play_guest)`;
   return { club, member: (m as unknown as Member) ?? null };
 });
 
-/** Signed-in member of this club, or send them to sign in. */
-export async function requireMember(slug: string, roles?: Member["role"][]) {
+/**
+ * Signed-in member of this club, or send them to sign in. Guests from other clubs only ever reach Play:
+ * pages and actions they may use pass { guests: true }; everything else sends them to Play.
+ */
+export async function requireMember(slug: string, roles?: Member["role"][], opts?: { guests?: boolean }) {
   const { club, member } = await currentMember(slug);
   if (!member) redirect(`/${slug}/login`);
+  if (member.play_guest && !opts?.guests) redirect(`/${slug}/play`);
   if (roles && !roles.includes(member.role)) redirect(`/${slug}`);
   return { club, member, now: clubNow(club.timezone) };
 }
@@ -169,7 +182,7 @@ export async function dayBlocks(clubId: string, date: string): Promise<(Block & 
 export async function clubMembers(clubId: string, includeInactive = false): Promise<Member[]> {
   return (await db()`
     select *, to_char(joined_on, 'YYYY-MM-DD') as joined_on, null as photo from members
-    where club_id = ${clubId} ${includeInactive ? db()`` : db()`and active`}
+    where club_id = ${clubId} ${includeInactive ? db()`and not play_guest` : db()`and active`}
     order by name`) as unknown as Member[];
 }
 

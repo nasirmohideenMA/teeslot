@@ -17,7 +17,7 @@ export default async function GhinPage({ params }: { params: Promise<{ club: str
   return (
     <div className="mx-auto max-w-lg space-y-4">
       <Link href={`/${slug}/manage`} className="inline-flex min-h-11 items-center text-sm text-muted">← Manage</Link>
-      <h1>GHIN indexes</h1>
+      <h1>Handicap Index (GHIN)</h1>
       <p className="muted">
         Paste or upload the club report from the GHIN admin portal, or any sheet with a name or member number, GHIN number and index.
         You check the matches before anything is saved.

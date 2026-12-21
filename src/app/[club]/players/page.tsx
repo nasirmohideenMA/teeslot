@@ -27,7 +27,7 @@ export default async function Players({
   return (
     <div className="mx-auto max-w-lg">
       <h1>Players</h1>
-      <p className="muted mt-1">Handicap index, lowest first.</p>
+      <p className="muted mt-1">Club handicap, lowest first.</p>
       <div className="mt-4">
         <SearchBox q={sp.q ?? ""} />
       </div>

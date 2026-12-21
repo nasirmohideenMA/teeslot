@@ -7,6 +7,9 @@ import {
   gpsBars,
   groupAhead,
   reachClubs,
+  arcCentre,
+  offset,
+  clubSpread,
   inReach,
   greenFromMiddle,
   clubFromBag,
@@ -21,6 +24,11 @@ import {
   airDensity,
   windEffect,
   windWord,
+  feltWind,
+  mph,
+  strongGustMph,
+  windClubFactor,
+  playsLikeWithClub,
   suggestClub,
   cardRound,
   distanceToSegment,
@@ -298,10 +306,62 @@ test("plays like: wind along the shot, head costs more than tail gives, across d
   const p = playsLike(150, a, n, null, mph10)!;
   near(p.metres, 165, 0.1);
   assert.equal(p.rise, 0);
-  assert.equal(windWord(mph10, a, n), "Into");
+  assert.equal(windWord(mph10, a, n), "Into you");
+  assert.equal(windWord({ ...mph10, fromDeg: 40 }, a, n), "Into you");
   assert.equal(windWord({ ...mph10, fromDeg: 180 }, a, n), "Helping");
-  assert.equal(windWord({ ...mph10, fromDeg: 90 }, a, n), "From the right");
-  assert.equal(windWord({ kmh: 3, fromDeg: 0 }, a, n), "Calm");
+  assert.equal(windWord({ ...mph10, fromDeg: 90 }, a, n), "Right to left"); // from the east, playing north
+  assert.equal(windWord({ ...mph10, fromDeg: 270 }, a, n), "Left to right");
+  assert.equal(windWord({ kmh: 0, fromDeg: 300 }, a, n), "Left to right"); // never "Calm"
+});
+
+test("felt wind: half the forecast on an open hole, 35% on a sheltered one, gusts too, in whole mph", () => {
+  const w = { kmh: 20, fromDeg: 270, gustKmh: 40, tempC: 30 };
+  const open = feltWind(w)!;
+  near(open.kmh, 10, 1e-9);
+  near(open.gustKmh!, 20, 1e-9);
+  assert.equal(open.fromDeg, 270);
+  assert.equal(open.tempC, 30);
+  near(feltWind(w, true)!.kmh, 7, 1e-9);
+  assert.equal(feltWind(null), null);
+  assert.equal(feltWind({ kmh: 20, fromDeg: 0 })!.gustKmh, null);
+  // His afternoon complaint: 15 to 20 km/h forecast now shows 5 to 6 mph on an open hole.
+  assert.equal(mph(feltWind({ kmh: 15, fromDeg: 0 })!.kmh), 5);
+  assert.equal(mph(feltWind({ kmh: 20, fromDeg: 0 })!.kmh), 6);
+  assert.equal(mph(0), 0);
+});
+
+test("gusts show only when strong: 15 mph or more and 7 mph above the steady wind", () => {
+  assert.equal(strongGustMph(16, 40), 25); // 10 mph steady, gusts 25
+  assert.equal(strongGustMph(16, 22), null); // gusts 14: not strong
+  assert.equal(strongGustMph(32, 37), null); // 20 steady, gusts 23: only 3 more
+  assert.equal(strongGustMph(10, null), null);
+});
+
+test("plays like: wedges and short irons feel the wind a quarter more, driver, woods and hybrids a quarter less", () => {
+  const a = { lat: 12.9, lng: 74.9 };
+  const n = { lat: 12.91, lng: 74.9 };
+  const mph10 = { kmh: 16.09, fromDeg: 0 };
+  assert.equal(windClubFactor("Pitching wedge"), 1.25);
+  assert.equal(windClubFactor("Sand wedge, part swing"), 1.25);
+  assert.equal(windClubFactor("8 iron"), 1.25);
+  assert.equal(windClubFactor("9 iron"), 1.25);
+  assert.equal(windClubFactor("7 iron"), 1);
+  assert.equal(windClubFactor("Driver"), 0.75);
+  assert.equal(windClubFactor("3 wood"), 0.75);
+  assert.equal(windClubFactor("4 hybrid"), 0.75);
+  assert.equal(windClubFactor(null), 1);
+  near(windEffect(100, a, n, mph10, "Pitching wedge"), 12.5, 0.1); // 10 mph into: +12.5%
+  near(windEffect(200, a, n, mph10, "Driver"), 15, 0.1); // +7.5%
+  near(windEffect(150, a, n, { ...mph10, fromDeg: 180 }, "Driver"), -5.625, 0.1); // helping 0.5% x 0.75
+  // The club is picked for the shot without wind, then the wind counted for that club.
+  const bag = defaultBag(150); // 9 iron 130 yd, PW 120 yd
+  const r = playsLikeWithClub(120 * 0.9144, a, n, null, mph10, bag);
+  assert.ok(r.plays);
+  near(r.plays!.wind, 120 * 0.9144 * 0.125, 0.2); // pitching wedge distance: +12.5% into 10 mph
+  assert.equal(r.club, "8 iron"); // 135 yd plays: one more than the 9 iron
+  const still = playsLikeWithClub(120 * 0.9144, a, n, null, null, bag);
+  assert.equal(still.plays, null);
+  assert.equal(still.club, "Pitching wedge");
 });
 
 test("recording the green middle on a walk moves front and back with it", () => {
@@ -410,17 +470,53 @@ test("reach arcs follow the distance left: long clubs from the tee, short ones n
     { name: "2 iron", yards: 205, inBag: false, fav: false },
   ];
   const y = (n: number) => n * 0.9144;
-  // From the tee of a 400 yd hole: the driver down to the 7 iron, as Nasir described.
-  assert.deepEqual(reachClubs(bag, y(400)).map((c) => c.name), ["Driver", "3 wood", "4 hybrid", "5 iron", "6 iron", "7 iron"]);
-  // 150 yd left: nothing that flies more than 10 yd past the green.
-  assert.deepEqual(reachClubs(bag, y(150)).map((c) => c.name), ["7 iron", "8 iron", "9 iron", "Pitching", "Sand", "Lob"]);
+  // On the tee (Nasir, 19 Dec): the driver and the next four longest, whatever the hole's length, par 3s too.
+  assert.deepEqual(reachClubs(bag, y(400), true).map((c) => c.name), ["Driver", "3 wood", "4 hybrid", "5 iron", "6 iron"]);
+  assert.deepEqual(reachClubs(bag, y(140), true).map((c) => c.name), ["Driver", "3 wood", "4 hybrid", "5 iron", "6 iron"]);
+  // No driver in the bag: the longest club leads.
+  assert.deepEqual(reachClubs(bag.filter((c) => c.name !== "Driver"), y(400), true).map((c) => c.name), ["3 wood", "4 hybrid", "5 iron", "6 iron", "7 iron"]);
+  // Past the tee: the four longest that don't fly past the back of the green.
+  assert.deepEqual(reachClubs(bag, y(250), false).map((c) => c.name), ["Driver", "3 wood", "4 hybrid", "5 iron"]);
+  assert.deepEqual(reachClubs(bag, y(150), false).map((c) => c.name), ["7 iron", "8 iron", "9 iron", "Pitching"]);
+  // Driver spread from Broadie's amateur study: about 5.5° for an 8 handicap, 7.9° for a 28 (both within 0.3°).
+  const deg = (m: number, at: number) => (Math.atan(m / at) * 180) / Math.PI;
+  near(deg(clubSpread("Driver", 200, 8), 200), 5.5, 0.3);
+  near(deg(clubSpread("Driver", 200, 28), 200), 7.9, 0.3);
+  // The driver spreads well beyond the 3 wood at their own distances, and a scratch player far less than a 24.
+  assert.ok(clubSpread("Driver", y(230)) > 1.3 * clubSpread("3 wood", y(210)));
+  assert.ok(clubSpread("7 iron", y(150), 24) > 1.4 * clubSpread("7 iron", y(150), 0));
   // Coned: each arc as wide as that club spreads, the driver widest and the wedges narrowest.
-  const spread = reachClubs(bag, y(400)).map((c) => c.spread);
+  const spread = reachClubs(bag, y(400), true).map((c) => c.spread);
   assert.ok(spread.every((v, i) => i === 0 || v <= spread[i - 1]));
   assert.ok(spread[0] > spread[spread.length - 1]);
   // 80 yd left: just the wedges that fit (the chipper is too short to draw).
-  assert.deepEqual(reachClubs(bag, y(80)).map((c) => c.name), ["Sand", "Lob"]);
-  assert.deepEqual(reachClubs(bag, null), []);
+  assert.deepEqual(reachClubs(bag, y(95), false).map((c) => c.name), ["Sand", "Lob"]);
+  assert.deepEqual(reachClubs(bag, null, false), []);
+});
+
+test("club arcs cross the line of play where the club lands, round a dogleg too", () => {
+  const o = { lat: 13, lng: 74 };
+  const corner = offset(o, 0, 200); // 200 m north, then the hole turns east
+  const green = offset(corner, 90, 200);
+  const line = [o, corner, green];
+  // Short of the corner: straight up the first leg.
+  near(bearing(o, arcCentre(line, 150)!), 0, 0.5);
+  // Past the corner: on the second leg, so the arc turns with the hole, and still that far from the start.
+  const c = arcCentre(line, 250)!;
+  near(haversine(o, c), 250, 0.5);
+  assert.ok(bearing(o, c) > 10 && bearing(o, c) < 60);
+  // Past the green: straight on towards the flag.
+  near(haversine(o, arcCentre(line, 400)!), 400, 1);
+  near(bearing(o, arcCentre(line, 400)!), 45, 1);
+  assert.equal(arcCentre([o], 100), null);
+});
+
+test("holes measure from the player only on the hole being played", () => {
+  const h = course[0];
+  const p = P(0, 200);
+  assert.equal(holeDistances(h, p, course).fromTee, false);
+  assert.equal(holeDistances(h, p, course, true).fromTee, false);
+  assert.equal(holeDistances(h, p, course, false).fromTee, true);
 });
 
 test("plays-like air: thinner air (hot, high, humid, low pressure) plays shorter; a standard day changes nothing", () => {
@@ -467,4 +563,25 @@ test("short club names for map labels", () => {
     ["Driver", "3 wood", "4 hybrid", "5 iron", "Pitching wedge", "Gap wedge", "52° wedge", "Sand wedge", "Lob wedge", "Mini driver"].map(clubShort),
     ["Dr", "3W", "4H", "5i", "PW", "GW", "52°", "SW", "LW", "MD"],
   );
+});
+
+test("today's flag sits halfway between the middle and the front or back dot; nothing set means the middle as before", async () => {
+  const { flagPoint, haversine, greenMiddle } = await import("../src/lib/course");
+  const hole = {
+    hole: 1,
+    tees: [{ name: "Blue", lat: 12.9, lng: 74.9 }],
+    green: { front: { lat: 12.9020, lng: 74.9 }, middle: { lat: 12.9022, lng: 74.9 }, back: { lat: 12.9024, lng: 74.9 } },
+    hazards: [],
+  } as unknown as Parameters<typeof flagPoint>[0];
+  const mid = greenMiddle(hole)!;
+  assert.equal(flagPoint(hole, null), null);
+  assert.deepEqual(flagPoint(hole, "middle"), mid);
+  const front = flagPoint(hole, "front")!;
+  const back = flagPoint(hole, "back")!;
+  const tee = hole.tees[0];
+  assert.ok(haversine(tee, front) < haversine(tee, mid) && haversine(tee, mid) < haversine(tee, back));
+  assert.ok(Math.abs(haversine(front, mid) - haversine(hole.green.front!, mid) / 2) < 0.5);
+  // A green without a front dot: no flag point, so distances stay to the middle.
+  const noFront = { ...hole, green: { middle: mid, back: hole.green.back } } as typeof hole;
+  assert.equal(flagPoint(noFront, "front"), null);
 });

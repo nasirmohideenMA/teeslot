@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { requireMember } from "@/lib/data";
-import { teeSets } from "@/lib/scores";
+import { playingIndexes, teeSets } from "@/lib/scores";
 import { courseHeights, courseHoles, gpsPrefs, memberBag, paceTargets } from "@/lib/course-data";
 import { holeReady, paceTarget } from "@/lib/course";
 import { activeGroupId, liveCard } from "@/lib/play-data";
@@ -14,7 +14,7 @@ import type { RoundPace } from "@/components/course/PaceChip";
 
 export default async function HolePage({ params }: { params: Promise<{ club: string; hole: string }> }) {
   const { club: slug, hole: h } = await params;
-  const { club, member, now } = await requireMember(slug);
+  const { club, member, now } = await requireMember(slug, undefined, { guests: true });
   const n = Number(h);
   const [holes, tees, prefs, bag, heights, groupId] = await Promise.all([
     courseHoles(club.id),
@@ -25,11 +25,16 @@ export default async function HolePage({ params }: { params: Promise<{ club: str
     activeGroupId(club.id, member.id, now.date),
   ]);
   // Forecast wind for the course (cached per club); the hole screen works the same without it.
-  const [card, weather] = await Promise.all([
+  // The player's handicap sets how wide the club reach arcs are drawn (wider for higher handicaps).
+  const [card, weather, myIndex] = await Promise.all([
     groupId ? liveCard(club.id, groupId) : null,
     courseWeather(club.id, heights).catch(() => null),
+    playingIndexes(club.id, club.rules.handicapSource, [member.id])
+      .then((m) => m.get(member.id)?.index ?? null)
+      .catch(() => null),
   ]);
-  // Forecast wind and air (temperature, humidity, pressure), all used for plays-like.
+  // Forecast wind and air (temperature, humidity, pressure), all used for plays-like. The hole screen turns the
+  // forecast wind into the wind felt on each hole (open or sheltered).
   const windNow = windOf(weather?.now);
   const wind = windNow
     ? { ...windNow, tempC: weather?.now.temp ?? null, humidity: weather?.now.humidity ?? null, pressureHpa: weather?.now.pressure ?? null }
@@ -55,6 +60,7 @@ export default async function HolePage({ params }: { params: Promise<{ club: str
                   target: paceTarget(targets, card.holes),
                   holes: card.holes,
                   startHole: card.start,
+                  groupId: card.id,
                   holesDone: card.order.filter((h) => card.players.some((p) => p.holes[h]?.state !== "empty")).length,
                 },
           )
@@ -98,11 +104,15 @@ export default async function HolePage({ params }: { params: Promise<{ club: str
       scorePar={tee?.par ?? null}
       scoreSi={tee?.stroke_index ?? null}
       bag={bag}
+      noClubs={!!member.play_guest}
+      handicap={myIndex}
       heights={heights}
       wind={wind}
+      sheltered={club.sheltered_holes ?? []}
       temp={weather?.now.temp ?? null}
       rain={weather?.series ?? []}
       pace={pace}
+      flag={club.flag && club.flag_on === now.date ? club.flag : null}
       hcps={hcps}
       hcpNote={hcpNote}
     />

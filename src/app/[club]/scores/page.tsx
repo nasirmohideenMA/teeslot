@@ -59,7 +59,7 @@ export default async function ScoresPage({
       <div className="card grid grid-cols-3 divide-x divide-neutral-100 text-center">
         <div className="p-4">
           <div className="text-3xl font-semibold">{formatIndex(history.index)}</div>
-          <div className="text-xs text-neutral-500">Club handicap index</div>
+          <div className="text-xs text-neutral-500">Club handicap</div>
         </div>
         <div className="p-4">
           <div className="text-3xl font-semibold">{st.average18 ?? "–"}</div>
@@ -72,12 +72,12 @@ export default async function ScoresPage({
       </div>
       {official && (
         <p className="-mt-4 text-sm text-neutral-600" data-testid="official">
-          Official GHIN index <strong>{formatIndex(official.v as number)}</strong> · updated {official.on as string}
+          Handicap Index (GHIN) <strong>{formatIndex(official.v as number)}</strong> · updated {official.on as string}
         </p>
       )}
       {history.index == null && (
         <p className="-mt-4 text-sm text-neutral-500">
-          Your index shows after 54 attested holes ({counted} so far).
+          Your club handicap shows after 54 attested holes ({counted} so far).
         </p>
       )}
 
@@ -175,11 +175,9 @@ export default async function ScoresPage({
         </section>
       )}
 
-      <MyGhinForm slug={slug} ghin={(me?.ghin_number as string | null) ?? null} />
+      <MyGhinForm slug={slug} ghin={(me?.ghin_number as string | null) ?? null} index={official ? formatIndex(official.v as number) : ""} />
       <p className="text-xs text-neutral-500">
-        Club handicap: worked out here by the World Handicap System rules. {club.rules.handicapSource === "ghin"
-          ? "Net scores and competitions use your official GHIN index when the club has it, otherwise this."
-          : "Net scores and competitions use this."}
+        Club handicap: worked out here by the World Handicap System rules. Net scores and competitions use this. Your Handicap Index (GHIN) is shown for information only.
       </p>
     </div>
   );

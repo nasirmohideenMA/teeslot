@@ -197,47 +197,79 @@ export default async function CompetitionPage({ params }: { params: Promise<{ cl
   );
 }
 
-/** Results typed from the club's own sheet, one table per section (overall, each category). */
+/** Results typed from the club's own sheet, one table per section (overall, each category, full field). */
 function PaperResults({ sections, me }: { sections: PaperSection[]; me: string }) {
-  const num = (v?: number | null) => (v == null ? "–" : String(v));
   return (
     <section className="space-y-3">
       <h2 className="section-title">Results</h2>
       {sections.map((s) => (
-        <div key={s.title} className="card overflow-x-auto">
-          <h3 className="border-b border-line px-4 py-3 text-sm font-semibold">{s.title}</h3>
-          <table className="w-full text-left text-sm">
-            <thead className="text-[11px] font-semibold tracking-wide text-muted uppercase">
-              <tr>
-                <th className="w-10 py-2 pr-1 pl-4 font-semibold">#</th>
-                <th className="px-2 py-2 font-semibold">Player</th>
-                <th className="w-12 px-1 py-2 text-right font-semibold">Gross</th>
-                <th className="w-10 px-1 py-2 text-right font-semibold">Net</th>
-                <th className="w-10 px-1 py-2 text-right font-semibold">Pts</th>
-                {s.award && <th className="w-14 py-2 pr-4 pl-1 text-right font-semibold">{s.award}</th>}
-              </tr>
-            </thead>
-            <tbody>
-              {s.rows.map((r) => (
-                <tr key={`${r.place}${r.name}`} className={`border-t border-line ${r.member_id && r.member_id === me ? "bg-brand-soft" : ""}`}>
-                  <td className="py-2.5 pr-1 pl-4 align-top">
-                    {r.place === 1 ? <Icon name="trophy" className="size-4 text-amber-500" /> : <span className="text-muted tabular-nums">{r.place}</span>}
-                  </td>
-                  <td className="px-2 py-2.5">
-                    <div className="font-medium">{r.name}</div>
-                    <div className="text-xs text-muted">{[r.hcp != null && `Hcp ${r.hcp}`, r.note].filter(Boolean).join(" · ")}</div>
-                  </td>
-                  <td className="px-1 py-2.5 text-right text-muted tabular-nums">{num(r.gross)}</td>
-                  <td className="px-1 py-2.5 text-right text-muted tabular-nums">{num(r.net)}</td>
-                  <td className="px-1 py-2.5 text-right font-semibold tabular-nums">{num(r.points)}</td>
-                  {s.award && <td className="py-2.5 pr-4 pl-1 text-right tabular-nums">{r.award ?? ""}</td>}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <PaperTable key={s.title} s={s} me={me} />
       ))}
     </section>
+  );
+}
+
+const PAPER_TOP = 10;
+
+function PaperTable({ s, me }: { s: PaperSection; me: string }) {
+  // Only the columns the sheet gives: a net stroke event has no points, a prize list may have no gross.
+  const has = (k: "gross" | "net" | "points") => s.rows.some((r) => r[k] != null);
+  const cols = (["gross", "net", "points"] as const).filter(has);
+  const bold = cols.includes("points") ? "points" : "net";
+  const label = { gross: "Gross", net: "Net", points: "Pts" };
+  const mine = s.rows.findIndex((r) => r.member_id && r.member_id === me);
+  const long = s.rows.length > PAPER_TOP + 2;
+  const body = (rows: PaperSection["rows"]) => (
+    <tbody>
+      {rows.map((r, i) => (
+        <tr key={`${i}${r.name}`} className={`border-t border-line ${r.member_id && r.member_id === me ? "bg-brand-soft" : ""}`}>
+          <td className="py-2.5 pr-1 pl-4 align-top">
+            {String(r.place).replace(/^T/, "") === "1" ? (
+              <Icon name="trophy" className="size-4 text-amber-500" />
+            ) : (
+              <span className="text-xs text-muted tabular-nums">{r.place}</span>
+            )}
+          </td>
+          <td className="px-2 py-2.5">
+            <div className="font-medium">{r.name}</div>
+            <div className="text-xs text-muted">{[r.hcp != null && `Hcp ${r.hcp}`, r.note].filter(Boolean).join(" · ")}</div>
+          </td>
+          {cols.map((c) => (
+            <td key={c} className={`px-1 py-2.5 text-right tabular-nums ${c === bold ? "font-semibold" : "text-muted"}`}>
+              {r[c] ?? "–"}
+            </td>
+          ))}
+          {s.award && <td className="py-2.5 pr-4 pl-1 text-right tabular-nums">{r.award ?? ""}</td>}
+        </tr>
+      ))}
+    </tbody>
+  );
+  const head = (
+    <thead className="text-[11px] font-semibold tracking-wide text-muted uppercase">
+      <tr>
+        <th className="w-10 py-2 pr-1 pl-4 font-semibold">#</th>
+        <th className="px-2 py-2 font-semibold">Player</th>
+        {cols.map((c) => (
+          <th key={c} className="w-12 px-1 py-2 text-right font-semibold">{label[c]}</th>
+        ))}
+        {s.award && <th className="w-14 py-2 pr-4 pl-1 text-right font-semibold">{s.award}</th>}
+      </tr>
+    </thead>
+  );
+  return (
+    <div className="card overflow-x-auto">
+      <h3 className="border-b border-line px-4 py-3 text-sm font-semibold">{s.title}</h3>
+      <table className="w-full text-left text-sm">
+        {head}
+        {body(long ? s.rows.slice(0, PAPER_TOP) : s.rows)}
+      </table>
+      {long && (
+        <details className="fold border-t border-line" open={mine >= PAPER_TOP}>
+          <summary className="px-4 text-sm text-brand">Show all {s.rows.length} players</summary>
+          <table className="w-full text-left text-sm">{body(s.rows.slice(PAPER_TOP))}</table>
+        </details>
+      )}
+    </div>
   );
 }
 

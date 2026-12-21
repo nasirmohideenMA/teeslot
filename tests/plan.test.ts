@@ -79,8 +79,44 @@ test("plan: the player's own points are used while still ahead", () => {
 test("plan: a headwind shortens the points, plays-like shows the wind", () => {
   const h = hole(yd(520));
   const calm = makePlan({ hole: h, par: 5, origin: h.tees[0], fromTee: true, bag: defaultBag(), heights: null, saved: null })!;
-  // 16 km/h (10 mph) from the north, straight into a hole running north: about 10% shorter.
+  // 16 km/h (10 mph) from the north, straight into a hole running north: a driver feels a quarter less wind, so 7.5% shorter.
   const into = makePlan({ hole: h, par: 5, origin: h.tees[0], fromTee: true, bag: defaultBag(), heights: null, saved: null, wind: { kmh: 16.09, fromDeg: 0 } })!;
-  near(haversine(h.tees[0], into.points[0]), haversine(h.tees[0], calm.points[0]) * 0.9, 2);
+  near(haversine(h.tees[0], into.points[0]), haversine(h.tees[0], calm.points[0]) * 0.925, 2);
   assert.ok(into.shots[0].plays && into.shots[0].plays.wind > 0);
+});
+
+test("plan: an extra shot lays up to leave the set approach, with the shots before it evenly spaced", () => {
+  const bag = defaultBag();
+  const h4 = hole(yd(400));
+  const p = makePlan({ hole: h4, par: 4, origin: h4.tees[0], fromTee: true, bag, heights: null, saved: null, extra: 1 })!;
+  assert.equal(p.points.length, 2);
+  near(p.shots[2].metres, yd(100)); // leaves 100 yd
+  near(p.shots[0].metres, yd(150));
+  near(p.shots[1].metres, yd(150));
+  // A different approach distance (80 yd), and two extra shots on a par 5.
+  const h5 = hole(yd(520));
+  const p5 = makePlan({ hole: h5, par: 5, origin: h5.tees[0], fromTee: true, bag, heights: null, saved: null, extra: 2, approach: yd(80) })!;
+  assert.equal(p5.points.length, 4);
+  near(p5.shots[4].metres, yd(80));
+  near(p5.shots[0].metres, yd(110));
+  // Par 3s too: one lay-up point when a shot is added, none otherwise.
+  const h3 = hole(yd(190));
+  assert.equal(makePlan({ hole: h3, par: 3, origin: h3.tees[0], fromTee: true, bag, heights: null, saved: null }), null);
+  const p3 = makePlan({ hole: h3, par: 3, origin: h3.tees[0], fromTee: true, bag, heights: null, saved: null, extra: 1 })!;
+  assert.equal(p3.points.length, 1);
+  near(p3.shots[1].metres, yd(100));
+  // Too short to lay up (closer than the approach): no extra point.
+  const h3s = hole(yd(90));
+  assert.equal(makePlan({ hole: h3s, par: 3, origin: h3s.tees[0], fromTee: true, bag, heights: null, saved: null, extra: 1 }), null);
+});
+
+test("plan: a press near the line snaps onto it, far off it does nothing", async () => {
+  const { snapToLine } = await import("../src/lib/plan");
+  const path = [north(0), north(300)];
+  const off = { lat: north(150).lat, lng: 74.9 + 15 / (111_320 * Math.cos((12.9 * Math.PI) / 180)) }; // 15 m to the side
+  const q = snapToLine(path, off)!;
+  near(haversine(path[0], q), 150, 1);
+  near(haversine(q, off), 15, 1);
+  const far = { lat: north(150).lat, lng: 74.9 + 60 / (111_320 * Math.cos((12.9 * Math.PI) / 180)) };
+  assert.equal(snapToLine(path, far), null);
 });

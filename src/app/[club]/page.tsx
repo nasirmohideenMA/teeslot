@@ -16,7 +16,7 @@ import { sortNotices } from "@/lib/extras";
 import { myEventIds, upcomingEvents } from "@/lib/events-data";
 import { courseHeights } from "@/lib/course-data";
 import { courseWeather, type CourseWeather } from "@/lib/weather-data";
-import { isNight, nextHours, skyKind } from "@/lib/weather";
+import { feltMph, isNight, nextHours, skyKind } from "@/lib/weather";
 import WeatherIcon from "@/components/ui/WeatherIcon";
 import { landingFor, landingLabel } from "@/lib/permissions";
 import { db } from "@/lib/db";
@@ -64,13 +64,11 @@ export default async function Home({
   // Committee, staff and the secretary also play: their work screen is one tap away.
   const desk = member.role === "member" ? null : landingFor(member, { coach });
 
-  // The handicap in play: the official GHIN index when the club uses it and one is entered.
-  const [ghin] =
-    club.rules.handicapSource === "ghin"
-      ? await db()`select official_index::float8 as v, official_index_on::text as on from members where id = ${member.id} and official_index is not null`
-      : [];
-  const trail = handicapTrail(history.rounds, ghin ? { v: ghin.v as number, on: (ghin.on as string | null) ?? null } : null);
-  const playingIndex = ghin ? (ghin.v as number) : history.index;
+  // Club handicap works out net scores and results; the Handicap Index (GHIN), if entered, is shown for information.
+  const [ghin] = await db()`select official_index::float8 as v from members where id = ${member.id} and official_index is not null`;
+  const trail = handicapTrail(history.rounds, null);
+  const playingIndex = history.index;
+  const handicapIndex = ghin ? (ghin.v as number) : null;
   const upcoming = bookings.filter((b) => minutesUntil(now, b.play_date, b.tee_time) > -60);
   const next = upcoming[0];
   const last = mine[0];
@@ -98,8 +96,10 @@ export default async function Home({
         <span className="min-w-0 flex-1">
           <span className="block text-sm text-muted">{greeting},</span>
           <span className="block truncate text-[1.375rem] leading-tight font-semibold tracking-[-0.02em]">{member.name}</span>
-          <span className="num mt-0.5 block truncate text-sm text-muted">
-            {[memberNo && `No. ${memberNo}`, `Handicap ${formatIndex(playingIndex)}`].filter(Boolean).join(" · ")}
+          <span className="num mt-0.5 block text-sm text-muted">
+            {[memberNo && `No. ${memberNo}`, `Club handicap ${formatIndex(playingIndex)}`, handicapIndex != null && `Handicap Index ${formatIndex(handicapIndex)}`]
+              .filter(Boolean)
+              .join(" · ")}
             {member.club_role && <span className="pill ml-2 align-middle">{member.club_role}</span>}
           </span>
         </span>
@@ -171,7 +171,7 @@ export default async function Home({
 
       {/* The numbers, two by two. */}
       <div className="grid grid-cols-2 gap-3">
-        <Tile href={`${c}/scores`} label="Handicap" testid="tile-handicap">
+        <Tile href={`${c}/scores`} label="Club handicap" testid="tile-handicap">
           <HandicapTrail now={playingIndex} trail={trail} />
         </Tile>
         <WeatherTile href={`${c}/weather`} weather={weather} altitude={altitude} timeZone={club.timezone} />
@@ -308,7 +308,7 @@ function WeatherTile({ href, weather, altitude, timeZone }: { href: string; weat
         </span>
         <span className="inline-flex items-center gap-0.5 truncate">
           <Icon name="wind" className="size-3" />
-          {w.windKmh} km/h
+          {feltMph(w.windKmh)} mph
         </span>
       </span>
       {later.length > 0 && (

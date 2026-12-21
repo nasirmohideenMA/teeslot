@@ -148,3 +148,66 @@ export function ShotBar({
     </div>
   );
 }
+
+/**
+ * The Mark ball button for the hole screen's score bar (beside Add score), so the two share one row. Under the
+ * words: how far the last shot went while walking to the ball, or the last marked shot.
+ */
+export function ShotButton({ shots, unit, here = null }: { shots: ReturnType<typeof useShots>; unit: Unit; here?: Fix | null }) {
+  const { marks, last, busy, ready, mark, from } = shots;
+  const walked = here && from ? shotMetres(from, here) : null;
+  const sub =
+    walked != null ? `Last ${formatDistance(walked, unit)}` : last ? `Shot ${marks.length}${last.metres != null ? ` · ${formatDistance(last.metres, unit)}` : ""}` : null;
+  return (
+    <button
+      type="button"
+      className="inline-flex min-h-12 shrink-0 flex-col items-center justify-center rounded-xl bg-brand-soft px-3.5 leading-tight font-semibold text-brand active:bg-brand/15 disabled:opacity-50"
+      disabled={busy || !ready}
+      onClick={mark}
+      data-testid="mark-shot"
+    >
+      <span className="flex items-center gap-1.5 text-[15px]">
+        <span className="size-2.5 rounded-full border-2 border-current" aria-hidden />
+        {busy ? "Marking…" : ready ? "Mark ball" : "GPS…"}
+      </span>
+      {sub && (
+        <span className="text-[13px] font-bold text-ink tabular-nums" data-testid="shot-info">
+          {sub}
+        </span>
+      )}
+    </button>
+  );
+}
+
+/**
+ * Right after a ball is marked: which club it was (optional), and Undo. Folds away once a club is picked or the
+ * player has walked on (30 m), so the bottom of the map stays clear.
+ */
+export function ShotClubs({ shots, bag, here = null }: { shots: ReturnType<typeof useShots>; bag: BagClub[]; here?: Fix | null }) {
+  const { last, setClub, undo, from } = shots;
+  if (!last || last.metres == null || last.club) return null;
+  if (here && from && (shotMetres(from, here) ?? 0) > 30) return null;
+  const clubs = bag.filter((c) => c.inBag && c.name !== "Putter");
+  return (
+    <div className="flex items-center gap-1.5 bg-white/90 px-2 py-1.5 backdrop-blur-xl" data-testid="shot-clubs" aria-label="Club for that shot (optional)">
+      <button type="button" className="min-h-9 flex-none px-2 text-[13px] font-medium text-muted" onClick={undo}>
+        Undo
+      </button>
+      <div className="flex gap-1.5 overflow-x-auto">
+        {clubs.map((c) => (
+          <button
+            key={c.name}
+            type="button"
+            aria-pressed={last.club === c.name}
+            onClick={() => setClub(last.club === c.name ? null : c.name)}
+            className={`min-h-9 flex-none whitespace-nowrap rounded-full border px-3.5 text-[13px] font-medium ${
+              last.club === c.name ? "border-brand bg-brand text-white" : "border-line bg-white text-ink"
+            }`}
+          >
+            {c.name}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}

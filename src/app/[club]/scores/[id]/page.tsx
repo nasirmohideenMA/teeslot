@@ -89,7 +89,7 @@ export default async function RoundCard({ params }: { params: Promise<{ club: st
             <span>Putts</span>
           </div>
         </div>
-        {hcp == null && <p className="mt-2 text-xs text-muted">Net and points show once there is a handicap index.</p>}
+        {hcp == null && <p className="mt-2 text-xs text-muted">Net and points show once there is a club handicap.</p>}
       </div>
 
       <p className={`mt-3 rounded-2xl px-4 py-2.5 text-center text-sm font-medium ${tone}`}>

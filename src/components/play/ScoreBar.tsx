@@ -3,11 +3,12 @@
 import Link from "@/components/ui/Link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { agreeHole, finishGroup, leaveGroup, saveHoleScores } from "@/lib/play-actions";
+import { addPlayer, agreeHole, answerTurn, findMembers, finishGroup, leaveGroup, saveHoleScores } from "@/lib/play-actions";
 import { confirmGroupRounds } from "@/lib/score-actions";
 import type { LiveCard, LivePlayer } from "@/lib/play-data";
-import { groupReady, toParText, type HoleScore } from "@/lib/play";
-import ScoreMark, { resultName } from "./ScoreMark";
+import { asksAtTurn, atTurn, groupReady, holesFor, roundFor, toParText, type Gap, type HoleScore } from "@/lib/play";
+import { resultName } from "./ScoreMark";
+import CardList from "./CardList";
 import { cardTotals } from "@/lib/card-score";
 
 const POLL_MS = 15000;
@@ -22,7 +23,18 @@ type Row = { playerId: string; strokes: number | null; putts: number | null; ass
 type Pending = { groupId: string; hole: number; rows: Row[] };
 
 const firstName = (n: string) => n.split(" ")[0];
+/** Window events between the hole map's Scorecard box and this bar. */
+export const OPEN_CARD_EVENT = "teeslot:open-card";
+export const CARD_STATE_EVENT = "teeslot:card-state";
 const shortName = (p: LivePlayer) => (p.guest ? p.name : firstName(p.name));
+/** Initials for the score bar: "Nasir Mohideen" -> "NM", titles like "Dr." left out. */
+const initials = (p: LivePlayer) =>
+  p.name
+    .split(/\s+/)
+    .filter((w) => w && !/^(dr|mr|mrs|ms|prof)\.?$/i.test(w))
+    .slice(0, 2)
+    .map((w) => w[0]!.toUpperCase())
+    .join("") || "?";
 const pendingKey = (memberId: string) => `teeslot:pending:${memberId}`;
 
 function readPending(memberId: string): Pending[] {
@@ -38,6 +50,18 @@ function writePending(memberId: string, list: Pending[]) {
     if (list.length) localStorage.setItem(pendingKey(memberId), JSON.stringify(list));
     else localStorage.removeItem(pendingKey(memberId));
   } catch {}
+}
+
+/** Holes still holding up the finish, one row per hole, naming whose score is missing or doesn't match. */
+function gapRows(gaps: Gap[]) {
+  const rows: { hole: number; kind: Gap["kind"]; names: string }[] = [];
+  for (const g of gaps) {
+    const name = firstName(g.name ?? "");
+    const row = rows.find((r) => r.hole === g.hole && r.kind === g.kind);
+    if (row) row.names += `, ${name}`;
+    else rows.push({ hole: g.hole, kind: g.kind, names: name });
+  }
+  return rows;
 }
 
 /** Agreed strokes per hole for a player. */
@@ -75,6 +99,8 @@ export default function ScoreBar({
   hcps = {},
   hcpNote = null,
   onHole,
+  stripCard = false,
+  extra = null,
 }: {
   slug: string;
   memberId: string;
@@ -87,11 +113,26 @@ export default function ScoreBar({
   hcpNote?: string | null;
   /** Moves to another hole on the phone (the hole map); without it the page changes. */
   onHole?: (hole: number) => void;
+  /** The hole map shows its own Scorecard box in the right-hand strip, so the bar leaves its Card button out. */
+  stripCard?: boolean;
+  /** Something to sit beside Add score in the bottom row (the hole map's Mark ball button). */
+  extra?: React.ReactNode;
 }) {
   const hcpOf = (p: LivePlayer) => (p.memberId && p.memberId in hcps ? hcps[p.memberId] : null);
   const router = useRouter();
   const [card, setCard] = useState<LiveCard | null>(initial);
-  const [open, setOpen] = useState<"hole" | "card" | "finish" | null>(null);
+  const [open, setOpen] = useState<"hole" | "card" | "finish" | "add" | "turn" | null>(null);
+  // The hole map has its own Scorecard box in the right-hand strip: it opens the card here, and is shown only
+  // while there is a card to open.
+  useEffect(() => {
+    const show = () => setOpen("card");
+    window.addEventListener(OPEN_CARD_EVENT, show);
+    return () => window.removeEventListener(OPEN_CARD_EVENT, show);
+  }, []);
+  // The hole map follows the card: whether there is one (its Scorecard box) and which hole is being played.
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent(CARD_STATE_EVENT, { detail: card }));
+  }, [card]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [offline, setOffline] = useState(false);
@@ -123,6 +164,18 @@ export default function ScoreBar({
     return () => clearInterval(t);
   }, [id, card?.status, sync]);
 
+  // At the turn of an 18-hole round, every phone in the group asks once: play on, or finish after 9?
+  const turnNow = !!card && card.status === "playing" && atTurn(card);
+  useEffect(() => {
+    if (!turnNow || open || !id) return;
+    const key = `teeslot:turn:${id}`;
+    try {
+      if (localStorage.getItem(key)) return;
+      localStorage.setItem(key, "1");
+    } catch {}
+    setOpen("turn");
+  }, [turnNow, open, id]);
+
   if (!card || card.status === "abandoned")
     return (
       <Bar>
@@ -133,10 +186,13 @@ export default function ScoreBar({
 
   const me = card.players.find((p) => p.memberId === memberId);
   const check = groupReady(card.order, card.players);
-  const flaggedHere = card.players.filter((p) => p.holes[hole]?.state === "flagged").length;
-  const allIn = card.players.every((p) => p.holes[hole]?.state === "ok");
+  // Someone who joined part way round only has holes from where they joined.
+  const playingHere = card.players.filter((p) => holesFor(card.order, p.fromHole, p.toHole).includes(hole));
+  const flaggedHere = playingHere.filter((p) => p.holes[hole]?.state === "flagged").length;
+  const allIn = playingHere.every((p) => p.holes[hole]?.state === "ok");
   const inRound = card.order.includes(hole);
   const nextHole = card.order[card.order.indexOf(hole) + 1];
+  const isLast = card.order[card.order.length - 1] === hole;
   const goHole = (h: number) => {
     setOpen(null);
     setError(null);
@@ -144,13 +200,15 @@ export default function ScoreBar({
     else router.push(`/${slug}/course/${h}`);
   };
 
-  async function save(rows: Row[]) {
+  async function save(rows: Row[]): Promise<LiveCard | null> {
     setBusy(true);
     setError(null);
     try {
       const r = await saveHoleScores(slug, card!.id, hole, rows);
       if (r.error) setError(r.error);
       if (r.card) setCard(r.card);
+      setBusy(false);
+      return r.card ?? null;
     } catch {
       // No signal: keep it on the phone and send it with the next check.
       writePending(memberId, [...readPending(memberId), { groupId: card!.id, hole, rows }]);
@@ -164,10 +222,29 @@ export default function ScoreBar({
       });
     }
     setBusy(false);
+    return null;
   }
 
   const cardView = (onLeave?: () => void) => (
-    <CardView card={card} par={par} si={si} hcpOf={hcpOf} hcpNote={hcpNote} hole={hole} memberId={memberId} onLeave={onLeave} onHole={goHole} />
+    <CardView
+      card={card}
+      par={par}
+      si={si}
+      hcpOf={hcpOf}
+      hcpNote={hcpNote}
+      hole={hole}
+      memberId={memberId}
+      onLeave={onLeave}
+      onAdd={onLeave && !me?.guest && card.status === "playing" && card.players.length < 8 ? () => setOpen("add") : undefined}
+      onEnter={
+        onLeave
+          ? (h: number) => {
+              goHole(h);
+              setOpen("hole");
+            }
+          : undefined
+      }
+    />
   );
 
   if (card.status === "finished")
@@ -180,41 +257,63 @@ export default function ScoreBar({
 
   return (
     <>
-      <Bar>
-        <CardButton onClick={() => setOpen("card")} />
-        <button type="button" className="min-w-0 flex-1 py-1 text-left" onClick={() => setOpen("card")} data-testid="running">
-          <span className="flex gap-3 overflow-hidden whitespace-nowrap text-[15px]">
-            {card.players.map((p) => {
+      <Bar tall>
+        {/* Two rows (Nasir chose layout B): every player's gross total and + or − par, big, with the card button at
+            the end; then one wide button to score the hole. */}
+        <div className="flex items-stretch gap-2">
+          <button
+            type="button"
+            className={`grid min-w-0 flex-1 gap-1 text-left`}
+            style={{ gridTemplateColumns: `repeat(${Math.min(4, Math.max(1, card.players.length))}, minmax(0, 1fr))` }}
+            onClick={() => setOpen("card")}
+            data-testid="running"
+          >
+            {card.players.slice(0, 4).map((p) => {
               const t = totals(p, par);
               return (
-                <span key={p.id} className="shrink-0">
-                  <span className="text-muted">{p.memberId === memberId ? "You" : shortName(p)}</span>{" "}
-                  <strong className={`tabular-nums ${t.thru && t.toPar < 0 ? "text-brand" : "text-ink"}`}>{t.thru ? toParText(t.toPar) : "–"}</strong>
+                <span key={p.id} className="min-w-0 px-1.5 pt-0.5" data-testid="bar-player">
+                  <span className="block truncate text-[11px] font-semibold tracking-wide text-muted uppercase">
+                    {p.memberId === memberId ? "You" : initials(p)}
+                  </span>
+                  <span className="flex items-baseline gap-1 whitespace-nowrap">
+                    <strong className="text-[1.375rem] leading-none tabular-nums text-ink">{t.thru ? t.strokes : "–"}</strong>
+                    {t.thru > 0 && (
+                      <span className={`text-[15px] font-bold tabular-nums ${t.toPar < 0 ? "text-brand" : t.toPar > 0 ? "text-red-700" : "text-muted"}`}>
+                        {toParText(t.toPar)}
+                      </span>
+                    )}
+                  </span>
                 </span>
               );
             })}
-          </span>
-          <span className={`mt-0.5 block truncate text-xs ${check.flagged || offline ? "font-medium text-amber-700" : "text-muted"}`}>
+          </button>
+          {!stripCard && <CardButton onClick={() => setOpen("card")} />}
+        </div>
+        {(card.players.length > 4 || check.flagged > 0 || offline) && (
+          <p className={`truncate px-1.5 text-xs ${check.flagged || offline ? "font-medium text-amber-700" : "text-muted"}`}>
             {check.flagged ? `${check.flagged} ${check.flagged === 1 ? "score" : "scores"} to agree · ` : ""}
             {offline ? "No signal, scores kept on this phone · " : ""}
-            Hole {hole}, par {par[hole - 1]}
-          </span>
-        </button>
-        {check.ready ? (
-          <button type="button" className="btn shrink-0 rounded-xl px-4" onClick={() => setOpen("finish")} data-testid="finish">
-            Finish round
-          </button>
-        ) : (
-          <button
-            type="button"
-            className={`btn shrink-0 rounded-xl px-4 ${flaggedHere ? "bg-amber-500 hover:bg-amber-600" : ""}`}
-            onClick={() => setOpen("hole")}
-            data-testid="add-score"
-            disabled={!inRound}
-          >
-            {flaggedHere ? "Agree score" : allIn ? "Change" : "Add score"}
-          </button>
+            {card.players.length > 4 ? `+${card.players.length - 4} more on the card` : ""}
+          </p>
         )}
+        <div className="flex gap-1.5">
+          {extra}
+          {check.ready || (isLast && allIn) ? (
+            <button type="button" className="btn min-w-0 flex-1 rounded-xl px-3" onClick={() => setOpen("finish")} data-testid="finish">
+              Finish round
+            </button>
+          ) : (
+            <button
+              type="button"
+              className={`btn min-w-0 flex-1 rounded-xl px-3 ${flaggedHere ? "bg-amber-500 hover:bg-amber-600" : ""}`}
+              onClick={() => setOpen("hole")}
+              data-testid="add-score"
+              disabled={!inRound}
+            >
+              {flaggedHere ? "Agree score" : allIn ? "Change" : "Add score"} · hole {hole}
+            </button>
+          )}
+        </div>
       </Bar>
 
       {open && (
@@ -225,7 +324,7 @@ export default function ScoreBar({
               hole={hole}
               par={par[hole - 1]}
               si={si[hole - 1]}
-              players={card.players}
+              players={playingHere}
               memberId={memberId}
               busy={busy}
               error={error}
@@ -240,24 +339,77 @@ export default function ScoreBar({
               }}
               onSave={async (rows) => {
                 // A first score moves on to the next hole; changing a hole already scored stays on it.
-                const changing = card.players.some((p) => p.holes[hole] && p.holes[hole].state !== "empty");
-                await save(rows);
+                const changing = playingHere.some((p) => p.holes[hole] && p.holes[hole].state !== "empty");
+                const saved = await save(rows);
                 setOpen(null);
-                if (nextHole && !changing) goHole(nextHole);
-                else if (!nextHole) setOpen("card");
+                // Ninth hole of an 18-hole round: ask whether to play on or finish here.
+                if (!changing && asksAtTurn(card) && !card.turnAnswered && !card.endedAfter && hole === card.order[8]) {
+                  try {
+                    localStorage.setItem(`teeslot:turn:${card.id}`, "1");
+                  } catch {}
+                  setOpen("turn");
+                }
+                // Every score is in (this was the last hole, or the last gap filled): straight to Finish.
+                else if (saved && groupReady(saved.order, saved.players).ready) setOpen("finish");
+                else if (nextHole && !changing) goHole(nextHole);
+                else if (!nextHole) setOpen("finish");
               }}
               onCard={() => setOpen("card")}
             />
           )}
           {open === "card" && (
-            cardView(async () => {
-                const alone = me && card.players.filter((p) => p.memberId).length === 1;
-                if (!confirm(alone ? "Throw away this round?" : "Leave this group's card? The others can carry on.")) return;
+            <>
+              {cardView(async () => {
+                const alone = me && card.players.filter((p) => p.memberId && p.toHole == null).length === 1;
+                if (!confirm(alone ? "End this round now? The holes you played are kept." : "Exit this round? Your holes stay on the card and the group plays on.")) return;
                 await leaveGroup(slug, card.id);
                 setCard(null);
                 setOpen(null);
                 router.refresh();
-              })
+              })}
+              <button
+                type="button"
+                className="btn mt-4 min-h-14 w-full text-lg"
+                onClick={() => {
+                  setError(null);
+                  setOpen("finish");
+                }}
+                data-testid="card-finish"
+              >
+                Finish round
+              </button>
+            </>
+          )}
+          {open === "add" && (
+            <AddPlayer
+              slug={slug}
+              groupId={card.id}
+              hole={inRound ? hole : (card.order.find((h) => card.players.some((p) => p.holes[h]?.state !== "ok")) ?? card.order[0])}
+              onAdded={(c) => {
+                setCard(c);
+                setOpen("card");
+              }}
+            />
+          )}
+          {open === "turn" && (
+            <TurnPrompt
+              busy={busy}
+              error={error}
+              onAnswer={async (choice) => {
+                setBusy(true);
+                setError(null);
+                const r = await answerTurn(slug, card.id, choice).catch(() => ({ error: "No signal. Try again in a moment." }) as { error: string; card?: LiveCard });
+                setBusy(false);
+                if (r.error) return setError(r.error);
+                if (r.card) setCard(r.card);
+                if (choice === "nine") setOpen("finish");
+                else {
+                  const tenth = card.order[9];
+                  if (tenth) goHole(tenth);
+                  else setOpen(null);
+                }
+              }}
+            />
           )}
           {open === "finish" && (
             <div className="space-y-4" data-testid="finish-form">
@@ -265,6 +417,7 @@ export default function ScoreBar({
               <ul className="list">
                 {card.players.map((p) => {
                   const t = cardTotals(agreed(p), par, si, hcpOf(p));
+                  const counts = !p.memberId || roundFor(holesFor(card.order, p.fromHole, p.toHole)) != null;
                   return (
                     <li key={p.id} className="row justify-between">
                       <span className="min-w-0">
@@ -275,6 +428,11 @@ export default function ScoreBar({
                         <span className="block text-xs text-muted" data-testid="finish-net">
                           {t.net != null ? `Net ${t.net} (${toParText(t.netToPar)}) · ${t.points} pts` : "Gross only: no handicap yet"}
                         </span>
+                        {!counts && (
+                          <span className="block text-xs font-medium text-amber-700" data-testid="no-count">
+                            Not a full front or back nine: kept on the card, not for handicap
+                          </span>
+                        )}
                       </span>
                       <span className="flex shrink-0 items-baseline gap-2">
                         <strong className="text-2xl tabular-nums">{t.gross}</strong>
@@ -285,28 +443,89 @@ export default function ScoreBar({
                 })}
               </ul>
               <p className="text-sm text-muted">
-                {card.players.filter((p) => p.memberId).length > 1
-                  ? "Each member's score counts once a playing partner attests it."
-                  : "With no other member in the group, the secretary approves your score."}
+                {me?.guest
+                  ? "Guest rounds are casual: they don't count for competitions or handicaps."
+                  : card.players.filter((p) => p.memberId && !p.guest).length > 1
+                    ? "Each member's score counts once a playing partner attests it."
+                    : "With no other member in the group, the secretary approves your score."}
               </p>
+              {!check.ready && (
+                <div className="space-y-2" data-testid="finish-gaps">
+                  <p className="font-semibold text-amber-800">
+                    {check.missing && check.flagged
+                      ? "Some scores are missing or don't match."
+                      : check.flagged
+                        ? "Some scores don't match. Agree on them first."
+                        : "Some scores are missing."}
+                  </p>
+                  {gapRows(check.gaps).slice(0, 6).map((g) => (
+                    <button
+                      key={`${g.hole}:${g.kind}`}
+                      type="button"
+                      className="flex min-h-14 w-full items-center justify-between gap-3 rounded-[var(--radius-control)] bg-amber-50 px-4 text-left active:bg-amber-100"
+                      onClick={() => {
+                        goHole(g.hole);
+                        setOpen("hole");
+                      }}
+                      data-testid="finish-gap"
+                    >
+                      <span className="min-w-0">
+                        <span className="block text-lg font-semibold">Hole {g.hole}</span>
+                        <span className="block truncate text-sm text-muted">
+                          {g.kind === "flagged" ? "Two scores for " : "No score for "}
+                          {g.names}
+                        </span>
+                      </span>
+                      <span className="shrink-0 text-base font-semibold text-brand">Go ›</span>
+                    </button>
+                  ))}
+                  {gapRows(check.gaps).length > 6 && (
+                    <p className="text-sm text-muted">and more holes after these</p>
+                  )}
+                </div>
+              )}
               {error && <p className="text-sm text-red-700">{error}</p>}
               <button
                 type="button"
                 className="btn min-h-14 w-full text-lg"
-                disabled={busy}
+                disabled={busy || !check.ready}
                 data-testid="finish-send"
                 onClick={async () => {
                   setBusy(true);
+                  // Send any score kept on the phone during a lost signal first.
+                  if (readPending(memberId).length) await sync();
                   const r = await finishGroup(slug, card.id).catch(() => ({ error: "No signal. Try again in a moment." }));
                   setBusy(false);
                   if (r.error) return setError(r.error);
                   setOpen(null);
-                  router.push(`/${slug}/golf?saved=1`);
+                  // Guests' rounds are casual: back to Play (they see nothing else).
+                  router.push(me?.guest ? `/${slug}/play?saved=1` : `/${slug}/golf?saved=1`);
                 }}
               >
                 {busy ? "Sending…" : "Finish and send"}
               </button>
               <button type="button" className="btn-quiet w-full" onClick={() => setOpen("card")}>Check the card</button>
+              {card.endedAfter && (
+                <button
+                  type="button"
+                  className="min-h-11 w-full text-center text-sm font-medium text-brand"
+                  disabled={busy}
+                  data-testid="play-on-instead"
+                  onClick={async () => {
+                    setBusy(true);
+                    const r = await answerTurn(slug, card.id, "on").catch(() => ({ error: "No signal. Try again in a moment." }) as { error: string; card?: LiveCard });
+                    setBusy(false);
+                    if (r.error) return setError(r.error);
+                    if (r.card) setCard(r.card);
+                    setError(null);
+                    const next = (r.card ?? card).order[9];
+                    if (next) goHole(next);
+                    else setOpen(null);
+                  }}
+                >
+                  Play on to 18 instead
+                </button>
+              )}
             </div>
           )}
         </Sheet>
@@ -321,6 +540,7 @@ function Finished({ slug, card, memberId, par, onCard }: { slug: string; card: L
   const toConfirm = card.players.filter((p) => p.memberId && p.memberId !== memberId && p.roundStatus === "pending" && p.accepted);
   const inIt = card.players.some((p) => p.memberId === memberId);
   const mine = card.players.find((p) => p.memberId === memberId && p.roundId && p.roundStatus === "pending" && !p.accepted);
+  const me = card.players.find((p) => p.memberId === memberId);
   return (
     <Bar>
       <CardButton onClick={onCard} />
@@ -348,7 +568,7 @@ function Finished({ slug, card, memberId, par, onCard }: { slug: string; card: L
           Attest their scores
         </button>
       ) : (
-        <Link href={`/${slug}/golf`} className="btn-quiet shrink-0 rounded-xl">My golf</Link>
+        <Link href={`/${slug}/${me?.guest ? "play" : "golf"}`} className="btn-quiet shrink-0 rounded-xl">{me?.guest ? "Play" : "My golf"}</Link>
       )}
     </Bar>
   );
@@ -373,17 +593,17 @@ function CardButton({ onClick }: { onClick: () => void }) {
   );
 }
 
-function Bar({ children }: { children: React.ReactNode }) {
+function Bar({ children, tall = false }: { children: React.ReactNode; tall?: boolean }) {
   return (
     <>
-      <div className="h-24" aria-hidden />
+      <div className={tall ? "h-36" : "h-24"} aria-hidden />
       {/* Floats just above the tab bar, clear of the round Play button, so nothing sits under it.
           The full-screen hole map has no tab bar and sets --bar-lift to sit it at the bottom. */}
       <div
         className="pointer-events-none fixed inset-x-0 bottom-[calc(var(--bar-lift,calc(var(--nav-h)+2.25rem))+env(safe-area-inset-bottom))] z-30 px-3 md:bottom-4 print:hidden"
         data-testid="score-bar"
       >
-        <div className="pointer-events-auto mx-auto flex max-w-2xl items-center justify-between gap-3 rounded-[var(--radius-card)] border border-line/70 bg-white/95 p-2 shadow-[var(--shadow-raised)] backdrop-blur-xl">
+        <div className={`pointer-events-auto mx-auto flex max-w-2xl ${tall ? "flex-col gap-1" : "items-center justify-between gap-3"} rounded-[1.75rem] border border-white/60 bg-white/85 p-2 shadow-[0_12px_32px_-8px_rgb(0_0_0/0.45),0_2px_6px_rgb(0_0_0/0.12)] ring-1 ring-black/5 backdrop-blur-xl`}>
           {children}
         </div>
       </div>
@@ -403,7 +623,7 @@ function Sheet({ onClose, children }: { onClose: () => void; children: React.Rea
         <button
           type="button"
           aria-label="Close"
-          className="absolute top-3 right-3 flex size-10 items-center justify-center rounded-full bg-sunken text-xl text-muted"
+          className="absolute top-3 right-3 z-20 flex size-10 items-center justify-center rounded-full bg-sunken text-xl text-muted"
           onClick={onClose}
         >
           ×
@@ -589,7 +809,8 @@ function CardView({
   hole,
   memberId,
   onLeave,
-  onHole,
+  onAdd,
+  onEnter,
 }: {
   card: LiveCard;
   par: number[];
@@ -599,59 +820,13 @@ function CardView({
   hole: number;
   memberId: string;
   onLeave?: () => void;
-  onHole: (hole: number) => void;
+  onAdd?: () => void;
+  /** Score a hole from its line on the card. */
+  onEnter?: (hole: number) => void;
 }) {
-  const nines = card.holes === 18 ? [card.order.slice(0, 9), card.order.slice(9)] : [card.order];
-  const sum = (p: LivePlayer, hs: number[]) => hs.reduce((t, h) => t + (p.holes[h]?.state === "ok" ? (p.holes[h] as { strokes: number }).strokes : 0), 0);
   return (
     <div className="space-y-4" data-testid="card-view">
-      <h2 className="text-xl font-semibold tracking-tight">The card</h2>
-      {nines.map((nine, n) => (
-        <div key={n} className="-mx-1 overflow-x-auto">
-          <table className="w-full min-w-[22rem] table-fixed text-center text-sm">
-            <thead>
-              <tr className="bg-sunken/70 text-xs font-semibold text-muted">
-                <th className="w-16 rounded-l-lg py-2 pl-2 text-left font-semibold">Hole</th>
-                {nine.map((h) => (
-                  <th key={h} className={`py-2 ${h === hole ? "bg-brand text-white" : ""}`}>
-                    <button type="button" className="block w-full" onClick={() => onHole(h)} data-testid={`card-hole-${h}`}>{h}</button>
-                  </th>
-                ))}
-                <th className="w-10 rounded-r-lg py-2">{nines.length > 1 ? (n ? "In" : "Out") : "Tot"}</th>
-              </tr>
-              <tr className="text-xs text-muted">
-                <th className="py-1.5 pl-2 text-left font-normal">Par</th>
-                {nine.map((h) => (
-                  <td key={h} className={h === hole ? "bg-brand-soft" : ""}>{par[h - 1]}</td>
-                ))}
-                <td className="font-medium">{nine.reduce((t, h) => t + par[h - 1], 0)}</td>
-              </tr>
-            </thead>
-            <tbody>
-              {card.players.map((p) => (
-                <tr key={p.id} className="border-t border-line">
-                  <th className="truncate py-1.5 pl-2 text-left text-[13px] font-semibold">{p.memberId === memberId ? "You" : shortName(p)}</th>
-                  {nine.map((h) => {
-                    const s = p.holes[h];
-                    return (
-                      <td key={h} className={`py-1 ${h === hole ? "bg-brand-soft" : ""}`}>
-                        {s?.state === "ok" ? (
-                          <ScoreMark strokes={s.strokes} par={par[h - 1]} />
-                        ) : s?.state === "flagged" ? (
-                          <span className="inline-flex size-7 items-center justify-center rounded-md bg-amber-400 font-bold text-amber-950">!</span>
-                        ) : (
-                          <span className="text-neutral-300">–</span>
-                        )}
-                      </td>
-                    );
-                  })}
-                  <td className="font-semibold tabular-nums">{sum(p, nine) || <span className="text-neutral-300">–</span>}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ))}
+      <CardList card={card} par={par} si={si} hcpOf={hcpOf} hole={hole} memberId={memberId} onEnter={onEnter} />
       <CardTotalsTable
         rows={card.players.map((p) => ({ id: p.id, name: p.memberId === memberId ? "You" : shortName(p), hcp: hcpOf(p), t: cardTotals(agreed(p), par, si, hcpOf(p)) }))}
       />
@@ -660,6 +835,11 @@ function CardView({
         <span className="mr-1 inline-flex size-4 items-center justify-center rounded bg-amber-400 text-[10px] font-bold text-amber-950">!</span>
         means two different scores; open that hole to agree.
       </p>
+      {onAdd && (
+        <button type="button" className="btn-quiet min-h-12 w-full text-base" onClick={onAdd} data-testid="add-player">
+          + Add a player
+        </button>
+      )}
       {onLeave && (
         <button type="button" className="min-h-11 w-full text-center text-sm font-medium text-red-700" onClick={onLeave}>
           Leave this round
@@ -720,5 +900,97 @@ export function CardTotalsTable({ rows }: { rows: { id: string; name: string; hc
         </tfoot>
       )}
     </table>
+  );
+}
+
+/** Someone joins part way round: a member found by name, or a guest. They're scored from this hole. */
+function AddPlayer({ slug, groupId, hole, onAdded }: { slug: string; groupId: string; hole: number; onAdded: (c: LiveCard) => void }) {
+  const [q, setQ] = useState("");
+  const [found, setFound] = useState<{ id: string; name: string }[]>([]);
+  const [guest, setGuest] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    if (q.trim().length < 2) return setFound([]);
+    const t = setTimeout(() => findMembers(slug, groupId, q).then(setFound).catch(() => setFound([])), 250);
+    return () => clearTimeout(t);
+  }, [q, slug, groupId]);
+  async function add(p: { memberId?: string; guestName?: string }) {
+    setBusy(true);
+    setError(null);
+    const r = await addPlayer(slug, groupId, hole, p).catch(() => ({ error: "No signal. Try again in a moment." }) as { error: string; card?: LiveCard });
+    setBusy(false);
+    if (r.error) return setError(r.error);
+    if (r.card) onAdded(r.card);
+  }
+  return (
+    <div className="space-y-4" data-testid="add-form">
+      <div className="pr-12">
+        <h2 className="text-2xl font-semibold tracking-tight">Add a player</h2>
+        <p className="mt-1 text-muted">They start from hole {hole}.</p>
+      </div>
+      <input
+        className="input min-h-14 text-lg"
+        placeholder="Member's name"
+        value={q}
+        onChange={(e) => setQ(e.target.value)}
+        autoComplete="off"
+        data-testid="add-search"
+      />
+      {found.length > 0 && (
+        <ul className="list">
+          {found.map((m) => (
+            <li key={m.id}>
+              <button
+                type="button"
+                className="row min-h-14 w-full justify-between text-left text-lg font-medium active:bg-sunken"
+                disabled={busy}
+                onClick={() => add({ memberId: m.id })}
+                data-testid="add-member"
+              >
+                <span className="truncate">{m.name}</span>
+                <span className="shrink-0 text-2xl text-brand">+</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="flex gap-2">
+        <input
+          className="input min-h-14 min-w-0 flex-1 text-lg"
+          placeholder="Or a guest's name"
+          value={guest}
+          onChange={(e) => setGuest(e.target.value)}
+          data-testid="add-guest-name"
+        />
+        <button
+          type="button"
+          className="btn min-h-14 shrink-0 px-5 text-lg"
+          disabled={busy || !guest.trim()}
+          onClick={() => add({ guestName: guest })}
+          data-testid="add-guest"
+        >
+          Add
+        </button>
+      </div>
+      {error && <p className="text-sm text-red-700">{error}</p>}
+    </div>
+  );
+}
+
+/** After nine holes of an 18-hole round: one big question. */
+function TurnPrompt({ busy, error, onAnswer }: { busy: boolean; error: string | null; onAnswer: (c: "on" | "nine") => void }) {
+  return (
+    <div className="space-y-4 pb-2" data-testid="turn-prompt">
+      <h2 className="pr-12 text-3xl font-bold tracking-tight">9 holes done</h2>
+      <p className="text-lg text-muted">Play on to 18, or finish with 9?</p>
+      <button type="button" className="btn min-h-16 w-full text-xl" disabled={busy} onClick={() => onAnswer("on")} data-testid="turn-on">
+        Play on to 18
+      </button>
+      <button type="button" className="btn-quiet min-h-16 w-full text-xl" disabled={busy} onClick={() => onAnswer("nine")} data-testid="turn-nine">
+        Finish with 9
+      </button>
+      {error && <p className="text-sm text-red-700">{error}</p>}
+    </div>
   );
 }

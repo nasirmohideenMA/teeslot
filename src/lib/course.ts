@@ -80,6 +80,28 @@ export function greenMiddle(h: HoleMap): LatLng | null {
   return g.front ?? g.back ?? null;
 }
 
+export type Flag = "front" | "middle" | "back";
+/** The flag colours on the club's card: red front, white middle, yellow back. */
+export const FLAG_NAMES: Record<Flag, { colour: string; word: string; hex: string }> = {
+  front: { colour: "Red", word: "Front", hex: "#dc2626" },
+  middle: { colour: "White", word: "Middle", hex: "#ffffff" },
+  back: { colour: "Yellow", word: "Back", hex: "#facc15" },
+};
+
+/**
+ * Where the flag is on a green for the day's flag position: halfway between the middle and the front (or back) dot.
+ * Null when no flag is set, or the green lacks the dots to place it (distances then stay to the middle).
+ */
+export function flagPoint(h: HoleMap, flag: Flag | null | undefined): LatLng | null {
+  if (!flag) return null;
+  const mid = greenMiddle(h);
+  if (!mid) return null;
+  if (flag === "middle") return mid;
+  const edge = h.green[flag];
+  if (!edge || haversine(edge, mid) < 1) return null;
+  return { lat: (mid.lat + edge.lat) / 2, lng: (mid.lng + edge.lng) / 2 };
+}
+
 /** Which hole a position is on: the hole whose tee-to-green line is closest. Null when off the course. */
 export function nearestHole(holes: HoleMap[], p: LatLng, maxMetres = 150): number | null {
   let best: { hole: number; d: number } | null = null;
@@ -126,9 +148,42 @@ export function walkProblem(accuracy: number, p: LatLng, holes: HoleMap[]): stri
   return null;
 }
 
-/** Everything the hole screen shows. Far from the course (or no GPS) we measure from the first tee. */
-export function holeDistances(h: HoleMap, player: LatLng | null, allHoles: HoleMap[] = [h]): HoleDistances {
-  const far = !player || distanceToCourse(allHoles, player) > OFF_COURSE_METRES;
+/** How far off a hole's line of play a player can be and still get distances from where they stand. */
+export const NEAR_HOLE_METRES = 100;
+
+/** Distance from p to a hole's line of play: from each tee through any dogleg corners to the middle of the green. */
+export function distanceToHole(h: HoleMap, p: LatLng): number {
+  const g = greenMiddle(h);
+  if (!g) return Infinity;
+  const corners = h.hazards.filter((z) => z.type === "dogleg").sort((a, b) => haversine(b, g) - haversine(a, g));
+  let best = haversine(p, g);
+  for (const t of h.tees.length ? h.tees : [g]) {
+    const path: LatLng[] = [t, ...corners, g];
+    for (let i = 1; i < path.length; i++) best = Math.min(best, distanceToSegment(p, path[i - 1], path[i]));
+  }
+  return best;
+}
+
+/**
+ * Everything the hole screen shows. Measured from the player when they are on or near this hole; otherwise (no GPS,
+ * away from the course, or over on another hole looking ahead) from the first tee, so the line of play always runs
+ * tee to green and never sideways across the course.
+ */
+export function holeDistances(
+  h: HoleMap,
+  player: LatLng | null,
+  allHoles: HoleMap[] = [h],
+  /**
+   * During a round: whether this is the hole being played. Only that hole measures from the player (even from a
+   * neighbouring fairway); every other hole, and every hole when no round is going (false), from its tee.
+   * Left out: from the player when they stand near this hole.
+   */
+  inPlay?: boolean,
+): HoleDistances {
+  const far =
+    !player ||
+    distanceToCourse(allHoles, player) > OFF_COURSE_METRES ||
+    (inPlay === undefined ? distanceToHole(h, player) > NEAR_HOLE_METRES : !inPlay);
   const origin = far ? (h.tees[0] ?? null) : player;
   const d = (q: LatLng | null) => (origin && q ? haversine(origin, q) : null);
   const edges = origin ? greenEdges(h, origin) : null;
@@ -454,41 +509,87 @@ export function clubShort(name: string): string {
 }
 
 /**
- * How far left or right a typical club golfer's shots finish, in yards either side of the target line: widest for
- * the driver, narrowest for the wedges. Used to draw each reach arc only as wide as that club spreads, so together
- * the arcs form a cone from where the player stands.
+ * How much a club's shots spread sideways compared with the driver's, as an angle. The driver curves most: its low
+ * loft and backspin let the same open or closed face bend the ball far more (a fade or draw), and the longer shaft
+ * makes the face harder to square. Each step down in length and up in loft spreads less, wedges least.
  */
-export function clubSpreadYards(name: string): number {
-  if (name === "Driver" || name === "Mini driver") return 30;
+export function clubSpreadFactor(name: string): number {
+  if (name === "Driver") return 1;
+  if (name === "Mini driver") return 0.9;
   const kind = CLUB_LIST.find((c) => c.name === name)?.kind;
-  if (kind === "Woods") return 26;
-  if (kind === "Hybrids") return 22;
-  if (kind === "Wedges" || name === "Chipper") return 11;
-  const iron = /^(\d+) iron$/.exec(name);
-  if (iron) {
-    const n = Number(iron[1]);
-    return n <= 4 ? 21 : n <= 6 ? 19 : n === 7 ? 17 : 14;
-  }
-  return 18;
+  const n = Number(/^(\d+)/.exec(name)?.[1] ?? NaN);
+  if (kind === "Woods") return n <= 3 ? 0.8 : n <= 5 ? 0.76 : 0.72;
+  if (kind === "Hybrids") return 0.7;
+  if (kind === "Wedges" || name === "Chipper") return 0.55;
+  if (/ iron$/.test(name)) return n <= 4 ? 0.72 : n <= 6 ? 0.68 : n === 7 ? 0.64 : 0.6;
+  return 0.65;
 }
 
 /**
- * Clubs to draw as reach arcs from where the player stands, changing with the distance left: the longest clubs in the
- * bag that don't fly more than 10 yards past the green, at most `max` of them (seven, so from the tee of a long hole
- * it runs from the driver down to about the 7 iron; near the green, the short irons and wedges). Clubs under 30 yards
- * are left out. `spread` is how far either side of the line that club's shots finish, in metres.
+ * How far either side of the target line a player's shots with a club usually finish (about two shots in three
+ * inside), in metres at the given carry. Based on Mark Broadie's shot-pattern study of amateur golfers (Columbia
+ * Business School, 2009): driver direction spread of 5.5° for an "80 golfer" and 7.9° for a "100 golfer", that is
+ * about 4.5° plus 0.12° per handicap stroke; other clubs scale down by clubSpreadFactor. Unknown handicap: 18.
  */
-export function reachClubs(bag: BagClub[], toGreen: number | null, max = 7): { name: string; metres: number; spread: number }[] {
-  if (toGreen == null || !Number.isFinite(toGreen)) return [];
-  const limit = toGreen / 0.9144 + 10;
-  const clubs = bag.filter((c) => c.inBag && c.name !== "Putter" && c.yards >= 30 && c.yards <= limit).sort((a, b) => b.yards - a.yards);
-  // When the driver is in reach (a tee shot on a long hole), stop at the 7 iron: that is what a player checks to
-  // stay clear of trouble off the tee.
-  const seven = bag.find((c) => c.inBag && c.name === "7 iron")?.yards;
-  const list = clubs[0]?.name === "Driver" && seven ? clubs.filter((c) => c.yards >= seven) : clubs;
-  return list
-    .slice(0, max)
-    .map((c) => ({ name: c.name, metres: c.yards * 0.9144, spread: clubSpreadYards(c.name) * 0.9144 }));
+export function clubSpread(name: string, metres: number, handicap: number | null = null): number {
+  const h = handicap != null && Number.isFinite(handicap) ? Math.max(0, Math.min(36, handicap)) : 18;
+  const deg = (4.5 + 0.12 * h) * clubSpreadFactor(name);
+  return Math.tan((deg * Math.PI) / 180) * metres;
+}
+
+/** How near a tee counts as "on the tee" for the club arcs: 30 yards. */
+export const ON_TEE_METRES = 30 * 0.9144;
+
+/**
+ * Clubs to draw as reach arcs from where the player stands. On the tee (within 30 yards of it): the driver (the
+ * longest club when there is no driver) and the next four longest, on every hole, par 3s too; the map leaves out an
+ * arc that doesn't fit on the screen. Past the tee: the four longest clubs that don't fly past the back of the green.
+ * Clubs under 30 yards are left out. `spread` is how far either side of the line that club's shots usually finish,
+ * in metres, for the player's handicap (see clubSpread): the arcs are wider for the longer clubs.
+ */
+export function reachClubs(
+  bag: BagClub[],
+  toBack: number | null,
+  onTee: boolean,
+  handicap: number | null = null,
+): { name: string; metres: number; spread: number }[] {
+  const all = bag.filter((c) => c.inBag && c.name !== "Putter" && c.yards >= 30).sort((a, b) => b.yards - a.yards);
+  let list: BagClub[];
+  if (onTee) {
+    const driver = all.find((c) => c.name === "Driver") ?? all[0];
+    list = driver ? [driver, ...all.filter((c) => c !== driver && c.yards <= driver.yards).slice(0, 4)] : [];
+  } else {
+    if (toBack == null || !Number.isFinite(toBack)) return [];
+    list = all.filter((c) => c.yards * 0.9144 <= toBack).slice(0, 4);
+  }
+  return list.map((c) => ({ name: c.name, metres: c.yards * 0.9144, spread: clubSpread(c.name, c.yards * 0.9144, handicap) }));
+}
+
+/**
+ * Where a club's arc crosses the line of play (player or tee, through the playing points, to the green): the first
+ * spot on the line that far from the start, straight-line, so on a dogleg each arc sits across the line where the
+ * ball would land. Past the end of the line, straight on towards its end (the flag). Null without a line.
+ */
+export function arcCentre(line: LatLng[], metres: number): LatLng | null {
+  if (line.length < 2) return null;
+  const o = line[0];
+  for (let i = 1; i < line.length; i++) {
+    const a = line[i - 1], b = line[i];
+    const da = haversine(o, a), db = haversine(o, b);
+    if (db >= metres && da <= metres) {
+      // Step along the leg until the spot is that far from the start.
+      let lo = 0, hi = 1;
+      for (let k = 0; k < 30; k++) {
+        const t = (lo + hi) / 2;
+        const p = { lat: a.lat + (b.lat - a.lat) * t, lng: a.lng + (b.lng - a.lng) * t };
+        if (haversine(o, p) < metres) lo = t;
+        else hi = t;
+      }
+      const t = (lo + hi) / 2;
+      return { lat: a.lat + (b.lat - a.lat) * t, lng: a.lng + (b.lng - a.lng) * t };
+    }
+  }
+  return offset(o, bearing(o, line[line.length - 1]), metres);
 }
 
 /** The club for a distance, for a player whose 7 iron carries `sevenIron` yards and who carries the standard bag. */
@@ -513,12 +614,50 @@ export function heightAt(g: HeightGrid | null | undefined, p: LatLng | null | un
   return (v(x0, y0) * (1 - fx) + v(x0 + 1, y0) * fx) * (1 - fy) + (v(x0, y0 + 1) * (1 - fx) + v(x0 + 1, y0 + 1) * fx) * fy;
 }
 
-/** Forecast wind for the course: speed in km/h and the compass direction it blows FROM, in degrees. */
 /**
- * Forecast weather at the course: wind, and the air (temperature, humidity, sea-level pressure) when the forecast
- * has them. Plays-like uses all of it.
+ * Weather at the course: wind (speed in km/h, gusts when the forecast has them, and the compass direction it blows
+ * FROM, in degrees), and the air (temperature, humidity, sea-level pressure) when the forecast has them. On the hole
+ * screen the wind is the felt wind for that hole (see feltWind). Plays-like uses all of it.
  */
-export type Wind = { kmh: number; fromDeg: number; tempC?: number | null; humidity?: number | null; pressureHpa?: number | null };
+export type Wind = { kmh: number; fromDeg: number; gustKmh?: number | null; tempC?: number | null; humidity?: number | null; pressureHpa?: number | null };
+
+/**
+ * The forecast is wind at 10 m over open ground; a player standing on the course feels much less (trees, ground
+ * level). Members found the forecast about double what they feel on an open hole, so an open hole gets half of it
+ * and a hole the club marks as sheltered by trees gets 35% (30% less than an open hole).
+ */
+export const FELT_OPEN = 0.5;
+export const FELT_SHELTERED = 0.35;
+
+/** The wind as it is felt on a hole: speed and gusts scaled down, direction unchanged. */
+export function feltWind<W extends Wind>(wind: W | null | undefined, sheltered = false): (W & { gustKmh: number | null }) | null {
+  if (!wind || !Number.isFinite(wind.kmh)) return null;
+  const k = sheltered ? FELT_SHELTERED : FELT_OPEN;
+  return { ...wind, kmh: wind.kmh * k, gustKmh: wind.gustKmh != null && Number.isFinite(wind.gustKmh) ? wind.gustKmh * k : null };
+}
+
+export const KMH_PER_MPH = 1.609344;
+/** Whole mph from km/h (0 or more). */
+export const mph = (kmh: number) => Math.max(0, Math.round(kmh / KMH_PER_MPH));
+
+/** Gusts are shown (small) only when strong: at least 15 mph felt and 7 mph above the steady wind. Null otherwise. */
+export function strongGustMph(kmh: number, gustKmh: number | null | undefined): number | null {
+  if (gustKmh == null || !Number.isFinite(gustKmh)) return null;
+  const g = mph(gustKmh);
+  return g >= 15 && g - mph(kmh) >= 7 ? g : null;
+}
+
+/**
+ * High shots feel the wind more than low ones: wedges and short irons (8 and 9 iron) about a quarter more, driver,
+ * woods and hybrids about a quarter less (a starting estimate, to be tuned). Others and unknown clubs: as is.
+ */
+export function windClubFactor(club: string | null | undefined): number {
+  if (!club) return 1;
+  const c = club.toLowerCase();
+  if (/driver|wood|hybrid/.test(c)) return 0.75;
+  if (/wedge|^[89] iron/.test(c)) return 1.25;
+  return 1;
+}
 
 /**
  * Carries in a player's bag are taken as standard-day numbers: sea level, 25°C, 60% humidity, normal pressure.
@@ -564,12 +703,12 @@ const WIND_CAP_KMH = 50;
  * it hurts), and wind straight across doesn't change the distance. Only the part along the shot counts. Capped at
  * 50 km/h and at 20% of the shot, so a bad forecast value can't give a silly number.
  */
-export function windEffect(metres: number, from: LatLng, to: LatLng, wind: Wind | null | undefined): number {
+export function windEffect(metres: number, from: LatLng, to: LatLng, wind: Wind | null | undefined, club?: string | null): number {
   if (!wind || !Number.isFinite(wind.kmh) || !Number.isFinite(wind.fromDeg) || wind.kmh <= 0 || metres <= 0) return 0;
   const mph = Math.min(wind.kmh, WIND_CAP_KMH) / 1.609;
   // Positive when the wind comes from where the ball is going (into the player).
   const head = mph * Math.cos(rad(wind.fromDeg - bearing(from, to)));
-  const pct = head > 0 ? head * 1 : head * 0.5;
+  const pct = (head > 0 ? head * 1 : head * 0.5) * windClubFactor(club);
   return Math.max(-0.2, Math.min(0.2, pct / 100)) * metres;
 }
 
@@ -577,6 +716,7 @@ export function windEffect(metres: number, from: LatLng, to: LatLng, wind: Wind 
  * "Plays like" distance from everything the app knows: a target higher than you plays longer by about the rise and
  * downhill shorter (course height map); forecast wind along the shot (see windEffect); and the air, from the
  * forecast temperature, humidity and pressure and the course's height above the sea (see airEffect).
+ * `club` (the club for the shot) makes the wind count more for high shots (see windClubFactor).
  * Returns null when together they change it by under 2 m. `rise`, `wind` and `air` are the parts in metres.
  */
 export function playsLike(
@@ -585,11 +725,12 @@ export function playsLike(
   to: LatLng | null,
   g: HeightGrid | null | undefined,
   wind?: Wind | null,
+  club?: string | null,
 ): { metres: number; rise: number; wind: number; air: number } | null {
   if (metres == null) return null;
   const a = heightAt(g, from), b = heightAt(g, to);
   const rise = a != null && b != null && Math.abs(b - a) >= 1 ? b - a : 0;
-  const w = from && to ? windEffect(metres, from, to, wind) : 0;
+  const w = from && to ? windEffect(metres, from, to, wind, club) : 0;
   const windPart = Math.abs(w) >= 1 ? w : 0;
   const ground = a ?? b ?? (g ? g.h.reduce((x, y) => x + y, 0) / (g.h.length || 1) : null);
   const t = wind ? airEffect(metres, wind, ground) : ground != null ? airEffect(metres, null, ground) : 0;
@@ -598,14 +739,30 @@ export function playsLike(
   return { metres: Math.max(0, metres + rise + windPart + airPart), rise, wind: windPart, air: airPart };
 }
 
-/** How the wind meets a hole played from `from` to `to`: into, helping, or across from the left or right. */
-export function windWord(wind: Wind, from: LatLng, to: LatLng): string {
-  if (wind.kmh < 5) return "Calm";
+/**
+ * Plays-like for a shot with the club the player would pick: the club is chosen from the distance without the wind
+ * first, then the wind is counted for that club. Returns the plays-like and the club for the final distance.
+ */
+export function playsLikeWithClub(
+  metres: number | null,
+  from: LatLng | null,
+  to: LatLng | null,
+  g: HeightGrid | null | undefined,
+  wind: Wind | null | undefined,
+  bag: BagClub[],
+): { plays: ReturnType<typeof playsLike>; club: string | null } {
+  if (metres == null) return { plays: null, club: null };
+  const still = playsLike(metres, from, to, g, wind ? { ...wind, kmh: 0 } : null);
+  const plays = playsLike(metres, from, to, g, wind, clubFromBag(still?.metres ?? metres, bag));
+  return { plays, club: clubFromBag(plays?.metres ?? metres, bag) };
+}
+
+/** How the wind meets a hole played from `from` to `to`: into you, helping, or across left to right / right to left. */
+export function windWord(wind: Wind, from: LatLng, to: LatLng): "Into you" | "Helping" | "Left to right" | "Right to left" {
   const a = ((wind.fromDeg - bearing(from, to) + 540) % 360) - 180; // -180..180, 0 = straight into
-  if (Math.abs(a) <= 30) return "Into";
-  if (Math.abs(a) >= 150) return "Helping";
-  const side = a > 0 ? "right" : "left";
-  return Math.abs(a) < 60 ? `Into, from the ${side}` : Math.abs(a) > 120 ? `Helping, from the ${side}` : `From the ${side}`;
+  if (Math.abs(a) <= 45) return "Into you";
+  if (Math.abs(a) >= 135) return "Helping";
+  return a > 0 ? "Right to left" : "Left to right"; // from the right blows across to the left
 }
 
 // ---------- reading and checking map data (editor, import) ----------

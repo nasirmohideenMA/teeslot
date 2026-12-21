@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { db } from "./db";
-import { requireMember } from "./data";
+import { requireMember, requirePermission } from "./data";
 import { courseHoles } from "./course-data";
 import { bagCount, formatDuration, groupAhead, MAX_CLUBS, nearestHole, parseBag, parseCourse, parseHole, type HoleMap } from "./course";
 import type { FormState } from "./actions";
@@ -61,13 +61,38 @@ export async function savePace(slug: string, _: FormState, form: FormData): Prom
   return { ok: `Pace saved: ${formatDuration(nine)} for 9 holes, ${formatDuration(eighteen)} for 18.` };
 }
 
+/** Secretary picks the score card marks: the usual ones, or the club's own (circle = par, triangle = birdie). */
+export async function saveCardMarks(slug: string, form: FormData) {
+  const { club } = await requireMember(slug, ["admin"]);
+  const marks = form.get("marks") === "club" ? "club" : "standard";
+  await db()`update clubs set card_marks = ${marks} where id = ${club.id}`;
+  revalidatePath(`/${slug}`, "layout");
+}
+
+/** Secretary marks which holes are sheltered by trees (less wind felt there); the rest are open. */
+export async function saveSheltered(slug: string, _: FormState, form: FormData): Promise<FormState> {
+  const { club } = await requireMember(slug, ["admin"]);
+  const holes = [...new Set(form.getAll("sheltered").map(Number))].filter((h) => Number.isInteger(h) && h >= 1 && h <= 18).sort((a, b) => a - b);
+  await db()`update clubs set sheltered_holes = ${holes} where id = ${club.id}`;
+  revalidatePath(`/${slug}`, "layout");
+  return { ok: holes.length ? `Saved: ${holes.length} sheltered, ${18 - holes.length} open.` : "Saved: every hole open." };
+}
+
+/** The desk sets today's flag position on every green (front, middle or back), or clears it. Today only. */
+export async function setTodayFlag(slug: string, flag: string) {
+  const { club, now } = await requirePermission(slug, "teesheet");
+  const f = flag === "front" || flag === "middle" || flag === "back" ? flag : null;
+  await db()`update clubs set flag = ${f}, flag_on = ${f ? now.date : null} where id = ${club.id}`;
+  revalidatePath(`/${slug}`, "layout");
+}
+
 export async function setDistanceUnit(slug: string, unit: "yd" | "m") {
-  const { member } = await requireMember(slug);
+  const { member } = await requireMember(slug, undefined, { guests: true });
   await db()`update members set distance_unit = ${unit === "m" ? "m" : "yd"} where id = ${member.id}`;
 }
 
 export async function setShareLocation(slug: string, on: boolean) {
-  const { member } = await requireMember(slug);
+  const { member } = await requireMember(slug, undefined, { guests: true });
   await db()`update members set share_location = ${!!on} where id = ${member.id}`;
   if (!on) await db()`delete from gps_positions where member_id = ${member.id}`;
 }
@@ -77,7 +102,7 @@ export async function postPosition(
   slug: string,
   p: { lat: number; lng: number; accuracy?: number | null },
 ): Promise<{ hole: number | null; ahead?: { lat: number; lng: number; hole: number; metres: number } | null } | { error: string }> {
-  const { club, member, now } = await requireMember(slug);
+  const { club, member, now } = await requireMember(slug, undefined, { guests: true });
   const lat = Number(p?.lat);
   const lng = Number(p?.lng);
   const acc = Number(p?.accuracy);

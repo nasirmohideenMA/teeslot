@@ -12,12 +12,16 @@ import {
   holeBounds,
   holeDistances,
   HAZARD_TYPES,
-  clubFromBag,
   clubShort,
   gpsBars,
   reachClubs,
+  arcCentre,
+  ON_TEE_METRES,
   inReach,
-  playsLike,
+  playsLikeWithClub,
+  feltWind,
+  mph,
+  strongGustMph,
   type BagClub,
   type HeightGrid,
   type HoleMap,
@@ -26,14 +30,21 @@ import {
   type Wind,
   WEAK_GPS_METRES,
   windWord,
+  heightAt,
+  flagPoint,
+  FLAG_NAMES,
+  type Flag,
 } from "@/lib/course";
 import { rainSoon, type ForecastPoint } from "@/lib/weather";
 import PaceChip, { type RoundPace } from "./PaceChip";
+import PauseExit, { PausedScreen } from "@/components/play/PauseExit";
+import { usePause } from "@/lib/pause";
 import { setDistanceUnit, setShareLocation, type postPosition } from "@/lib/course-actions";
 import type { LiveCard } from "@/lib/play-data";
-import ScoreBar from "../play/ScoreBar";
-import { makePlan, planKey, readSaved, writeSaved, type Plan } from "@/lib/plan";
-import { ShotBar, useShots, type Mark } from "./ShotMarker";
+import { holeInPlay } from "@/lib/play";
+import ScoreBar, { CARD_STATE_EVENT, OPEN_CARD_EVENT } from "../play/ScoreBar";
+import { APPROACH_KEY, DEFAULT_APPROACH, extraKey, makePlan, MAX_EXTRA, MAX_POINTS, planKey, readNumber, readSaved, snapToLine, writeNumber, writeSaved, type Plan } from "@/lib/plan";
+import { ShotBar, ShotButton, ShotClubs, useShots, type Mark } from "./ShotMarker";
 import { dot, esc, GREEN_COLOUR, HAZARD_COLOURS, ll, pointUp, TEE_COLOUR, useLeafletMap, type L } from "./leaflet";
 
 type Fix = LatLng & { accuracy: number };
@@ -52,13 +63,17 @@ export default function HoleGps({
   scorePar,
   scoreSi,
   bag,
+  noClubs = false,
+  handicap = null,
   heights,
   hcps,
   hcpNote,
-  wind = null,
+  wind: forecastWind = null,
+  sheltered = [],
   temp = null,
   rain = [],
   pace = null,
+  flag = null,
 }: {
   slug: string;
   memberId: string;
@@ -74,22 +89,32 @@ export default function HoleGps({
   scorePar: number[] | null;
   scoreSi: number[] | null;
   bag: BagClub[];
+  /** No club advice (a guest with no My bag): distances only, no club names or reach arcs. */
+  noClubs?: boolean;
+  /** The player's handicap index: wider club reach arcs for higher handicaps. */
+  handicap?: number | null;
   heights: HeightGrid | null;
   /** Course handicap by member id, for net scores and points on the card. */
   hcps: Record<string, number>;
   hcpNote?: string | null;
   /** Forecast wind for the course (null when the weather can't be had: plays-like then uses slope only). */
   wind?: Wind | null;
+  /** Holes the club marks as sheltered by trees: less wind felt there. */
+  sheltered?: number[];
   temp?: number | null;
   /** Hourly forecast steps (cached), for a rain warning. */
   rain?: ForecastPoint[];
   pace?: RoundPace | null;
+  /** Today's flag position set by the desk (null = not set: distances to the middle as usual). */
+  flag?: Flag | null;
 }) {
   const [unit, setUnit] = useState<Unit>(prefs.unit);
+  // Pause (this phone only): GPS and the round clock stop until Resume.
+  const myCard = card?.status === "playing" && card.players.some((p) => p.memberId === memberId && p.toHole == null) ? card.id : null;
+  const { paused } = usePause(myCard);
   const [share, setShare] = useState(prefs.share);
   const [fix, setFix] = useState<Fix | null>(null);
   const [gpsError, setGpsError] = useState<string | null>(null);
-  const [tapped, setTapped] = useState<LatLng | null>(null);
   const [onHole, setOnHole] = useState<number | null>(null);
   // The group ahead (an unnamed position), sent back while this player shares their own location.
   const [ahead, setAhead] = useState<(LatLng & { hole: number; metres: number }) | null>(null);
@@ -105,6 +130,9 @@ export default function HoleGps({
       window.history.replaceState(window.history.state, "", `/${slug}/course/${h}`);
     } catch {}
   };
+  // Only the wind felt on this hole is shown or used: about half the forecast, less on a sheltered hole.
+  const isSheltered = sheltered.includes(holeNo);
+  const wind = useMemo(() => feltWind(forecastWind, isSheltered), [forecastWind, isSheltered]);
   const par = scorePar?.[holeNo - 1] ?? null;
   const yards = yardsAll?.[holeNo - 1] ?? null;
   // The player's own tee first, so "from the tee" and the hole length are from their tee.
@@ -113,8 +141,9 @@ export default function HoleGps({
     return i > 0 ? { ...shown, tees: [shown.tees[i], ...shown.tees.filter((_, j) => j !== i)] } : shown;
   }, [shown, teeName]);
 
-  // ---- live position from the phone ----
+  // ---- live position from the phone (not while the round is paused) ----
   useEffect(() => {
+    if (paused) return setFix(null);
     if (!("geolocation" in navigator)) {
       setGpsError("This phone or browser can't share its location.");
       return;
@@ -133,7 +162,7 @@ export default function HoleGps({
       { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 },
     );
     return () => navigator.geolocation.clearWatch(id);
-  }, []);
+  }, [paused]);
 
   // ---- share position for pace of play, every 30 s while this screen is open ----
   const fixRef = useRef<Fix | null>(null);
@@ -168,29 +197,115 @@ export default function HoleGps({
 
   // A rough position (e.g. indoors, ±100 m) gives wrong numbers: measure from the tee until it improves.
   const good = fix && fix.accuracy <= WEAK_GPS_METRES ? fix : null;
-  const dist = useMemo(() => holeDistances(hole, good, holes), [hole, good, holes]);
+  // The group's card as it changes (the score bar sends it whenever a score goes in), for which hole is being played.
+  const [liveCard, setLiveCard] = useState<LiveCard | null>(card);
+  useEffect(() => {
+    const on = (e: Event) => setLiveCard((e as CustomEvent<LiveCard | null>).detail ?? null);
+    window.addEventListener(CARD_STATE_EVENT, on);
+    return () => window.removeEventListener(CARD_STATE_EVENT, on);
+  }, []);
+  // The hole being played: the one after the last score entered (the first hole of the round to start with). A
+  // score forgotten: standing on the next hole's tee moves on to it.
+  const playing = useMemo(() => {
+    const h = holeInPlay(liveCard, memberId);
+    if (h == null || !good || !liveCard) return h;
+    const after = liveCard.order[liveCard.order.indexOf(h) + 1];
+    const nextMap = after != null ? holes.find((x) => x.hole === after) : null;
+    return nextMap && nextMap.tees.some((t) => haversine(t, good) <= ON_TEE_METRES) ? after : h;
+  }, [liveCard, memberId, good, holes]);
+  // Only the hole being played measures from where the player stands; every other hole, and every hole before a
+  // round starts, from its tee (so planning at the clubhouse shows each hole as from its tee).
+  const dist = useMemo(() => holeDistances(hole, good, holes, playing === hole.hole), [hole, good, holes, playing]);
   const middle = greenMiddle(hole);
+  // Today's flag, when the desk set one and this green has the dots to place it: the big number, plays-like and the
+  // club are then to the flag. Otherwise everything is to the middle, as always.
+  // Near the green the player can drag the flag to where the pin really is today (kept on this phone for the day).
+  const pinKey = `teeslot:pin:${slug}:${hole.hole}:${today}`;
+  const [myPin, setMyPin] = useState<LatLng | null>(null);
+  useEffect(() => setMyPin(readSaved(pinKey)?.[0] ?? null), [pinKey]);
+  const movePin = (p: LatLng | null) => {
+    writeSaved(pinKey, p ? [p] : null);
+    setMyPin(p);
+  };
+  const deskPin = useMemo(() => flagPoint(hole, flag), [hole, flag]);
+  const pin = myPin ?? deskPin;
+  const pinWord = myPin ? "Pin" : flag && deskPin ? `${FLAG_NAMES[flag].colour} flag` : null;
+  const pinHex = !myPin && flag && deskPin ? FLAG_NAMES[flag].hex : null;
+  const toPin = pin && dist.origin ? haversine(dist.origin, pin) : null;
+  const nearGreen = !dist.fromTee && dist.middle != null && dist.middle <= 150 * 0.9144;
+  const flagAt = pin ?? middle;
+  const pinMovable = nearGreen || !!myPin;
+  // Kept the same object until something changes, so a GPS update never redraws the flag in the middle of a drag.
+  const pinMark = useMemo(
+    () => (flagAt ? { at: flagAt, hex: pinHex, movable: pinMovable } : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [flagAt?.lat, flagAt?.lng, pinHex, pinMovable],
+  );
+  const target = pin ?? middle;
+  const big = toPin ?? dist.middle;
   // The scorecard length when the club has it: the straight line on the map is shorter on doglegs.
   const length = yards ? yards * 0.9144 : hole.tees[0] && middle ? haversine(hole.tees[0], middle) : null;
-  const measure =
-    tapped && dist.origin ? { toPoint: haversine(dist.origin, tapped), toGreen: middle ? haversine(tapped, middle) : null } : null;
   const hazards = [...dist.hazards].sort((a, b) => a.distance - b.distance);
   // Uphill plays longer, downhill shorter; the club is picked for the distance it plays.
-  const plays = playsLike(dist.middle, dist.origin, middle, heights, wind);
+  // The wind counts more for a high wedge than a low driver, so the club for the shot is picked first.
+  const { plays, club: playClub } = playsLikeWithClub(big, dist.origin, target, heights, wind, bag);
   // A club only when the green can be reached in one shot: "Driver" for 429 yards would mislead.
-  const club = inReach(plays?.metres ?? dist.middle, bag) ? clubFromBag(plays?.metres ?? dist.middle, bag) : null;
+  const club = !noClubs && big != null && inReach(plays?.metres ?? big, bag) ? playClub : null;
   // Playing points for a par 4 or 5: the player's own (dragged on the map, kept on this phone) or worked out from the bag.
   // Anything going wrong here only hides the plan; the rest of the screen is unchanged.
   const teeKey = planKey(slug, hole.hole, hole.tees[0]?.name ?? "tee");
   const [saved, setSaved] = useState<LatLng[] | null>(null);
   useEffect(() => setSaved(readSaved(teeKey)), [teeKey]);
+  // Extra shots for a shorter hitter (+ Shot), kept on this phone for this hole and tee until taken away (− Shot).
+  const xKey = extraKey(slug, hole.hole, hole.tees[0]?.name ?? "tee");
+  const [extra, setExtra] = useState(0);
+  useEffect(() => setExtra(readNumber(xKey, 0, 0, MAX_EXTRA)), [xKey]);
+  // What a lay-up leaves to the green (one setting for all holes, under More).
+  const [approach, setApproach] = useState(DEFAULT_APPROACH);
+  useEffect(() => setApproach(readNumber(APPROACH_KEY, DEFAULT_APPROACH, 20, 220)), []);
   const plan = useMemo<Plan | null>(() => {
     try {
-      return makePlan({ hole, par, origin: dist.origin, fromTee: dist.fromTee, bag, heights, saved, wind });
+      const p = makePlan({ hole, par, origin: dist.origin, fromTee: dist.fromTee, bag, heights, saved, wind, extra, approach });
+      return p && noClubs ? { ...p, shots: p.shots.map((x) => ({ ...x, club: null })) } : p;
     } catch {
       return null;
     }
-  }, [hole, par, dist.origin, dist.fromTee, bag, heights, saved, wind]);
+  }, [hole, par, dist.origin, dist.fromTee, bag, heights, saved, wind, extra, approach, noClubs]);
+  const saveExtra = (n: number) => {
+    writeNumber(xKey, n > 0 ? n : null);
+    setExtra(n);
+  };
+  // + Shot: one more point, the plan worked out again (points the player moved on this hole go back to the app's).
+  const addShot = () => {
+    if (extra >= MAX_EXTRA) return;
+    writeSaved(teeKey, null);
+    setSaved(null);
+    saveExtra(extra + 1);
+  };
+  // − Shot: takes the extra point away (and any points the player added or moved on this hole).
+  const removeShot = () => {
+    writeSaved(teeKey, null);
+    setSaved(null);
+    if (extra > 0) saveExtra(extra - 1);
+  };
+  const canRemove = extra > 0 || !!plan?.custom;
+  // Long-press on the white line: a point there.
+  const addPointAt = (p: LatLng) => {
+    const mid = greenMiddle(hole);
+    if (!dist.origin || !mid) return;
+    const pts = plan?.points ?? [];
+    const q = snapToLine([dist.origin, ...pts, mid], p);
+    if (!q || pts.length >= MAX_POINTS) return;
+    const next = [...pts, q].sort((a, b) => haversine(b, mid) - haversine(a, mid));
+    writeSaved(teeKey, next);
+    setSaved(next);
+  };
+  const changeApproach = (by: number) => {
+    const step = unit === "yd" ? 10 * 0.9144 : 10;
+    const v = Math.max(20, Math.min(220, Math.round((approach + by * step) / step) * step));
+    writeNumber(APPROACH_KEY, v);
+    setApproach(v);
+  };
   // The club for the next shot: to the first playing point when there is a plan, otherwise to the green when in reach.
   const nextClub = plan?.shots[0]?.club ?? club;
   const movePoint = (i: number, p: LatLng) => {
@@ -203,8 +318,6 @@ export default function HoleGps({
     writeSaved(teeKey, null);
     setSaved(null);
   };
-  const playsToPoint = measure && tapped ? playsLike(measure.toPoint, dist.origin, tapped, heights, wind) : null;
-  const clubToPoint = measure && inReach(playsToPoint?.metres ?? measure.toPoint, bag) ? clubFromBag(playsToPoint?.metres ?? measure.toPoint, bag) : null;
   // Optional shot marking: only on the course with live GPS.
   const live = !dist.fromTee && good != null;
   const shots = useShots(slug, memberId, hole, today, live ? good : null);
@@ -213,6 +326,8 @@ export default function HoleGps({
   const next = n < 18 ? n + 1 : 1;
   const mapped = new Set(holes.map((h) => h.hole));
   const [more, setMore] = useState(false);
+  // The Scorecard box under the strip: shown while the group has a card (the score bar says when it does).
+  const hasCard = !!liveCard;
   const [tip, setTip] = useState<"gps" | "wind" | "layers" | null>(null);
   // Map layers the player can turn on and off (kept on this phone): rings round the green, club reach arcs.
   const [layers, setLayers] = useState<Layers>({ rings: true, reach: false });
@@ -282,7 +397,6 @@ export default function HoleGps({
     };
   }, []);
   useEffect(() => {
-    setTapped(null);
     setMore(false);
     setTip(null);
   }, [n]);
@@ -291,40 +405,64 @@ export default function HoleGps({
     ? fix && !good
       ? `GPS signal is weak (±${Math.round(fix.accuracy)} m), so distances are from the ${hole.tees[0]?.name ?? ""} tee for now.`
       : fix
-        ? `You're not at the course, so distances are from the ${hole.tees[0]?.name ?? ""} tee.`
+        ? `You're not on this hole, so distances are from the ${hole.tees[0]?.name ?? ""} tee.`
         : (gpsError ?? "Finding your location… distances are from the tee for now.")
     : `Live GPS ±${Math.round(good!.accuracy)} m`;
   const bars = gpsBars(fix?.accuracy);
   const gpsShort = gpsError?.startsWith("Location is blocked") && !fix ? "Off" : fix ? (fix.accuracy > 20 ? "Weak" : `±${Math.round(fix.accuracy)}m`) : "…";
   const si = scoreSi?.[n - 1] ?? null;
   const showShots = live || shots.marks.length > 0;
-  const reachList = useMemo(() => (layers.reach && dist.origin ? reachClubs(bag, dist.middle) : null), [layers.reach, dist.origin, dist.middle, bag]);
+  // On the tee (within 30 yards of one of this hole's tees, or measuring from the tee): driver and the next four.
+  const onTee = !!dist.origin && (dist.fromTee || hole.tees.some((t) => haversine(t, dist.origin!) <= ON_TEE_METRES));
+  const reachList = useMemo(
+    () => (layers.reach && !noClubs && dist.origin ? reachClubs(bag, dist.back ?? dist.middle, onTee, handicap) : null),
+    [layers.reach, noClubs, dist.origin, dist.back, dist.middle, onTee, bag, handicap],
+  );
+  // Ground height from where the player is (or the tee) to the middle of the green, for the strip on the right.
+  const slope = useMemo(() => {
+    const a = heightAt(heights, dist.origin), b = heightAt(heights, middle);
+    if (a == null || b == null) return null;
+    const v = Math.round(unit === "yd" ? (b - a) / 0.9144 : b - a);
+    if (Math.abs(v) < 1) return { text: "Level", word: "Slope" };
+    return { text: `${v > 0 ? "+" : "−"}${Math.abs(v)}${unit === "yd" ? "yd" : "m"}`, word: v > 0 ? "Uphill" : "Downhill" };
+  }, [heights, dist.origin, middle, unit]);
+  const humidity = wind?.humidity != null && Number.isFinite(wind.humidity) ? Math.round(wind.humidity) : null;
   const hasBar = !!(scorePar && scoreSi);
   // Floating boxes sit above the score bar (and the shot bar when it shows).
-  const above = showShots ? "bottom-[calc(env(safe-area-inset-bottom)+10.5rem)]" : hasBar ? "bottom-[calc(env(safe-area-inset-bottom)+6.25rem)]" : "bottom-[calc(env(safe-area-inset-bottom)+1rem)]";
+  // A round being scored has the taller two-row score bar (players, then Add score).
+  const tall = hasBar && card?.status === "playing";
+  // While scoring, Mark ball sits in the score bar's bottom row, so it adds no height.
+  const above = showShots && !tall
+    ? "bottom-[calc(env(safe-area-inset-bottom)+11rem)]"
+    : hasBar
+      ? tall
+        ? "bottom-[calc(env(safe-area-inset-bottom)+9.75rem)]"
+        : "bottom-[calc(env(safe-area-inset-bottom)+6.75rem)]"
+      : "bottom-[calc(env(safe-area-inset-bottom)+1rem)]";
 
   return (
-    <div className={`fixed inset-0 z-[45] overflow-hidden bg-neutral-900 [--bar-lift:0.75rem] ${showShots ? "hole-shots" : ""}`} data-testid="hole-screen">
+    <div className={`fixed inset-0 z-[45] overflow-hidden bg-neutral-900 [--bar-lift:1.25rem] ${showShots && !tall ? "hole-shots" : ""} ${tall ? "hole-tall" : ""}`} data-testid="hole-screen">
+      {paused && myCard && <PausedScreen slug={slug} groupId={myCard} hole={n} />}
       <HoleMapView
         hole={hole}
         origin={dist.origin}
         player={dist.fromTee ? null : good}
-        tapped={tapped}
-        onTap={setTapped}
         marks={shots.marks}
         tee={shots.marks.length ? shots.tee : null}
         plan={plan}
         onMovePoint={movePoint}
+        onAddPoint={addPointAt}
         unit={unit}
         greenClub={club}
-        toPoint={measure ? { metres: measure.toPoint, club: clubToPoint } : null}
         rings={layers.rings}
         ahead={share && ahead && (ahead.hole === n || ahead.hole === next) ? ahead : null}
         reach={reachList}
+        pin={pinMark}
+        onMovePin={movePin}
       />
 
       {/* Top: leave, hole with previous/next, more. */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-20 px-3 pt-[calc(env(safe-area-inset-top)+0.75rem)]">
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-20 px-3 pt-[calc(env(safe-area-inset-top)+0.75rem)]" data-testid="hole-top">
         <div className="mx-auto flex max-w-2xl items-center gap-2">
           <Link href={`/${slug}`} prefetch={false} aria-label="Leave the hole map" className="float-btn pointer-events-auto" data-testid="hole-exit">
             <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" aria-hidden>
@@ -354,38 +492,47 @@ export default function HoleGps({
               Rough map: can be out by 20 to 30 yards
             </span>
           )}
-          {measure && (
-            <button
-              type="button"
-              className="pointer-events-auto inline-flex min-h-9 items-center gap-1.5 rounded-full bg-white/95 px-3.5 text-sm font-medium shadow-[var(--shadow-raised)]"
-              onClick={() => setTapped(null)}
-              data-testid="measure"
-            >
-              <span className="size-2.5 rounded-full bg-yellow-400" aria-hidden />
-              {formatDistance(measure.toPoint, unit)}
-              {measure.toGreen != null && <span className="text-muted">then {formatDistance(measure.toGreen, unit)}</span>}
-              <span className="ml-1 text-lg leading-none text-muted" aria-label="Clear">×</span>
-            </button>
-          )}
         </div>
       </div>
 
       {/* Left: distances to the green, and what the middle plays like. */}
       <div className={`pointer-events-none absolute left-3 z-20 w-[7.25rem] ${above}`}>
+        {wind && hole.tees[0] && middle && (
+          <div className="relative mb-2">
+            <WindBox wind={wind} from={dist.origin ?? hole.tees[0]} to={middle} onClick={() => setTip(tip === "wind" ? null : "wind")} open={tip === "wind"} />
+            {tip === "wind" && (
+              <p
+                className="pointer-events-auto absolute top-0 left-full z-30 ml-2 w-56 rounded-[var(--radius-control)] bg-neutral-900/90 p-3 text-sm leading-snug text-white shadow-lg"
+                data-testid="wind-info"
+                onClick={() => setTip(null)}
+              >
+                {windText(wind, temp, dist.origin ?? hole.tees[0], middle)}
+              </p>
+            )}
+          </div>
+        )}
         <div className="pointer-events-auto rounded-[var(--radius-card)] bg-white/95 px-2.5 pt-2 pb-2.5 text-center shadow-[var(--shadow-raised)] backdrop-blur-xl" data-testid="green-distances">
           <EdgeRow label="Back" m={dist.back} unit={unit} />
           <div className="my-0.5">
-            <span className="sr-only">Middle</span>
+            <span className="sr-only">{toPin != null && pinWord ? pinWord : "Middle"}</span>
             <span className="num block text-[2.75rem] leading-none font-extrabold tracking-tight text-ink" data-testid="dist-middle">
-              {formatDistance(dist.middle, unit).split(" ")[0]}
+              {formatDistance(big, unit).split(" ")[0]}
             </span>
-            <span className="text-[10px] font-semibold tracking-wider text-brand uppercase">Middle · {unit}</span>
+            {toPin != null && pinWord ? (
+              <span className="inline-flex items-center gap-1 text-[11px] font-bold whitespace-nowrap text-ink uppercase" data-testid="flag-label">
+                {pinHex && <span className="size-2.5 rounded-full ring-1 ring-neutral-400" style={{ background: pinHex }} aria-hidden />}
+                {pinWord}
+              </span>
+            ) : (
+              <span className="text-[10px] font-semibold tracking-wider text-brand uppercase">Middle · {unit}</span>
+            )}
           </div>
           <EdgeRow label="Front" m={dist.front} unit={unit} />
-          {plays && Math.abs(plays.metres - (dist.middle ?? 0)) >= 0.9144 && (
+          {/* Always shown (Nasir's ask): on a still, level, standard day it is simply the middle distance. */}
+          {dist.middle != null && (
             <div className="mt-2 border-t border-line pt-1.5" data-testid="plays-like">
-              <span className="block text-[10px] font-semibold tracking-wider text-muted uppercase">Plays like</span>
-              <span className="num text-[1.375rem] leading-tight font-bold text-ink">{formatDistance(plays.metres, unit).split(" ")[0]}</span>
+              <span className="block text-[10px] font-semibold tracking-wider text-brand uppercase">Plays like</span>
+              <span className="num text-[1.375rem] leading-tight font-bold text-brand">{formatDistance(plays?.metres ?? big, unit).split(" ")[0]}</span>
             </div>
           )}
           {nextClub && <NextClub club={nextClub} />}
@@ -393,11 +540,8 @@ export default function HoleGps({
       </div>
 
       {/* Right: a slim strip of controls. */}
-      <div className="pointer-events-none absolute top-1/2 right-3 z-20 -translate-y-1/2">
+      <div className="pointer-events-none absolute top-[46%] right-3 z-20 -translate-y-1/2">
         <div className="pointer-events-auto flex w-[3.75rem] flex-col items-stretch divide-y divide-line/80 overflow-hidden rounded-full bg-white/95 py-1.5 shadow-[var(--shadow-raised)] backdrop-blur-xl" data-testid="rail">
-          {wind && hole.tees[0] && middle && (
-            <WindItem wind={wind} from={hole.tees[0]} to={middle} onClick={() => setTip(tip === "wind" ? null : "wind")} open={tip === "wind"} />
-          )}
           <button type="button" className="rail-item" onClick={() => setTip(tip === "gps" ? null : "gps")} aria-expanded={tip === "gps"} aria-label={`GPS ${bars} of 4. ${status}`} data-testid="gps-badge">
             <svg viewBox="0 0 24 24" className={`size-6 ${bars >= 3 ? "text-green-600" : bars === 2 ? "text-amber-500" : "text-red-500"}`} fill="currentColor" aria-hidden>
               {[0, 1, 2, 3].map((i) => (
@@ -406,6 +550,24 @@ export default function HoleGps({
             </svg>
             <span className="num">{gpsShort}</span>
           </button>
+          {slope && (
+            <div className="rail-item" data-testid="slope" aria-label={`${slope.word} ${slope.text}`}>
+              <b className="num text-base leading-none text-ink">{slope.text}</b>
+              <span>{slope.word}</span>
+            </div>
+          )}
+          {humidity != null && (
+            <div className="rail-item" data-testid="humidity" aria-label={`Humidity ${humidity}%`}>
+              <b className="num text-base leading-none text-ink">{humidity}%</b>
+              <span>Humidity</span>
+            </div>
+          )}
+          {temp != null && (
+            <div className="rail-item" data-testid="temp" aria-label={`Temperature ${temp}°C`}>
+              <b className="num text-base leading-none text-ink">{temp}°</b>
+              <span>Temp</span>
+            </div>
+          )}
           <button type="button" className="rail-item" onClick={() => setTip(tip === "layers" ? null : "layers")} aria-expanded={tip === "layers"} aria-label="Map rings and club reach" data-testid="layers">
             <svg viewBox="0 0 24 24" className={`size-6 ${layers.rings || layers.reach ? "text-brand" : ""}`} fill="none" stroke="currentColor" strokeWidth={1.8} aria-hidden>
               <circle cx="12" cy="12" r="3" />
@@ -413,6 +575,18 @@ export default function HoleGps({
             </svg>
             <span>Rings</span>
           </button>
+          {par != null && extra < MAX_EXTRA && (
+            <button type="button" className="rail-item" onClick={addShot} aria-label="Add a shot to the plan" data-testid="add-shot">
+              <b className="text-xl leading-none text-ink">+</b>
+              <span>Shot</span>
+            </button>
+          )}
+          {canRemove && (
+            <button type="button" className="rail-item" onClick={removeShot} aria-label="Take the extra shot away" data-testid="remove-shot">
+              <b className="text-xl leading-none text-ink">−</b>
+              <span>Shot</span>
+            </button>
+          )}
           <button type="button" className="rail-item" aria-label="Plan, hazards and settings" onClick={() => setMore(true)} data-testid="hole-more">
             <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden>
               <path d="M5 7h14M5 12h14M5 17h9" />
@@ -420,10 +594,27 @@ export default function HoleGps({
             <span>More</span>
           </button>
         </div>
-        {tip && (
+        {hasBar && hasCard && (
+          <button
+            type="button"
+            onClick={() => window.dispatchEvent(new Event(OPEN_CARD_EVENT))}
+            className="pointer-events-auto mt-2.5 flex w-[3.75rem] flex-col items-center gap-0.5 rounded-[1.25rem] bg-brand py-2.5 text-white shadow-[var(--shadow-raised)] active:bg-brand-dark"
+            aria-label="Open the scorecard"
+            data-testid="strip-scorecard"
+          >
+            <svg viewBox="0 0 24 24" className="size-7" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <rect x="3.5" y="4" width="17" height="16" rx="2.5" />
+              <path d="M3.5 9h17M3.5 14.5h17M9 4v16M14.5 4v16" />
+            </svg>
+            <span className="text-[10px] leading-tight font-bold">Score
+              <br />
+              card</span>
+          </button>
+        )}
+        {tip && tip !== "wind" && (
           <p
             className="pointer-events-auto absolute top-1/2 right-full mr-2 w-56 -translate-y-1/2 rounded-[var(--radius-control)] bg-neutral-900/90 p-3 text-sm leading-snug text-white shadow-lg"
-            data-testid={tip === "gps" ? "gps-status" : tip === "wind" ? "wind-info" : "layers-panel"}
+            data-testid={tip === "gps" ? "gps-status" : "layers-panel"}
             onClick={() => tip !== "layers" && setTip(null)}
           >
             {tip === "gps" ? (
@@ -431,28 +622,57 @@ export default function HoleGps({
                 {fix ? `Signal ${["very weak", "weak", "fair", "good", "strong"][bars]} (±${Math.round(fix.accuracy)} m). ` : ""}
                 {status}
               </>
-            ) : tip === "wind" ? (
-              wind && hole.tees[0] && middle ? windText(wind, temp, hole.tees[0], middle) : ""
             ) : (
               <span className="block space-y-1">
                 <LayerSwitch on={layers.rings} onChange={() => toggleLayer("rings")} label={`${unit === "yd" ? "50, 100 and 150 yd" : "50, 100 and 150 m"} from the green`} />
-                <LayerSwitch on={layers.reach} onChange={() => toggleLayer("reach")} label="How far my clubs go from here (Dr, 3W, 5i, PW…)" />
+                {!noClubs && (
+                  <LayerSwitch on={layers.reach} onChange={() => toggleLayer("reach")} label="How far my clubs go from here (Dr, 3W, 5i, PW…)" />
+                )}
               </span>
             )}
           </p>
         )}
       </div>
-      {showShots && (
-        <div className="absolute inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+5.5rem)] z-20">
+      {showShots && !tall && (
+        <div className="absolute inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+6rem)] z-20">
           <div className="mx-auto max-w-2xl overflow-hidden rounded-[var(--radius-card)] shadow-[var(--shadow-raised)]">
             <ShotBar shots={shots} bag={bag} unit={unit} here={live ? good : null} />
+          </div>
+        </div>
+      )}
+      {showShots && tall && (
+        <div className="absolute inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+9.25rem)] z-20">
+          <div className="mx-auto max-w-2xl overflow-hidden rounded-full shadow-[var(--shadow-raised)]">
+            <ShotClubs shots={shots} bag={bag} here={live ? good : null} />
           </div>
         </div>
       )}
 
       {more && (
         <MoreSheet title={`Hole ${n}`} onClose={() => setMore(false)}>
+          {myCard && (
+            <div className="mb-4">
+              <PauseExit slug={slug} groupId={myCard} onPause={() => setMore(false)} />
+            </div>
+          )}
           {plan && <PlanCard plan={plan} unit={unit} onReset={resetPlan} />}
+          <div className="mt-3 flex items-center justify-between gap-3 text-sm" data-testid="approach">
+            <span>
+              Extra shots leave
+              <span className="block text-xs text-muted">+ Shot adds one, − Shot takes it away; long-press the line to add one there</span>
+            </span>
+            <span className="flex shrink-0 items-center gap-1">
+              <button type="button" className="btn-ghost btn-sm size-10 text-lg" onClick={() => changeApproach(-1)} aria-label="Shorter">−</button>
+              <strong className="num w-16 text-center text-lg">{formatDistance(approach, unit)}</strong>
+              <button type="button" className="btn-ghost btn-sm size-10 text-lg" onClick={() => changeApproach(1)} aria-label="Longer">+</button>
+            </span>
+          </div>
+          {myPin && (
+            <div className="mt-3 flex items-center justify-between text-sm" data-testid="pin-moved">
+              <span>You moved the pin on this hole</span>
+              <button type="button" className="btn-ghost btn-sm -mr-2" onClick={() => movePin(null)}>Reset</button>
+            </div>
+          )}
           {hazards.length > 0 && (
             <section className="mt-4" data-testid="hazards">
               <h2 className="eyebrow text-muted">Hazards</h2>
@@ -474,11 +694,10 @@ export default function HoleGps({
           )}
           {plays && (
             <p className="mt-4 text-sm text-muted">
-              To the middle it plays like <strong className="text-ink">{formatDistance(plays.metres, unit)}</strong>
+              To the {toPin != null ? "flag" : "middle"} it plays like <strong className="text-ink">{formatDistance(plays.metres, unit)}</strong>
               {playsParts(plays, unit) && <> ({playsParts(plays, unit)})</>}.
             </p>
           )}
-          <p className="mt-2 text-sm text-muted">Tap anywhere on the map to measure to that spot.</p>
           <p className="mt-2 flex items-start gap-1.5 text-sm text-muted">
             <span className={`mt-1.5 size-2 shrink-0 rounded-full ${dist.fromTee ? "bg-amber-400" : "bg-green-500"}`} aria-hidden />
             {status}
@@ -555,7 +774,7 @@ export default function HoleGps({
         </MoreSheet>
       )}
 
-      {hasBar && <ScoreBar slug={slug} memberId={memberId} hole={n} par={scorePar!} si={scoreSi!} initial={card} hcps={hcps} hcpNote={hcpNote} onHole={goTo} />}
+      {hasBar && <ScoreBar slug={slug} memberId={memberId} hole={n} par={scorePar!} si={scoreSi!} initial={card} hcps={hcps} hcpNote={hcpNote} onHole={goTo} stripCard extra={showShots && tall ? <ShotButton shots={shots} unit={unit} here={live ? good : null} /> : null} />}
     </div>
   );
 }
@@ -604,8 +823,8 @@ function EdgeRow({ label, m, unit }: { label: "Front" | "Back"; m: number | null
 }
 
 /** A label on the map: a distance, with the club under it. Sits on the line of play. */
-function pill(L: L, text: string, sub: string | null, tone: "plan" | "measure" | "next") {
-  const border = tone === "measure" ? "#facc15" : "#fff";
+function pill(L: L, text: string, sub: string | null, tone: "plan" | "next") {
+  const border = "#fff";
   // The next shot: the club comes first, big, with the distance smaller under it, so the pick reads at a glance.
   if (tone === "next" && sub) {
     const html = `<div class="map-pill" style="position:absolute;left:0;top:0;transform:translate(-50%,-50%);white-space:nowrap;text-align:center;background:rgba(10,14,12,.9);color:#fff;border:2px solid #fde68a;border-radius:16px;padding:4px 12px 5px;box-shadow:0 2px 8px rgba(0,0,0,.45);font:800 22px/1.1 system-ui">${esc(sub)}<div style="font:700 14px/1.2 system-ui;color:#fde68a;font-variant-numeric:tabular-nums">${esc(text)}</div></div>`;
@@ -636,48 +855,61 @@ function HoleMapView({
   hole,
   origin,
   player,
-  tapped,
-  onTap,
   marks,
   tee,
   plan,
   onMovePoint,
+  onAddPoint,
+  onMovePin,
   unit,
   greenClub,
-  toPoint,
   rings = false,
   reach = null,
   ahead = null,
+  pin = null,
 }: {
   hole: HoleMap;
   origin: LatLng | null;
   player: Fix | null;
-  tapped: LatLng | null;
-  onTap: (p: LatLng) => void;
   marks: Mark[];
   tee: LatLng | null;
   plan: Plan | null;
   onMovePoint: (i: number, p: LatLng) => void;
+  onAddPoint: (p: LatLng) => void;
+  onMovePin: (p: LatLng) => void;
   unit: Unit;
   /** Club for the whole distance to the green (par 3s, or no plan). */
   greenClub: string | null;
-  toPoint: { metres: number; club: string | null } | null;
   /** 100 and 150 (yards or metres) round the middle of the green. */
   rings?: boolean;
   /** Clubs to draw as arcs from where the player stands. */
   reach?: { name: string; metres: number; spread: number }[] | null;
   /** The group ahead: an unnamed dot with how far away it is. */
   ahead?: (LatLng & { hole: number; metres: number }) | null;
+  /** The flag on the green: today's (desk or player), or the middle. Draggable when the player is near the green. */
+  pin?: { at: LatLng; hex: string | null; movable: boolean } | null;
 }) {
   const moveRef = useRef(onMovePoint);
   moveRef.current = onMovePoint;
+  const addRef = useRef(onAddPoint);
+  addRef.current = onAddPoint;
+  const pinRef = useRef(onMovePin);
+  pinRef.current = onMovePin;
+  // While a point or the flag is being dragged, nothing under the finger is redrawn (a GPS update would otherwise
+  // rebuild the marker mid-drag and it would stick); layers that should have gone are removed when the drag ends.
+  const dragging = useRef(false);
+  const stale = useRef<Leaflet.LayerGroup[]>([]);
+  // Bumped when a drag ends, so anything skipped during it is drawn again.
+  const [dragTick, setDragTick] = useState(0);
+  const dropStale = () => {
+    stale.current.forEach((l) => l.remove());
+    stale.current = [];
+  };
   const el = useRef<HTMLDivElement>(null);
   const start = greenMiddle(hole) ?? hole.tees[0] ?? { lat: 0, lng: 0 };
   const ready = useLeafletMap(el, start, 17, { rotate: true });
   const fixed = useRef<Leaflet.LayerGroup | null>(null);
   const live = useRef<Leaflet.LayerGroup | null>(null);
-  const tapRef = useRef(onTap);
-  tapRef.current = onTap;
 
   // The hole itself: drawn once.
   useEffect(() => {
@@ -696,7 +928,11 @@ function HoleMapView({
       const p = hole.green[k];
       if (p) L.marker(ll(p), { icon: dot(L, GREEN_COLOUR, "", 12), keyboard: false }).bindTooltip(`Green ${k}`).addTo(g);
     }
-    if (mid) L.marker(ll(mid), { icon: dot(L, GREEN_COLOUR, "⚑", 26), keyboard: false, zIndexOffset: 400 }).bindTooltip("Middle of green").addTo(g);
+    if (mid) L.marker(ll(mid), { icon: dot(L, GREEN_COLOUR, "", 12), keyboard: false }).bindTooltip("Middle of green").addTo(g);
+    // Long-press (or right-click) on the white line adds a playing point there.
+    map.on("contextmenu", (e: Leaflet.LeafletMouseEvent) => {
+      if (!dragging.current) addRef.current({ lat: e.latlng.lat, lng: e.latlng.lng });
+    });
     for (const z of hole.hazards)
       L.marker(ll(z), { icon: dot(L, HAZARD_COLOURS[z.type], "", 14), keyboard: false }).bindTooltip(esc(z.label)).addTo(g);
     // Tee at the bottom, green at the top, like a yardage book; the hole fills the screen between the bars.
@@ -706,15 +942,14 @@ function HoleMapView({
       if (hole.tees[0] && mid) pointUp(map, bearing(hole.tees[0], mid));
       if (b) map.fitBounds([ll(b[0]), ll(b[1])], { paddingTopLeft: [40, 120], paddingBottomRight: [40, 110], maxZoom: 18.5, animate: false });
     } catch {}
-    map.on("click", (e: Leaflet.LeafletMouseEvent) => tapRef.current({ lat: e.latlng.lat, lng: e.latlng.lng }));
     return () => {
       g.remove();
       live.current?.remove();
-      map.off("click");
+      map.off("contextmenu");
     };
   }, [ready, hole]);
 
-  // The player, marked shots and the measuring line: redrawn as they change.
+  // The player and marked shots: redrawn as they change.
   useEffect(() => {
     if (!ready || !live.current) return;
     const { L } = ready;
@@ -730,39 +965,58 @@ function HoleMapView({
       if (path.length > 1) L.polyline(path, { color: "#fff", weight: 2, opacity: 0.9 }).addTo(g);
       marks.forEach((m, i) => L.marker(ll(m.at), { icon: dot(L, "#fff", String(i + 1), 16, "#111"), keyboard: false }).addTo(g));
     }
-    const mid = greenMiddle(hole);
-    if (tapped) {
-      const line = [origin, tapped, mid].filter(Boolean).map((p) => ll(p!));
-      L.polyline(line, { color: "#facc15", weight: 3 }).addTo(g);
-      L.marker(ll(tapped), { icon: dot(L, "#facc15", "", 16), keyboard: false, zIndexOffset: 700 }).addTo(g);
-      const opts = { keyboard: false, interactive: false, zIndexOffset: 800 };
-      if (origin && toPoint) L.marker(ll(halfway(origin, tapped)), { ...opts, icon: pill(L, num(toPoint.metres, unit), toPoint.club, toPoint.club ? "next" : "measure") }).addTo(g);
-      if (mid) L.marker(ll(halfway(tapped, mid)), { ...opts, icon: pill(L, num(haversine(tapped, mid), unit), null, "measure") }).addTo(g);
+  }, [ready, player, hole, marks, tee]);
+
+  // The flag: big enough to grab with a thumb when it can be moved (near the green).
+  useEffect(() => {
+    if (!ready || !pin || dragging.current) return;
+    const { L, map } = ready;
+    dropStale();
+    const g = L.layerGroup().addTo(map);
+    const f = L.marker(ll(pin.at), {
+      icon: dot(L, pin.hex ?? GREEN_COLOUR, "⚑", pin.movable ? 34 : 26, pin.hex ? "#111" : "#fff"),
+      keyboard: false,
+      draggable: pin.movable,
+      zIndexOffset: 900,
+    }).addTo(g);
+    if (pin.movable) {
+      f.on("dragstart", () => (dragging.current = true));
+      f.on("dragend", () => {
+        dragging.current = false;
+        setDragTick((t) => t + 1);
+        const q = f.getLatLng();
+        pinRef.current({ lat: q.lat, lng: q.lng });
+      });
     }
-  }, [ready, player, tapped, origin, hole, marks, tee, toPoint, unit]);
+    return () => {
+      if (dragging.current) stale.current.push(g);
+      else g.remove();
+    };
+  }, [ready, pin, dragTick]);
 
   // Line of play from the player (or tee) to the green, through any playing points (drag one to move it),
   // with each shot's distance and club on the line.
   const planLayer = useRef<Leaflet.LayerGroup | null>(null);
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || dragging.current) return;
     const { L, map } = ready;
+    dropStale();
     const g = L.layerGroup().addTo(map);
     planLayer.current = g;
     try {
-      const mid = greenMiddle(hole);
+      // The line ends at the flag when it has been placed (desk or player), else the middle of the green.
+      const mid = pin?.at ?? greenMiddle(hole);
       if (origin && mid) {
         const points = plan?.points ?? [];
         const path = [origin, ...points, mid];
-        L.polyline(path.map(ll), { color: "#fff", weight: 2.5, opacity: tapped ? 0.45 : 0.9, interactive: false }).addTo(g);
-        // Labels only when not measuring, so the two never sit on top of each other.
-        if (!tapped) {
+        const whiteLine = L.polyline(path.map(ll), { color: "#fff", weight: 2.5, opacity: 0.9, interactive: false }).addTo(g);
+        {
           const shots = plan?.shots ?? [{ metres: haversine(origin, mid), club: greenClub }];
           shots.forEach((s, i) => {
             if (!path[i + 1]) return;
             // The next shot's club is shown big in the distance box with plays-like; its line label keeps the distance.
             L.marker(ll(halfway(path[i], path[i + 1])), {
-              icon: pill(L, num(s.metres, unit), i === 0 ? null : s.club, "plan"),
+              icon: pill(L, num(i === path.length - 2 ? haversine(path[i], path[i + 1]) : s.metres, unit), i === 0 ? null : s.club, "plan"),
               keyboard: false,
               interactive: false,
               zIndexOffset: 300,
@@ -776,7 +1030,17 @@ function HoleMapView({
             keyboard: false,
             zIndexOffset: 500,
           }).addTo(g);
+          m.on("dragstart", () => (dragging.current = true));
+          // The white line and the club arcs follow the point while it moves.
+          m.on("drag", () => {
+            const q = m.getLatLng();
+            path[i + 1] = { lat: q.lat, lng: q.lng };
+            whiteLine.setLatLngs(path.map(ll));
+            map.fire("teeslot:pointdrag", { i, at: path[i + 1] });
+          });
           m.on("dragend", () => {
+            dragging.current = false;
+            setDragTick((t) => t + 1);
             const q = m.getLatLng();
             moveRef.current(i, { lat: q.lat, lng: q.lng });
           });
@@ -786,9 +1050,10 @@ function HoleMapView({
       g.clearLayers(); // never let the plan break the map
     }
     return () => {
-      g.remove();
+      if (dragging.current) stale.current.push(g);
+      else g.remove();
     };
-  }, [ready, plan, origin, hole, tapped, unit, greenClub]);
+  }, [ready, plan, origin, hole, unit, greenClub, pin, dragTick]);
 
   // Rings round the green and club reach arcs, each behind its own switch. Never let them break the map.
   useEffect(() => {
@@ -813,20 +1078,12 @@ function HoleMapView({
         }
       }
       if (reach?.length && origin && mid) {
-        const b = bearing(origin, mid);
-        // Each arc only as wide as that club's shots spread (widest for the driver, narrowest for the wedges), so
-        // together they form a cone from where the player stands.
+        // Each arc sits across the white line where that club would land (the line runs from the player or tee
+        // through the playing points to the flag), as wide as that club's shots spread: plain curved lines, widest
+        // for the driver. The names stand in one column on the left, each level with its arc, big enough to read
+        // without glasses. An arc that doesn't fit on the screen, or whose name has no room, waits for a zoom.
+        const line: LatLng[] = [origin, ...(plan?.points ?? []), pin?.at ?? mid];
         const half = (c: { metres: number; spread: number }) => (Math.atan2(c.spread, c.metres) * 180) / Math.PI;
-        reach.forEach((c) => {
-          const h = half(c);
-          const arc: [number, number][] = [];
-          for (let i = 0; i <= 16; i++) arc.push(ll(offset(origin, b - h + (2 * h * i) / 16, c.metres)));
-          L.polyline(arc, { color: "#111", weight: 6, opacity: 0.35, interactive: false }).addTo(g);
-          L.polyline(arc, { color: "#fde68a", weight: 3, opacity: 0.95, interactive: false }).addTo(g);
-        });
-        // A big club name (Dr, 3W, 5i) just past one end of each arc, alternating sides so neighbours never overlap.
-        // Placed by screen position, again after every pan or zoom, clear of the floating boxes, the strip, the shot
-        // labels on the line of play and each other.
         const tags = L.layerGroup().addTo(g);
         type Box = { x0: number; y0: number; x1: number; y1: number };
         const hits = (a: Box, b: Box) => a.x0 < b.x1 + 4 && b.x0 < a.x1 + 4 && a.y0 < b.y1 + 4 && b.y0 < a.y1 + 4;
@@ -835,28 +1092,76 @@ function HoleMapView({
             tags.clearLayers();
             const size = map.getSize();
             const box = map.getContainer().getBoundingClientRect();
-            const screen = document.querySelectorAll('[data-testid="green-distances"], [data-testid="rail"], .map-pill');
+            const screen = document.querySelectorAll('[data-testid="green-distances"], [data-testid="rail"], [data-testid="wind"], [data-testid="strip-scorecard"], .map-pill');
             const taken: Box[] = Array.from(screen).map((e) => {
               const r = e.getBoundingClientRect();
               return { x0: r.left - box.left, y0: r.top - box.top, x1: r.right - box.left, y1: r.bottom - box.top };
             });
-            reach.forEach((c, i) => {
-              const h = half(c) + 1;
-              const name = clubShort(c.name);
-              const w = 28 + 12 * name.length; // about the pill's width on screen
-              const at = (side: "left" | "right") => {
-                const q = offset(origin, side === "left" ? b - h : b + h, c.metres);
-                const pt = map.latLngToContainerPoint(ll(q));
-                const x0 = side === "left" ? pt.x - 4 - w : pt.x + 4;
-                return { q, side, box: { x0, x1: x0 + w, y0: pt.y - 15, y1: pt.y + 15 } };
-              };
-              const bad = (o: ReturnType<typeof at>) =>
-                taken.filter((t) => hits(o.box, t)).length + (o.box.x0 < 6 || o.box.x1 > size.x - 6 || o.box.y0 < 125 ? 5 : 0);
-              const first = at(i % 2 ? "right" : "left");
-              const other = at(i % 2 ? "left" : "right");
-              const pick = bad(first) <= bad(other) ? first : other;
-              taken.push(pick.box);
-              L.marker(ll(pick.q), { icon: clubTag(L, name, pick.side), interactive: false, keyboard: false, zIndexOffset: 200 }).addTo(tags);
+            // Below the hole bar and its chips (pace, rough map), however many show.
+            const topEl = document.querySelector('[data-testid="hole-top"]');
+            const top = topEl ? topEl.getBoundingClientRect().bottom - box.top + 4 : 125;
+            const inView = (p: Leaflet.Point) => p.x > 4 && p.x < size.x - 4 && p.y > top && p.y < size.y - 4;
+            const arcs = reach
+              .map((c) => {
+                const at = arcCentre(line, c.metres);
+                if (!at) return null;
+                const b = bearing(origin, at);
+                const h = half(c);
+                const pts: LatLng[] = [];
+                for (let i = 0; i <= 16; i++) pts.push(offset(origin, b - h + (2 * h * i) / 16, c.metres));
+                const px = pts.map((p) => map.latLngToContainerPoint(ll(p)));
+                if (!inView(map.latLngToContainerPoint(ll(at)))) return null;
+                const left = px.reduce((m, p) => (p.x < m.x ? p : m), px[0]);
+                const rightEnd = px.reduce((m, p) => (p.x > m.x ? p : m), px[0]);
+                return { c, pts, left, right: rightEnd };
+              })
+              .filter((a): a is NonNullable<typeof a> => !!a);
+            if (!arcs.length) return;
+            // One column: every name's right edge lines up just left of the leftmost arc end (or from the screen edge
+            // when that is too far left).
+            const wide = (name: string) => 26 + 11 * name.length;
+            const maxW = Math.max(...arcs.map((a) => wide(clubShort(a.c.name))));
+            let right = Math.max(8 + maxW, Math.min(...arcs.map((a) => a.left.x)) - 10);
+            // Level with its arc where there is room; where arcs sit close together (a long hole seen whole) the
+            // names spread out just enough to stay apart, each joined to its arc by a thin line.
+            const rows = [...arcs].sort((a, b) => a.left.y - b.left.y).map((a) => ({ ...a, y: (a.left.y + a.right.y) / 2 }));
+            rows.forEach((r, i) => i && (r.y = Math.max(r.y, rows[i - 1].y + 34)));
+            const lift = rows.reduce((t, r, i) => t + (r.y - (rows[i].left.y + rows[i].right.y) / 2), 0) / rows.length;
+            rows.forEach((r) => (r.y -= lift));
+            // The boxes down the left (wind, distances): when a name would sit on one, the whole column moves just
+            // right of it, so the names stay in one line.
+            // When a name would sit on one of the boxes down the left (wind, distances), the column goes to the right
+            // of the arcs instead if there is room there, else just right of that box, so the names stay in one line.
+            const clash = (x0: number, x1: number) =>
+              taken.some((t) => rows.some((r) => r.y + 14 > t.y0 - 4 && r.y - 14 < t.y1 + 4 && x0 < t.x1 + 4 && t.x0 < x1 + 4));
+            let side: "left" | "right" = "left";
+            if (clash(right - maxW, right)) {
+              const x0 = Math.max(...arcs.map((a) => a.right.x)) + 10;
+              if (x0 + maxW < size.x - 4 && !clash(x0, x0 + maxW)) {
+                side = "right";
+                right = x0;
+              } else {
+                for (const t of taken.filter((t) => t.x0 < size.x / 3)) {
+                  if (rows.some((r) => r.y + 14 > t.y0 - 4 && r.y - 14 < t.y1 + 4) && right - maxW < t.x1 + 6) right = t.x1 + 6 + maxW;
+                }
+              }
+            }
+            rows.forEach((a) => {
+              const name = clubShort(a.c.name);
+              const w = wide(name);
+              const y = a.y;
+              const b: Box = side === "left" ? { x0: right - w, x1: right, y0: y - 14, y1: y + 14 } : { x0: right, x1: right + w, y0: y - 14, y1: y + 14 };
+              const end = side === "left" ? a.left : a.right;
+              if (b.y0 < top || b.y1 > size.y - 4 || taken.some((t) => hits(b, t))) return;
+              taken.push(b);
+              const arc = a.pts.map(ll);
+              L.polyline(arc, { color: "#111", weight: 6, opacity: 0.35, interactive: false }).addTo(tags);
+              L.polyline(arc, { color: "#fde68a", weight: 3, opacity: 0.95, interactive: false }).addTo(tags);
+              if (Math.abs(y - end.y) > 4 || Math.abs(end.x - right) > 14) {
+                const lead = [L.point(side === "left" ? right + 2 : right - 2, y), end].map((q) => map.containerPointToLatLng(q));
+                L.polyline(lead, { color: "#fde68a", weight: 1.5, opacity: 0.8, interactive: false }).addTo(tags);
+              }
+              L.marker(map.containerPointToLatLng(L.point(right, y)), { icon: clubTag(L, name, side), interactive: false, keyboard: false, zIndexOffset: 200 }).addTo(tags);
             });
           } catch {
             tags.clearLayers();
@@ -864,7 +1169,17 @@ function HoleMapView({
         };
         place();
         map.on("moveend", place);
-        cleanups.push(() => map.off("moveend", place));
+        // While a playing point is dragged, the arcs follow the line under the finger.
+        const follow = (e: Leaflet.LeafletEvent) => {
+          const { i, at } = e as unknown as { i: number; at: LatLng };
+          if (line[i + 1]) line[i + 1] = at;
+          place();
+        };
+        map.on("teeslot:pointdrag", follow);
+        cleanups.push(() => {
+          map.off("moveend", place);
+          map.off("teeslot:pointdrag", follow);
+        });
       }
     } catch {
       g.clearLayers();
@@ -873,7 +1188,7 @@ function HoleMapView({
       cleanups.forEach((f) => f());
       g.remove();
     };
-  }, [ready, hole, origin, rings, reach, unit]);
+  }, [ready, hole, origin, rings, reach, unit, plan, pin, dragTick]);
 
   // The group ahead, as an unnamed purple dot with its distance (and hole, when it is on the next one).
   useEffect(() => {
@@ -971,41 +1286,50 @@ function MoreSheet({ title, onClose, children }: { title: string; onClose: () =>
 }
 
 /**
- * Forecast wind for the area, drawn for this hole as the map shows it (tee at the bottom, green at the top):
- * the arrow points the way the wind blows. Speed is rounded to 5 km/h; it is a forecast, not a reading on the course.
+ * The wind felt on this hole, drawn as the map shows it (tee at the bottom, green at the top): the arrow points the
+ * way the wind blows. Steady wind in mph is the big number; gusts show small, only when strong. Never "Calm".
  */
-function WindItem({ wind, from, to, onClick, open }: { wind: Wind; from: LatLng; to: LatLng; onClick: () => void; open: boolean }) {
+function WindBox({ wind, from, to, onClick, open }: { wind: Wind; from: LatLng; to: LatLng; onClick: () => void; open: boolean }) {
   const turn = (wind.fromDeg + 180 - bearing(from, to) + 360) % 360;
-  const kmh = Math.round(wind.kmh / 5) * 5;
-  const calm = windWord(wind, from, to) === "Calm";
+  const speed = mph(wind.kmh);
+  const gust = strongGustMph(wind.kmh, wind.gustKmh);
+  const word = windWord(wind, from, to);
   return (
-    <button type="button" className="rail-item" onClick={onClick} aria-expanded={open} aria-label={`Wind ${calm ? "calm" : `${kmh} km/h, ${windWord(wind, from, to)}`}`} data-testid="wind">
-      <span className="flex size-10 items-center justify-center rounded-full bg-brand text-white" aria-hidden>
-        {calm ? (
-          <span className="text-[11px] font-bold">Calm</span>
-        ) : (
-          <svg viewBox="0 0 24 24" className="size-7" style={{ transform: `rotate(${turn}deg)` }} fill="none" stroke="currentColor" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round">
-            <path d="M12 20V4M6 10l6-6 6 6" />
-          </svg>
+    <button
+      type="button"
+      onClick={onClick}
+      aria-expanded={open}
+      aria-label={`Wind ${speed} mph, ${word}${gust ? `, gusts ${gust} mph` : ""}`}
+      className="pointer-events-auto flex w-full items-center gap-2 rounded-[var(--radius-card)] bg-white/95 px-2 py-2 text-left shadow-[var(--shadow-raised)] backdrop-blur-xl"
+      data-testid="wind"
+    >
+      <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-brand text-white" aria-hidden>
+        <svg viewBox="0 0 24 24" className="size-7" style={{ transform: `rotate(${turn}deg)` }} fill="none" stroke="currentColor" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round">
+          <path d="M12 20V4M6 10l6-6 6 6" />
+        </svg>
+      </span>
+      <span className="min-w-0 leading-none">
+        <span className="block whitespace-nowrap">
+          <b className="num text-2xl text-ink" data-testid="wind-speed">{speed}</b>
+          <span className="text-sm font-semibold text-muted"> mph</span>
+        </span>
+        <span className="mt-1 block text-xs leading-tight font-semibold text-muted" data-testid="wind-word">{word}</span>
+        {gust && (
+          <span className="num mt-0.5 block text-[11px] font-semibold text-amber-700" data-testid="wind-gust">
+            Gusts {gust}
+          </span>
         )}
       </span>
-      {!calm && (
-        <span className="num leading-none">
-          <b className="text-sm text-ink">{kmh}</b>
-          <span className="block text-[9px]">km/h</span>
-        </span>
-      )}
     </button>
   );
 }
 
-/** The wind in words, for the tip next to the strip: "Wind 10 km/h, from the left. 25°C." */
+/** The wind in words, for the tip next to the strip: "Wind 6 mph, left to right. 25°C." */
 function windText(wind: Wind, temp: number | null, from: LatLng, to: LatLng): string {
   const word = windWord(wind, from, to);
-  const kmh = Math.round(wind.kmh / 5) * 5;
-  const said = word.replace("Into", "into you").replace("Helping", "behind you").replace("From the", "from the");
-  const how = word === "Calm" ? "Calm, almost no wind." : `Wind ${kmh} km/h, ${said}.`;
-  return `${how}${temp != null ? ` ${temp}°C.` : ""} Forecast for the course; the arrow shows where it blows on this hole.`;
+  const said = word === "Into you" ? "into you" : word === "Helping" ? "behind you" : word.toLowerCase();
+  const gust = strongGustMph(wind.kmh, wind.gustKmh);
+  return `Wind ${mph(wind.kmh)} mph, ${said}.${gust ? ` Gusts up to ${gust} mph.` : ""}${temp != null ? ` ${temp}°C.` : ""} The wind you feel on this hole; the arrow shows where it blows.`;
 }
 
 /** What made up a plays-like number, in the player's unit: "wind +11, downhill −16". */
@@ -1052,8 +1376,8 @@ function tag(L: L, text: string, colour: string, align: "centre" | "right" | "le
  * A big, bold club name (Dr, 3W, 5i) in white on a dark pill, for the end of a reach arc: readable at arm's length
  * without glasses. "left" puts the pill to the left of the arc's end, "right" to its right.
  */
-function clubTag(L: L, text: string, side: "left" | "right") {
-  const x = side === "left" ? "calc(-100% - 4px)" : "4px";
+function clubTag(L: L, text: string, side: "left" | "right" | "center") {
+  const x = side === "left" ? "calc(-100% - 4px)" : side === "center" ? "-50%" : "4px";
   const html = `<div style="position:absolute;left:0;top:0;transform:translate(${x},-50%);white-space:nowrap;background:rgba(10,14,12,.9);color:#fff;border:2px solid #fde68a;border-radius:999px;padding:2px 9px;box-shadow:0 2px 6px rgba(0,0,0,.45);font:800 19px/1.15 system-ui">${esc(text)}</div>`;
   return L.divIcon({ className: "", iconSize: [0, 0], iconAnchor: [0, 0], html });
 }
