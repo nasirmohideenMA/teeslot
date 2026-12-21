@@ -104,7 +104,8 @@ export default async function HolePage({ params }: { params: Promise<{ club: str
       scorePar={tee?.par ?? null}
       scoreSi={tee?.stroke_index ?? null}
       bag={bag}
-      noClubs={!!member.play_guest}
+      noClubs={!!member.play_guest && !(member as { bag?: unknown }).bag}
+      reachDefault={!!member.play_guest && !!(member as { bag?: unknown }).bag}
       handicap={myIndex}
       heights={heights}
       wind={wind}

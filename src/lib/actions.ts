@@ -14,7 +14,7 @@ import {
   guestFeeFor,
   type Rules,
 } from "./rules";
-import { clearSession, setSession } from "./session";
+import { clearSession, readSession, setSession } from "./session";
 import { sendCode, verifyCode } from "./otp";
 import {
   dayBlocks,
@@ -95,6 +95,9 @@ export async function verifySignIn(slug: string, _: FormState, form: FormData): 
 }
 
 export async function signOut(slug: string) {
+  // A guest's bag is temporary: it goes when they sign out (their name and handicap stay for next time).
+  const s = await readSession();
+  if (s?.memberId) await db()`update members set bag = null where id = ${s.memberId} and play_guest`;
   await clearSession();
   redirect(`/${slug}/login`);
 }

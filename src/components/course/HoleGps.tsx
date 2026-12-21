@@ -64,6 +64,7 @@ export default function HoleGps({
   scoreSi,
   bag,
   noClubs = false,
+  reachDefault = false,
   handicap = null,
   heights,
   hcps,
@@ -91,6 +92,8 @@ export default function HoleGps({
   bag: BagClub[];
   /** No club advice (a guest with no My bag): distances only, no club names or reach arcs. */
   noClubs?: boolean;
+  /** Club reach arcs on unless the player turned them off on this phone (guests with a bag). */
+  reachDefault?: boolean;
   /** The player's handicap index: wider club reach arcs for higher handicaps. */
   handicap?: number | null;
   heights: HeightGrid | null;
@@ -331,7 +334,7 @@ export default function HoleGps({
   const [tip, setTip] = useState<"gps" | "wind" | "layers" | null>(null);
   // Map layers the player can turn on and off (kept on this phone): rings round the green, club reach arcs.
   const [layers, setLayers] = useState<Layers>({ rings: true, reach: false });
-  useEffect(() => setLayers(readLayers()), []);
+  useEffect(() => setLayers(readLayers(reachDefault)), [reachDefault]);
   const toggleLayer = (k: keyof Layers) => {
     const next = { ...layers, [k]: !layers[k] };
     setLayers(next);
@@ -1346,12 +1349,12 @@ function playsParts(p: { rise: number; wind: number; air?: number }, unit: Unit)
 type Layers = { rings: boolean; reach: boolean };
 const LAYERS_KEY = "teeslot:map-layers";
 const AWAKE_KEY = "teeslot:keep-awake";
-function readLayers(): Layers {
+function readLayers(reachDefault = false): Layers {
   try {
     const v = JSON.parse(localStorage.getItem(LAYERS_KEY) ?? "null") as Partial<Layers> | null;
-    if (v && typeof v === "object") return { rings: v.rings !== false, reach: v.reach === true };
+    if (v && typeof v === "object") return { rings: v.rings !== false, reach: typeof v.reach === "boolean" ? v.reach : reachDefault };
   } catch {}
-  return { rings: true, reach: false };
+  return { rings: true, reach: reachDefault };
 }
 
 function LayerSwitch({ on, onChange, label }: { on: boolean; onChange: () => void; label: string }) {

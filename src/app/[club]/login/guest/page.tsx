@@ -13,8 +13,8 @@ export default async function GuestPage({ params }: { params: Promise<{ club: st
       <h1>Play as guest</h1>
       <p className="mt-1.5 text-[0.9375rem] text-muted">For golfers from other clubs playing at {club.name}.</p>
       <p className="note-warn mt-4" data-testid="guest-bag-note">
-        Without a My bag with your club yardages, the app cannot suggest the best club for each shot. For that, ask the
-        club admin to create a login for you.
+        Without a My bag with your club yardages, the app cannot suggest the best club for each shot. You can set a
+        temporary bag on the Play screen; it stays until you sign out.
       </p>
       <div className="card mt-4 p-5">
         <GuestForm slug={slug} />
