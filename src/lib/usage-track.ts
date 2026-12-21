@@ -1,4 +1,4 @@
-// Light usage counting for the owner's usage report (db/024_usage.sql). Runs in the Worker (worker.ts), around
+// Light usage counting for the owner's usage report (db/030_usage.sql). Runs in the Worker (worker.ts), around
 // every request, without touching the database on the request itself: counts are kept in memory and written in
 // one batch about 10 s later, while the Worker waits for nothing (no CPU is used while it waits).
 // Only signed-in people are counted. Plain module: no "@/" imports, so worker.ts can bundle it.
