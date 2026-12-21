@@ -63,6 +63,7 @@ export default function HoleGps({
   scorePar,
   scoreSi,
   bag,
+  noClubs = false,
   handicap = null,
   heights,
   hcps,
@@ -88,6 +89,8 @@ export default function HoleGps({
   scorePar: number[] | null;
   scoreSi: number[] | null;
   bag: BagClub[];
+  /** No club advice (a guest with no My bag): distances only, no club names or reach arcs. */
+  noClubs?: boolean;
   /** The player's handicap index: wider club reach arcs for higher handicaps. */
   handicap?: number | null;
   heights: HeightGrid | null;
@@ -247,7 +250,7 @@ export default function HoleGps({
   // The wind counts more for a high wedge than a low driver, so the club for the shot is picked first.
   const { plays, club: playClub } = playsLikeWithClub(big, dist.origin, target, heights, wind, bag);
   // A club only when the green can be reached in one shot: "Driver" for 429 yards would mislead.
-  const club = big != null && inReach(plays?.metres ?? big, bag) ? playClub : null;
+  const club = !noClubs && big != null && inReach(plays?.metres ?? big, bag) ? playClub : null;
   // Playing points for a par 4 or 5: the player's own (dragged on the map, kept on this phone) or worked out from the bag.
   // Anything going wrong here only hides the plan; the rest of the screen is unchanged.
   const teeKey = planKey(slug, hole.hole, hole.tees[0]?.name ?? "tee");
@@ -262,11 +265,12 @@ export default function HoleGps({
   useEffect(() => setApproach(readNumber(APPROACH_KEY, DEFAULT_APPROACH, 20, 220)), []);
   const plan = useMemo<Plan | null>(() => {
     try {
-      return makePlan({ hole, par, origin: dist.origin, fromTee: dist.fromTee, bag, heights, saved, wind, extra, approach });
+      const p = makePlan({ hole, par, origin: dist.origin, fromTee: dist.fromTee, bag, heights, saved, wind, extra, approach });
+      return p && noClubs ? { ...p, shots: p.shots.map((x) => ({ ...x, club: null })) } : p;
     } catch {
       return null;
     }
-  }, [hole, par, dist.origin, dist.fromTee, bag, heights, saved, wind, extra, approach]);
+  }, [hole, par, dist.origin, dist.fromTee, bag, heights, saved, wind, extra, approach, noClubs]);
   const saveExtra = (n: number) => {
     writeNumber(xKey, n > 0 ? n : null);
     setExtra(n);
@@ -411,8 +415,8 @@ export default function HoleGps({
   // On the tee (within 30 yards of one of this hole's tees, or measuring from the tee): driver and the next four.
   const onTee = !!dist.origin && (dist.fromTee || hole.tees.some((t) => haversine(t, dist.origin!) <= ON_TEE_METRES));
   const reachList = useMemo(
-    () => (layers.reach && dist.origin ? reachClubs(bag, dist.back ?? dist.middle, onTee, handicap) : null),
-    [layers.reach, dist.origin, dist.back, dist.middle, onTee, bag, handicap],
+    () => (layers.reach && !noClubs && dist.origin ? reachClubs(bag, dist.back ?? dist.middle, onTee, handicap) : null),
+    [layers.reach, noClubs, dist.origin, dist.back, dist.middle, onTee, bag, handicap],
   );
   // Ground height from where the player is (or the tee) to the middle of the green, for the strip on the right.
   const slope = useMemo(() => {
@@ -621,7 +625,9 @@ export default function HoleGps({
             ) : (
               <span className="block space-y-1">
                 <LayerSwitch on={layers.rings} onChange={() => toggleLayer("rings")} label={`${unit === "yd" ? "50, 100 and 150 yd" : "50, 100 and 150 m"} from the green`} />
-                <LayerSwitch on={layers.reach} onChange={() => toggleLayer("reach")} label="How far my clubs go from here (Dr, 3W, 5i, PW…)" />
+                {!noClubs && (
+                  <LayerSwitch on={layers.reach} onChange={() => toggleLayer("reach")} label="How far my clubs go from here (Dr, 3W, 5i, PW…)" />
+                )}
               </span>
             )}
           </p>

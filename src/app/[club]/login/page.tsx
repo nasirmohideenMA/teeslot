@@ -29,6 +29,10 @@ export default async function LoginPage({ params }: { params: Promise<{ club: st
       <div className="card mt-7 p-5">
         <LoginForm slug={slug} testMode={otpMode() === "test"} />
       </div>
+      {/* Golfers from other clubs: play here as a guest (name and mobile, Play only). */}
+      <Link href={`/${slug}/login/guest`} className="btn-quiet mt-4 min-h-12 w-full" data-testid="play-as-guest">
+        Play as guest
+      </Link>
       <p className="mt-6 text-center text-sm text-muted">
         Not a member? To book a golf lesson or join the junior academy,{" "}
         <Link href={`/${slug}/club/join`} className="font-medium text-brand underline underline-offset-2">sign up here</Link>.

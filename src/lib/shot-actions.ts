@@ -13,7 +13,7 @@ const okPoint = (p: unknown): p is LatLng =>
 
 /** The player marks where their ball lies. `from` is where they hit it from, when known. */
 export async function markShot(slug: string, s: { hole: number; to: LatLng; from: LatLng | null; metres: number | null }) {
-  const { club, member, now } = await requireMember(slug);
+  const { club, member, now } = await requireMember(slug, undefined, { guests: true });
   if (!Number.isInteger(s?.hole) || s.hole < 1 || s.hole > 18 || !okPoint(s.to)) return { error: "Couldn't mark that shot." };
   const from = okPoint(s.from) ? s.from : null;
   // The length is measured here from the two points; the phone only says whether its fix was good enough.
@@ -28,20 +28,20 @@ export async function markShot(slug: string, s: { hole: number; to: LatLng; from
 
 /** The player says which club they hit (or clears it). */
 export async function setShotClub(slug: string, id: string, golfClub: string | null) {
-  const { member } = await requireMember(slug);
+  const { member } = await requireMember(slug, undefined, { guests: true });
   if (!UUID.test(String(id)) || (golfClub != null && !isClubName(golfClub))) return;
   await db()`update shots set golf_club = ${golfClub} where id = ${id} and member_id = ${member.id}`;
 }
 
 /** Take back a mark tapped by mistake. */
 export async function undoShot(slug: string, id: string) {
-  const { member } = await requireMember(slug);
+  const { member } = await requireMember(slug, undefined, { guests: true });
   if (!UUID.test(String(id))) return;
   await db()`delete from shots where id = ${id} and member_id = ${member.id}`;
 }
 
 /** Forget every shot the player has marked. */
 export async function clearShots(slug: string) {
-  const { member } = await requireMember(slug);
+  const { member } = await requireMember(slug, undefined, { guests: true });
   await db()`delete from shots where member_id = ${member.id}`;
 }

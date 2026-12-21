@@ -103,6 +103,7 @@ export async function requireClubUser(slug: string): Promise<ClubUser> {
   const { club, member } = await currentMember(slug);
   const visitor = member ? null : await currentVisitor(slug);
   if (!member && !visitor) redirect(`/${slug}/login`);
+  if (member?.play_guest) redirect(`/${slug}/play`); // guests from other clubs only reach Play
   return { club, member, visitor, now: clubNow(club.timezone), extras: await clubExtras(club.id) };
 }
 

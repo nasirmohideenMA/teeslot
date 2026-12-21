@@ -45,6 +45,8 @@ export default async function MePage({ params }: { params: Promise<{ club: strin
   )[0]?.n as number;
   const inBag = bag.filter((b) => b.inBag);
   const memberNo = (member as { member_no?: string | null }).member_no ?? null;
+  const rawIndex = (member as { official_index?: string | number | null }).official_index;
+  const officialIndex = rawIndex == null ? null : Number(rawIndex);
   const since = member.joined_on.slice(0, 4);
   const due = status.balance > 0;
   const overdue = due && status.overdueDues > 0;
@@ -81,10 +83,13 @@ export default async function MePage({ params }: { params: Promise<{ club: strin
                 <dd className="num truncate font-semibold">{since}</dd>
               </div>
               <div className="min-w-0">
-                <dt className="eyebrow text-white/55">Handicap</dt>
+                <dt className="eyebrow truncate text-white/55">Club hcp</dt>
                 <dd className="num truncate font-semibold">{formatIndex(history.index)}</dd>
               </div>
             </dl>
+            {officialIndex != null && (
+              <p className="num mt-2 text-sm text-white/75" data-testid="me-index">Handicap Index {formatIndex(officialIndex)}</p>
+            )}
           </div>
           <div className="shrink-0 rounded-xl bg-white p-1.5 shadow-[var(--shadow-card)]">
             <QrCode text={[club.name, memberNo ? `Member ${memberNo}` : null, member.name].filter(Boolean).join("\n")} size={84} label="Membership code" />

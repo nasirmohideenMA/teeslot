@@ -1,4 +1,5 @@
 import Link from "@/components/ui/Link";
+import { redirect } from "next/navigation";
 import { currentMember } from "@/lib/data";
 import { checkinCode, todaysBookingFor } from "@/lib/booking-data";
 import { checkinState } from "@/lib/booking";
@@ -16,6 +17,7 @@ export default async function CheckinPage({
   const slug = (await params).club;
   const { k = "" } = await searchParams;
   const { club, member } = await currentMember(slug);
+  if (member?.play_guest) redirect(`/${slug}/play`); // guests from other clubs only reach Play
   const now = clubNow(club.timezone);
   const valid = k === (await checkinCode(club.checkin_key, now.date));
 

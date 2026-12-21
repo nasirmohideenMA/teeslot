@@ -8,7 +8,7 @@ import { parseHoles } from "./handicap";
 import { canConfirm, getRound } from "./scores";
 import { can } from "./permissions";
 import type { FormState } from "./actions";
-import { matchGhinRows, parseGhinList, type Matched } from "./ghin-import";
+import { matchGhinRows, parseGhinList, parseIndex, type Matched } from "./ghin-import";
 
 /** Secretary adds or updates a set of tees (matched by name). */
 export async function saveTeeSet(slug: string, _: FormState, form: FormData): Promise<FormState> {
@@ -236,12 +236,19 @@ export async function saveGhinList(slug: string, rows: { memberId: string; ghin:
   return { saved };
 }
 
-/** A member adds or changes their own GHIN number (the secretary keeps the index). */
+/** A member adds or changes their own GHIN number and Handicap Index (for information; net scores use the club handicap). */
 export async function saveMyGhin(slug: string, _: FormState, form: FormData): Promise<FormState> {
   const { club, member } = await requireMember(slug);
   const ghin = String(form.get("ghin") ?? "").replace(/\s/g, "");
   if (ghin && !/^\d{4,12}$/.test(ghin)) return { error: "The GHIN number is digits only." };
-  await db()`update members set ghin_number = ${ghin || null} where id = ${member.id} and club_id = ${club.id}`;
+  const indexText = String(form.get("index") ?? "").trim();
+  const index = indexText ? parseIndex(indexText) : null;
+  if (indexText && index == null) return { error: "Handicap Index is a number from 0 to 54 (+ for plus)." };
+  if (form.has("index")) {
+    const sql = db();
+    await sql`update members set ghin_number = ${ghin || null}, official_index = ${index},
+      official_index_on = ${index == null ? null : sql`current_date`} where id = ${member.id} and club_id = ${club.id}`;
+  } else await db()`update members set ghin_number = ${ghin || null} where id = ${member.id} and club_id = ${club.id}`;
   revalidatePath(`/${slug}/scores`);
   return { ok: "Saved." };
 }

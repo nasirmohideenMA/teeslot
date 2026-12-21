@@ -235,7 +235,7 @@ export default function ScoreBar({
       hole={hole}
       memberId={memberId}
       onLeave={onLeave}
-      onAdd={onLeave && card.status === "playing" && card.players.length < 8 ? () => setOpen("add") : undefined}
+      onAdd={onLeave && !me?.guest && card.status === "playing" && card.players.length < 8 ? () => setOpen("add") : undefined}
       onEnter={
         onLeave
           ? (h: number) => {
@@ -443,9 +443,11 @@ export default function ScoreBar({
                 })}
               </ul>
               <p className="text-sm text-muted">
-                {card.players.filter((p) => p.memberId).length > 1
-                  ? "Each member's score counts once a playing partner attests it."
-                  : "With no other member in the group, the secretary approves your score."}
+                {me?.guest
+                  ? "Guest rounds are casual: they don't count for competitions or handicaps."
+                  : card.players.filter((p) => p.memberId && !p.guest).length > 1
+                    ? "Each member's score counts once a playing partner attests it."
+                    : "With no other member in the group, the secretary approves your score."}
               </p>
               {!check.ready && (
                 <div className="space-y-2" data-testid="finish-gaps">
@@ -496,7 +498,8 @@ export default function ScoreBar({
                   setBusy(false);
                   if (r.error) return setError(r.error);
                   setOpen(null);
-                  router.push(`/${slug}/golf?saved=1`);
+                  // Guests' rounds are casual: back to Play (they see nothing else).
+                  router.push(me?.guest ? `/${slug}/play?saved=1` : `/${slug}/golf?saved=1`);
                 }}
               >
                 {busy ? "Sending…" : "Finish and send"}
@@ -537,6 +540,7 @@ function Finished({ slug, card, memberId, par, onCard }: { slug: string; card: L
   const toConfirm = card.players.filter((p) => p.memberId && p.memberId !== memberId && p.roundStatus === "pending" && p.accepted);
   const inIt = card.players.some((p) => p.memberId === memberId);
   const mine = card.players.find((p) => p.memberId === memberId && p.roundId && p.roundStatus === "pending" && !p.accepted);
+  const me = card.players.find((p) => p.memberId === memberId);
   return (
     <Bar>
       <CardButton onClick={onCard} />
@@ -564,7 +568,7 @@ function Finished({ slug, card, memberId, par, onCard }: { slug: string; card: L
           Attest their scores
         </button>
       ) : (
-        <Link href={`/${slug}/golf`} className="btn-quiet shrink-0 rounded-xl">My golf</Link>
+        <Link href={`/${slug}/${me?.guest ? "play" : "golf"}`} className="btn-quiet shrink-0 rounded-xl">{me?.guest ? "Play" : "My golf"}</Link>
       )}
     </Bar>
   );

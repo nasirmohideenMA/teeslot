@@ -87,12 +87,12 @@ export async function setTodayFlag(slug: string, flag: string) {
 }
 
 export async function setDistanceUnit(slug: string, unit: "yd" | "m") {
-  const { member } = await requireMember(slug);
+  const { member } = await requireMember(slug, undefined, { guests: true });
   await db()`update members set distance_unit = ${unit === "m" ? "m" : "yd"} where id = ${member.id}`;
 }
 
 export async function setShareLocation(slug: string, on: boolean) {
-  const { member } = await requireMember(slug);
+  const { member } = await requireMember(slug, undefined, { guests: true });
   await db()`update members set share_location = ${!!on} where id = ${member.id}`;
   if (!on) await db()`delete from gps_positions where member_id = ${member.id}`;
 }
@@ -102,7 +102,7 @@ export async function postPosition(
   slug: string,
   p: { lat: number; lng: number; accuracy?: number | null },
 ): Promise<{ hole: number | null; ahead?: { lat: number; lng: number; hole: number; metres: number } | null } | { error: string }> {
-  const { club, member, now } = await requireMember(slug);
+  const { club, member, now } = await requireMember(slug, undefined, { guests: true });
   const lat = Number(p?.lat);
   const lng = Number(p?.lng);
   const acc = Number(p?.accuracy);
