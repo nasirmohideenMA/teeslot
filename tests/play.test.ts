@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { asksAtTurn, atTurn, closedRound, lastScored, startsStraight, carryOn, cardComplete, confirmerFor, groupReady, holesFor, roundFor, resolveHole, nextInRound, playOrder, puttsFor, running, startChoices, toParText, trend, type PlaySetup } from "../src/lib/play";
+import { asksAtTurn, atTurn, closedRound, lastScored, startsStraight, carryOn, cardComplete, confirmerFor, groupReady, holeInPlay, holesFor, roundFor, resolveHole, nextInRound, playOrder, puttsFor, running, startChoices, toParText, trend, type PlaySetup } from "../src/lib/play";
 import { cardTotals } from "../src/lib/card-score";
 
 const setup = (o: Partial<PlaySetup>): PlaySetup => ({ tee: "t", holes: 18, nine: 1, start: 1, players: [], ...o });
@@ -160,6 +160,28 @@ test("the turn: an 18-hole card with nine holes in asks once", () => {
   assert.equal(atTurn(card({ holes: 9, order: order.slice(0, 9) })), false);
   assert.equal(atTurn(card({ players: [{ holes: holesOf(range9.slice(0, 8)) }] })), false);
   assert.equal(atTurn(card({ players: [{ holes: holesOf(range9) }, { holes: {}, fromHole: 12 }] })), true);
+});
+
+test("the hole being played is the one after the last score entered", () => {
+  const ok = { state: "ok" as const, strokes: 4, putts: null };
+  const card = (holes: Record<number, typeof ok>, order = [3, 4, 5, 6], status = "playing") => ({
+    status,
+    order,
+    players: [
+      { memberId: "me", fromHole: null, holes: {} },
+      { memberId: "b", fromHole: null, holes },
+    ],
+  });
+  // Nothing scored: the start hole (a shotgun start on 3 included).
+  assert.equal(holeInPlay(card({}), "me"), 3);
+  // A partner entered hole 3 and 4: on to 5.
+  assert.equal(holeInPlay(card({ 3: ok, 4: ok }), "me"), 5);
+  // A hole skipped: still the one after the last scored.
+  assert.equal(holeInPlay(card({ 3: ok, 5: ok }), "me"), 6);
+  // All done, finished, or no round: none.
+  assert.equal(holeInPlay(card({ 3: ok, 4: ok, 5: ok, 6: ok }), "me"), null);
+  assert.equal(holeInPlay(card({}, [3, 4], "finished"), "me"), null);
+  assert.equal(holeInPlay(null, "me"), null);
 });
 
 test("any starting hole: straight on by number for competitions and other starts; 1 and 3 stay as before", () => {

@@ -15,6 +15,8 @@ import {
   clubShort,
   gpsBars,
   reachClubs,
+  arcCentre,
+  ON_TEE_METRES,
   inReach,
   playsLikeWithClub,
   feltWind,
@@ -39,6 +41,7 @@ import PauseExit, { PausedScreen } from "@/components/play/PauseExit";
 import { usePause } from "@/lib/pause";
 import { setDistanceUnit, setShareLocation, type postPosition } from "@/lib/course-actions";
 import type { LiveCard } from "@/lib/play-data";
+import { holeInPlay } from "@/lib/play";
 import ScoreBar, { CARD_STATE_EVENT, OPEN_CARD_EVENT } from "../play/ScoreBar";
 import { APPROACH_KEY, DEFAULT_APPROACH, extraKey, makePlan, MAX_EXTRA, MAX_POINTS, planKey, readNumber, readSaved, snapToLine, writeNumber, writeSaved, type Plan } from "@/lib/plan";
 import { ShotBar, ShotButton, ShotClubs, useShots, type Mark } from "./ShotMarker";
@@ -191,7 +194,25 @@ export default function HoleGps({
 
   // A rough position (e.g. indoors, ±100 m) gives wrong numbers: measure from the tee until it improves.
   const good = fix && fix.accuracy <= WEAK_GPS_METRES ? fix : null;
-  const dist = useMemo(() => holeDistances(hole, good, holes), [hole, good, holes]);
+  // The group's card as it changes (the score bar sends it whenever a score goes in), for which hole is being played.
+  const [liveCard, setLiveCard] = useState<LiveCard | null>(card);
+  useEffect(() => {
+    const on = (e: Event) => setLiveCard((e as CustomEvent<LiveCard | null>).detail ?? null);
+    window.addEventListener(CARD_STATE_EVENT, on);
+    return () => window.removeEventListener(CARD_STATE_EVENT, on);
+  }, []);
+  // The hole being played: the one after the last score entered (the first hole of the round to start with). A
+  // score forgotten: standing on the next hole's tee moves on to it.
+  const playing = useMemo(() => {
+    const h = holeInPlay(liveCard, memberId);
+    if (h == null || !good || !liveCard) return h;
+    const after = liveCard.order[liveCard.order.indexOf(h) + 1];
+    const nextMap = after != null ? holes.find((x) => x.hole === after) : null;
+    return nextMap && nextMap.tees.some((t) => haversine(t, good) <= ON_TEE_METRES) ? after : h;
+  }, [liveCard, memberId, good, holes]);
+  // Only the hole being played measures from where the player stands; every other hole, and every hole before a
+  // round starts, from its tee (so planning at the clubhouse shows each hole as from its tee).
+  const dist = useMemo(() => holeDistances(hole, good, holes, playing === hole.hole), [hole, good, holes, playing]);
   const middle = greenMiddle(hole);
   // Today's flag, when the desk set one and this green has the dots to place it: the big number, plays-like and the
   // club are then to the flag. Otherwise everything is to the middle, as always.
@@ -302,12 +323,7 @@ export default function HoleGps({
   const mapped = new Set(holes.map((h) => h.hole));
   const [more, setMore] = useState(false);
   // The Scorecard box under the strip: shown while the group has a card (the score bar says when it does).
-  const [hasCard, setHasCard] = useState(!!card);
-  useEffect(() => {
-    const on = (e: Event) => setHasCard(!!(e as CustomEvent<boolean>).detail);
-    window.addEventListener(CARD_STATE_EVENT, on);
-    return () => window.removeEventListener(CARD_STATE_EVENT, on);
-  }, []);
+  const hasCard = !!liveCard;
   const [tip, setTip] = useState<"gps" | "wind" | "layers" | null>(null);
   // Map layers the player can turn on and off (kept on this phone): rings round the green, club reach arcs.
   const [layers, setLayers] = useState<Layers>({ rings: true, reach: false });
@@ -392,7 +408,12 @@ export default function HoleGps({
   const gpsShort = gpsError?.startsWith("Location is blocked") && !fix ? "Off" : fix ? (fix.accuracy > 20 ? "Weak" : `±${Math.round(fix.accuracy)}m`) : "…";
   const si = scoreSi?.[n - 1] ?? null;
   const showShots = live || shots.marks.length > 0;
-  const reachList = useMemo(() => (layers.reach && dist.origin ? reachClubs(bag, dist.middle, 7, handicap) : null), [layers.reach, dist.origin, dist.middle, bag, handicap]);
+  // On the tee (within 30 yards of one of this hole's tees, or measuring from the tee): driver and the next four.
+  const onTee = !!dist.origin && (dist.fromTee || hole.tees.some((t) => haversine(t, dist.origin!) <= ON_TEE_METRES));
+  const reachList = useMemo(
+    () => (layers.reach && dist.origin ? reachClubs(bag, dist.back ?? dist.middle, onTee, handicap) : null),
+    [layers.reach, dist.origin, dist.back, dist.middle, onTee, bag, handicap],
+  );
   // Ground height from where the player is (or the tee) to the middle of the green, for the strip on the right.
   const slope = useMemo(() => {
     const a = heightAt(heights, dist.origin), b = heightAt(heights, middle);
@@ -437,7 +458,7 @@ export default function HoleGps({
       />
 
       {/* Top: leave, hole with previous/next, more. */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-20 px-3 pt-[calc(env(safe-area-inset-top)+0.75rem)]">
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-20 px-3 pt-[calc(env(safe-area-inset-top)+0.75rem)]" data-testid="hole-top">
         <div className="mx-auto flex max-w-2xl items-center gap-2">
           <Link href={`/${slug}`} prefetch={false} aria-label="Leave the hole map" className="float-btn pointer-events-auto" data-testid="hole-exit">
             <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" aria-hidden>
@@ -982,7 +1003,7 @@ function HoleMapView({
       if (origin && mid) {
         const points = plan?.points ?? [];
         const path = [origin, ...points, mid];
-        L.polyline(path.map(ll), { color: "#fff", weight: 2.5, opacity: 0.9, interactive: false }).addTo(g);
+        const whiteLine = L.polyline(path.map(ll), { color: "#fff", weight: 2.5, opacity: 0.9, interactive: false }).addTo(g);
         {
           const shots = plan?.shots ?? [{ metres: haversine(origin, mid), club: greenClub }];
           shots.forEach((s, i) => {
@@ -1004,6 +1025,13 @@ function HoleMapView({
             zIndexOffset: 500,
           }).addTo(g);
           m.on("dragstart", () => (dragging.current = true));
+          // The white line and the club arcs follow the point while it moves.
+          m.on("drag", () => {
+            const q = m.getLatLng();
+            path[i + 1] = { lat: q.lat, lng: q.lng };
+            whiteLine.setLatLngs(path.map(ll));
+            map.fire("teeslot:pointdrag", { i, at: path[i + 1] });
+          });
           m.on("dragend", () => {
             dragging.current = false;
             setDragTick((t) => t + 1);
@@ -1044,21 +1072,12 @@ function HoleMapView({
         }
       }
       if (reach?.length && origin && mid) {
-        const b = bearing(origin, mid);
-        // Each arc only as wide as that club's shots spread (widest for the driver, narrowest for the wedges), so
-        // together they form a cone from where the player stands.
+        // Each arc sits across the white line where that club would land (the line runs from the player or tee
+        // through the playing points to the flag), as wide as that club's shots spread: plain curved lines, widest
+        // for the driver. The names stand in one column on the left, each level with its arc, big enough to read
+        // without glasses. An arc that doesn't fit on the screen, or whose name has no room, waits for a zoom.
+        const line: LatLng[] = [origin, ...(plan?.points ?? []), pin?.at ?? mid];
         const half = (c: { metres: number; spread: number }) => (Math.atan2(c.spread, c.metres) * 180) / Math.PI;
-        const drawArc = (c: { metres: number; spread: number }, layer: Leaflet.LayerGroup) => {
-          const h = half(c);
-          const arc: [number, number][] = [];
-          for (let i = 0; i <= 16; i++) arc.push(ll(offset(origin, b - h + (2 * h * i) / 16, c.metres)));
-          L.polyline(arc, { color: "#111", weight: 6, opacity: 0.35, interactive: false }).addTo(layer);
-          L.polyline(arc, { color: "#fde68a", weight: 3, opacity: 0.95, interactive: false }).addTo(layer);
-        };
-        // Each arc with a big club name (Dr, 3W, 5i) just past one end, alternating sides. Placed by screen position,
-        // again after every pan or zoom, clear of the floating boxes, the strip, the shot labels and each other. When
-        // the arcs sit too close to name them all (a long hole seen whole), an arc whose name can't fit is left out
-        // until the player zooms in: a few clear arcs beat a pile of overlapping ones.
         const tags = L.layerGroup().addTo(g);
         type Box = { x0: number; y0: number; x1: number; y1: number };
         const hits = (a: Box, b: Box) => a.x0 < b.x1 + 4 && b.x0 < a.x1 + 4 && a.y0 < b.y1 + 4 && b.y0 < a.y1 + 4;
@@ -1067,43 +1086,76 @@ function HoleMapView({
             tags.clearLayers();
             const size = map.getSize();
             const box = map.getContainer().getBoundingClientRect();
-            const screen = document.querySelectorAll('[data-testid="green-distances"], [data-testid="rail"], [data-testid="wind"], .map-pill');
+            const screen = document.querySelectorAll('[data-testid="green-distances"], [data-testid="rail"], [data-testid="wind"], [data-testid="strip-scorecard"], .map-pill');
             const taken: Box[] = Array.from(screen).map((e) => {
               const r = e.getBoundingClientRect();
               return { x0: r.left - box.left, y0: r.top - box.top, x1: r.right - box.left, y1: r.bottom - box.top };
             });
-            reach.forEach((c, i) => {
-              const h = half(c) + 1;
-              const name = clubShort(c.name);
-              const w = 28 + 12 * name.length; // about the pill's width on screen
-              // Candidate spots: just past either end of the arc, then further out sideways when arcs sit close
-              // together (long holes, zoomed out), so no label ever lands on another.
-              const at = (side: "left" | "right", k: number, dy: number) => {
-                const end = map.latLngToContainerPoint(ll(offset(origin, side === "left" ? b - h : b + h, c.metres)));
-                const shift = k * (w + 6) * (side === "left" ? -1 : 1);
-                const pt = L.point(end.x + shift, end.y + dy);
-                const x0 = side === "left" ? pt.x - 4 - w : pt.x + 4;
-                return { q: map.containerPointToLatLng(pt), side, box: { x0, x1: x0 + w, y0: pt.y - 15, y1: pt.y + 15 } };
-              };
-              // Zoomed in, both ends of a long club's arc can sit off the screen or under the boxes: then the name
-              // goes on the arc itself, a little in from either end, so the arc is never hidden for want of a spot.
-              const on = (t: number, dy: number) => {
-                const p = map.latLngToContainerPoint(ll(offset(origin, b + t * h, c.metres)));
-                const pt = L.point(p.x, p.y + dy);
-                return { q: map.containerPointToLatLng(pt), side: "center" as const, box: { x0: pt.x - w / 2, x1: pt.x + w / 2, y0: pt.y - 15, y1: pt.y + 15 } };
-              };
-              const bad = (o: { box: Box }) =>
-                taken.filter((t) => hits(o.box, t)).length + (o.box.x0 < 6 || o.box.x1 > size.x - 6 || o.box.y0 < 125 ? 5 : 0);
-              const sides: ("left" | "right")[] = i % 2 ? ["right", "left"] : ["left", "right"];
-              const tries: { q: Leaflet.LatLng; side: "left" | "right" | "center"; box: Box }[] = [
-                ...[0, 1].flatMap((k) => [0, -12, 12].flatMap((dy) => sides.map((sd) => at(sd, k, dy)))),
-                ...[0.7, -0.7, 0.45, -0.45, 0.2, -0.2].flatMap((t) => [0, -16, 16].map((dy) => on(i % 2 ? -t : t, dy))),
-              ];
-              const pick = tries.find((o) => bad(o) === 0);
-              if (!pick) return;
-              taken.push(pick.box);
-              drawArc(c, tags);
-              L.marker(pick.q, { icon: clubTag(L, name, pick.side), interactive: false, keyboard: false, zIndexOffset: 200 }).addTo(tags);
+            // Below the hole bar and its chips (pace, rough map), however many show.
+            const topEl = document.querySelector('[data-testid="hole-top"]');
+            const top = topEl ? topEl.getBoundingClientRect().bottom - box.top + 4 : 125;
+            const inView = (p: Leaflet.Point) => p.x > 4 && p.x < size.x - 4 && p.y > top && p.y < size.y - 4;
+            const arcs = reach
+              .map((c) => {
+                const at = arcCentre(line, c.metres);
+                if (!at) return null;
+                const b = bearing(origin, at);
+                const h = half(c);
+                const pts: LatLng[] = [];
+                for (let i = 0; i <= 16; i++) pts.push(offset(origin, b - h + (2 * h * i) / 16, c.metres));
+                const px = pts.map((p) => map.latLngToContainerPoint(ll(p)));
+                if (!inView(map.latLngToContainerPoint(ll(at)))) return null;
+                const left = px.reduce((m, p) => (p.x < m.x ? p : m), px[0]);
+                const rightEnd = px.reduce((m, p) => (p.x > m.x ? p : m), px[0]);
+                return { c, pts, left, right: rightEnd };
+              })
+              .filter((a): a is NonNullable<typeof a> => !!a);
+            if (!arcs.length) return;
+            // One column: every name's right edge lines up just left of the leftmost arc end (or from the screen edge
+            // when that is too far left).
+            const wide = (name: string) => 26 + 11 * name.length;
+            const maxW = Math.max(...arcs.map((a) => wide(clubShort(a.c.name))));
+            let right = Math.max(8 + maxW, Math.min(...arcs.map((a) => a.left.x)) - 10);
+            // Level with its arc where there is room; where arcs sit close together (a long hole seen whole) the
+            // names spread out just enough to stay apart, each joined to its arc by a thin line.
+            const rows = [...arcs].sort((a, b) => a.left.y - b.left.y).map((a) => ({ ...a, y: (a.left.y + a.right.y) / 2 }));
+            rows.forEach((r, i) => i && (r.y = Math.max(r.y, rows[i - 1].y + 34)));
+            const lift = rows.reduce((t, r, i) => t + (r.y - (rows[i].left.y + rows[i].right.y) / 2), 0) / rows.length;
+            rows.forEach((r) => (r.y -= lift));
+            // The boxes down the left (wind, distances): when a name would sit on one, the whole column moves just
+            // right of it, so the names stay in one line.
+            // When a name would sit on one of the boxes down the left (wind, distances), the column goes to the right
+            // of the arcs instead if there is room there, else just right of that box, so the names stay in one line.
+            const clash = (x0: number, x1: number) =>
+              taken.some((t) => rows.some((r) => r.y + 14 > t.y0 - 4 && r.y - 14 < t.y1 + 4 && x0 < t.x1 + 4 && t.x0 < x1 + 4));
+            let side: "left" | "right" = "left";
+            if (clash(right - maxW, right)) {
+              const x0 = Math.max(...arcs.map((a) => a.right.x)) + 10;
+              if (x0 + maxW < size.x - 4 && !clash(x0, x0 + maxW)) {
+                side = "right";
+                right = x0;
+              } else {
+                for (const t of taken.filter((t) => t.x0 < size.x / 3)) {
+                  if (rows.some((r) => r.y + 14 > t.y0 - 4 && r.y - 14 < t.y1 + 4) && right - maxW < t.x1 + 6) right = t.x1 + 6 + maxW;
+                }
+              }
+            }
+            rows.forEach((a) => {
+              const name = clubShort(a.c.name);
+              const w = wide(name);
+              const y = a.y;
+              const b: Box = side === "left" ? { x0: right - w, x1: right, y0: y - 14, y1: y + 14 } : { x0: right, x1: right + w, y0: y - 14, y1: y + 14 };
+              const end = side === "left" ? a.left : a.right;
+              if (b.y0 < top || b.y1 > size.y - 4 || taken.some((t) => hits(b, t))) return;
+              taken.push(b);
+              const arc = a.pts.map(ll);
+              L.polyline(arc, { color: "#111", weight: 6, opacity: 0.35, interactive: false }).addTo(tags);
+              L.polyline(arc, { color: "#fde68a", weight: 3, opacity: 0.95, interactive: false }).addTo(tags);
+              if (Math.abs(y - end.y) > 4 || Math.abs(end.x - right) > 14) {
+                const lead = [L.point(side === "left" ? right + 2 : right - 2, y), end].map((q) => map.containerPointToLatLng(q));
+                L.polyline(lead, { color: "#fde68a", weight: 1.5, opacity: 0.8, interactive: false }).addTo(tags);
+              }
+              L.marker(map.containerPointToLatLng(L.point(right, y)), { icon: clubTag(L, name, side), interactive: false, keyboard: false, zIndexOffset: 200 }).addTo(tags);
             });
           } catch {
             tags.clearLayers();
@@ -1111,7 +1163,17 @@ function HoleMapView({
         };
         place();
         map.on("moveend", place);
-        cleanups.push(() => map.off("moveend", place));
+        // While a playing point is dragged, the arcs follow the line under the finger.
+        const follow = (e: Leaflet.LeafletEvent) => {
+          const { i, at } = e as unknown as { i: number; at: LatLng };
+          if (line[i + 1]) line[i + 1] = at;
+          place();
+        };
+        map.on("teeslot:pointdrag", follow);
+        cleanups.push(() => {
+          map.off("moveend", place);
+          map.off("teeslot:pointdrag", follow);
+        });
       }
     } catch {
       g.clearLayers();
@@ -1120,7 +1182,7 @@ function HoleMapView({
       cleanups.forEach((f) => f());
       g.remove();
     };
-  }, [ready, hole, origin, rings, reach, unit]);
+  }, [ready, hole, origin, rings, reach, unit, plan, pin, dragTick]);
 
   // The group ahead, as an unnamed purple dot with its distance (and hole, when it is on the next one).
   useEffect(() => {
