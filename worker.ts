@@ -4,12 +4,22 @@
 // safe to run twice.
 // @ts-expect-error: built by `opennextjs-cloudflare build` before wrangler bundles this file
 import app from "./.open-next/worker.js";
+import { track } from "./src/lib/usage-track";
 
-type Env = { CRON_SECRET?: string; APP_URL?: string } & Record<string, unknown>;
+type Env = { CRON_SECRET?: string; APP_URL?: string; DATABASE_URL?: string; SESSION_SECRET?: string } & Record<string, unknown>;
+type Ctx = { waitUntil(p: Promise<unknown>): void };
 
 export default {
-  fetch: app.fetch,
-  async scheduled(_event: unknown, env: Env, ctx: { waitUntil(p: Promise<unknown>): void }) {
+  // Every request goes to the app; signed-in use is also counted for the owner's usage report (no database work here).
+  async fetch(req: Request, env: Env, ctx: Ctx) {
+    const res: Response = await app.fetch(req, env, ctx);
+    try {
+      return track(req, res, env, ctx);
+    } catch {
+      return res;
+    }
+  },
+  async scheduled(_event: unknown, env: Env, ctx: Ctx) {
     if (!env.CRON_SECRET) return;
     // The address only shapes links inside reminder messages; APP_URL is set at deploy.
     const base = (env.APP_URL || "https://teeslot.workers.dev").replace(/\/$/, "");

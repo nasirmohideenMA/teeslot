@@ -44,6 +44,7 @@ export type Member = {
   photo: string | null;
   show_phone: boolean;
   consent_at: string | null;
+  is_owner?: boolean; // the product owner: sees the usage report
   club_role: string | null; // title shown with the name: Captain, Treasurer, Coach…
   /** A guest from another club: signs in with name and mobile, sees only Play, rounds are casual. */
   play_guest?: boolean;

@@ -58,6 +58,7 @@ export default async function ManagePage({ params }: { params: Promise<{ club: s
         { href: "/club/notices", title: "Notices", icon: "bell", show: can(member, "events") },
         { href: "/admin/dashboard", title: "Committee dashboard", icon: "chart", show: reports },
         { href: "/admin/summary", title: "Monthly summary", icon: "doc", show: reports },
+        { href: "/usage", title: "Who uses the app", icon: "people", show: !!member.is_owner },
       ],
     },
   ];
