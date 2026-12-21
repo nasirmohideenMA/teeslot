@@ -133,7 +133,7 @@ export default function PlaySetup({
       </div>
       {guestPlayer && (
         <Link href={`/${slug}/bag`} className="flex min-h-12 items-center justify-between rounded-[var(--radius-chip)] border border-line-strong px-3.5 text-[15px]" data-testid="guest-bag">
-          <span>{bagSet ? "My bag set" : "Set My bag for club advice"}</span>
+          <span>{bagSet ? "My bag set" : "Typical bag for your handicap"}</span>
           <span className="text-sm font-medium text-brand">{bagSet ? "Change" : "Set up"}</span>
         </Link>
       )}

@@ -15,7 +15,7 @@ export default async function BagPage({ params }: { params: Promise<{ club: stri
       )}
       <h1>My bag</h1>
       <p className="text-sm text-muted">Tick the clubs you carry and how far each goes. The course map uses them to suggest a club.</p>
-      {member.play_guest && <p className="note-ok mt-3 text-sm">Kept on this phone until you sign out.</p>}
+      {member.play_guest && <p className="note-ok mt-3 text-sm">Kept for your next visit: play as guest with the same mobile number.</p>}
       <BagForm slug={slug} initial={bag} shots={shots} />
     </div>
   );

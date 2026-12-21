@@ -92,7 +92,7 @@ export default function HoleGps({
   bag: BagClub[];
   /** No club advice (a guest with no My bag): distances only, no club names or reach arcs. */
   noClubs?: boolean;
-  /** Club reach arcs on unless the player turned them off on this phone (guests with a bag). */
+  /** Club reach arcs on unless the player turned them off on this phone (on for everyone since 21 Dec 2026). */
   reachDefault?: boolean;
   /** The player's handicap index: wider club reach arcs for higher handicaps. */
   handicap?: number | null;
@@ -1347,7 +1347,8 @@ function playsParts(p: { rise: number; wind: number; air?: number }, unit: Unit)
 }
 
 type Layers = { rings: boolean; reach: boolean };
-const LAYERS_KEY = "teeslot:map-layers";
+// v2 (21 Dec 2026): club arcs became on by default for everyone, so earlier saved choices start afresh.
+const LAYERS_KEY = "teeslot:map-layers-v2";
 const AWAKE_KEY = "teeslot:keep-awake";
 function readLayers(reachDefault = false): Layers {
   try {

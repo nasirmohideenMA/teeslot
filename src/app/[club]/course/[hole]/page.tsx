@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { requireMember } from "@/lib/data";
 import { playingIndexes, teeSets } from "@/lib/scores";
 import { courseHeights, courseHoles, gpsPrefs, memberBag, paceTargets } from "@/lib/course-data";
-import { holeReady, paceTarget } from "@/lib/course";
+import { holeReady, paceTarget, typicalBag } from "@/lib/course";
 import { activeGroupId, liveCard } from "@/lib/play-data";
 import HoleGps, { HoleArrow } from "@/components/course/HoleGps";
 import ScoreBar from "@/components/play/ScoreBar";
@@ -103,9 +103,8 @@ export default async function HolePage({ params }: { params: Promise<{ club: str
       card={card}
       scorePar={tee?.par ?? null}
       scoreSi={tee?.stroke_index ?? null}
-      bag={bag}
-      noClubs={!!member.play_guest && !(member as { bag?: unknown }).bag}
-      reachDefault={!!member.play_guest && !!(member as { bag?: unknown }).bag}
+      bag={member.play_guest && !(member as { bag?: unknown }).bag ? typicalBag(myIndex) : bag}
+      reachDefault
       handicap={myIndex}
       heights={heights}
       wind={wind}
