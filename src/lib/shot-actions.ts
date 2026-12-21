@@ -11,17 +11,18 @@ const okPoint = (p: unknown): p is LatLng =>
   !!p && typeof p === "object" && Number.isFinite((p as LatLng).lat) && Number.isFinite((p as LatLng).lng) &&
   Math.abs((p as LatLng).lat) <= 90 && Math.abs((p as LatLng).lng) <= 180;
 
-/** The player marks where their ball lies. `from` is where they hit it from, when known. */
-export async function markShot(slug: string, s: { hole: number; to: LatLng; from: LatLng | null; metres: number | null }) {
+/** Measure shot: where the player hit from, where the ball lies, and the club (pre-filled with the suggested one). */
+export async function markShot(slug: string, s: { hole: number; to: LatLng; from: LatLng | null; metres: number | null; golfClub?: string | null }) {
   const { club, member, now } = await requireMember(slug, undefined, { guests: true });
   if (!Number.isInteger(s?.hole) || s.hole < 1 || s.hole > 18 || !okPoint(s.to)) return { error: "Couldn't mark that shot." };
   const from = okPoint(s.from) ? s.from : null;
   // The length is measured here from the two points; the phone only says whether its fix was good enough.
   const d = from ? Math.round(haversine(from, s.to) * 10) / 10 : null;
   const m = d != null && s.metres != null && d >= MIN_SHOT_METRES && d <= MAX_SHOT_METRES ? d : null;
+  const golfClub = isClubName(s.golfClub) ? s.golfClub : null;
   const [r] = await db()`
-    insert into shots (club_id, member_id, played_on, hole, from_lat, from_lng, to_lat, to_lng, metres)
-    values (${club.id}, ${member.id}, ${now.date}, ${s.hole}, ${from?.lat ?? null}, ${from?.lng ?? null}, ${s.to.lat}, ${s.to.lng}, ${m})
+    insert into shots (club_id, member_id, played_on, hole, from_lat, from_lng, to_lat, to_lng, metres, golf_club)
+    values (${club.id}, ${member.id}, ${now.date}, ${s.hole}, ${from?.lat ?? null}, ${from?.lng ?? null}, ${s.to.lat}, ${s.to.lng}, ${m}, ${golfClub})
     returning id`;
   return { id: r.id as string };
 }

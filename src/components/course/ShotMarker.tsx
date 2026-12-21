@@ -1,213 +1,189 @@
 "use client";
 
-// Optional one-tap shot marking. Nothing shows until the player is on the course with live GPS,
-// and nothing changes for a player who never taps it.
+// Measure shot: tap where you hit, walk to the ball watching the distance grow, tap "At my ball". The shot is saved
+// with the suggested club (tap another to change it), and My bag shows the player's average for each club.
+// Nothing shows until the player is on the course with live GPS, and nothing changes for a player who never taps it.
 import { useEffect, useState } from "react";
-import { formatDistance, type BagClub, type HoleMap, type LatLng, type Unit } from "@/lib/course";
-import { atTee, shotMetres, type Fix } from "@/lib/shots";
+import { formatDistance, type BagClub, type LatLng, type Unit } from "@/lib/course";
+import { shotMetres, type Fix } from "@/lib/shots";
 import { markShot, setShotClub, undoShot } from "@/lib/shot-actions";
 
-export type Mark = { id: string; at: LatLng; metres: number | null; club: string | null };
-type Saved = { date: string; hole: number; tee: LatLng | null; marks: Mark[] };
+/** A shot just measured, shown until the player taps Done (or walks on). */
+type Last = { id: string; metres: number; club: string | null; at: LatLng };
+/** Kept on the phone so a reload or a locked screen doesn't lose a shot being measured. */
+type Saved = { date: string; hole: number | null; start: LatLng | null; club: string | null; last: Last | null };
 
-const key = (slug: string, memberId: string) => `teeslot:shots:${slug}:${memberId}`;
+const key = (slug: string, memberId: string) => `teeslot:measure:${slug}:${memberId}`;
+const empty = (date: string): Saved => ({ date, hole: null, start: null, club: null, last: null });
 
-function read(k: string, date: string, hole: number): Saved {
+function read(k: string, date: string): Saved {
   try {
     const s = JSON.parse(localStorage.getItem(k) ?? "null") as Saved | null;
-    if (s && s.date === date && s.hole === hole && Array.isArray(s.marks)) return s;
+    if (s && s.date === date) return { ...empty(date), ...s };
   } catch {}
-  return { date, hole, tee: null, marks: [] };
+  return empty(date);
 }
 
-/** This hole's marks, kept on the phone so a reload doesn't lose them. */
-export function useShots(slug: string, memberId: string, hole: HoleMap, today: string, fix: Fix | null) {
+/** The shot being measured, and the one just saved. Kept for the day, across holes (a ball can cross onto another). */
+export function useMeasure(slug: string, memberId: string, today: string, fix: Fix | null) {
   const k = key(slug, memberId);
-  const [kept, setS] = useState<Saved>({ date: today, hole: hole.hole, tee: null, marks: [] });
-  // Just after moving to another hole, the last hole's marks must not show (or be saved) on this one.
-  const s: Saved = kept.hole === hole.hole && kept.date === today ? kept : { date: today, hole: hole.hole, tee: null, marks: [] };
+  const [s, setS] = useState<Saved>(empty(today));
   const [busy, setBusy] = useState(false);
-
-  useEffect(() => setS(read(k, today, hole.hole)), [k, today, hole.hole]);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => setS(read(k, today)), [k, today]);
   const save = (next: Saved) => {
     setS(next);
     try {
       localStorage.setItem(k, JSON.stringify(next));
     } catch {}
   };
+  // Walking to the ball: from where they hit to here.
+  const walked = s.start && fix ? shotMetres(s.start, fix) : null;
 
-  // While the player stands on a tee (before their first mark), remember the spot they hit from.
-  const onTee = s.marks.length === 0 && atTee(hole, fix);
-  useEffect(() => {
-    if (onTee && fix) save({ ...s, tee: { lat: fix.lat, lng: fix.lng } });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [onTee, fix?.lat, fix?.lng]);
-
-  const last = s.marks[s.marks.length - 1];
-  const from = last?.at ?? s.tee;
-
-  async function mark() {
-    if (!fix || busy) return;
+  /** "Measure shot": here is where I hit from; the club is the suggested one until they change it. */
+  function start(hole: number, club: string | null) {
+    if (!fix) return;
+    setError(null);
+    save({ ...s, hole, start: { lat: fix.lat, lng: fix.lng }, club, last: null });
+  }
+  function cancel() {
+    setError(null);
+    save({ ...s, hole: null, start: null, club: null });
+  }
+  /** "At my ball": the shot is saved by GPS. */
+  async function finish() {
+    if (!s.start || !fix || busy) return;
+    const metres = shotMetres(s.start, fix);
+    if (metres == null) {
+      setError(fix.accuracy > 30 ? "GPS is weak here. Wait a moment and tap again." : "That's too short for a shot. Walk to your ball first.");
+      return;
+    }
     setBusy(true);
+    setError(null);
     const to = { lat: fix.lat, lng: fix.lng };
-    const metres = shotMetres(from, fix);
     try {
-      const r = await markShot(slug, { hole: hole.hole, to, from, metres });
-      if (r.id) save({ ...s, marks: [...s.marks, { id: r.id, at: to, metres, club: null }] });
-    } catch {}
+      const r = await markShot(slug, { hole: s.hole ?? 1, to, from: s.start, metres, golfClub: s.club });
+      if ("id" in r && r.id) save({ ...s, hole: null, start: null, club: null, last: { id: r.id, metres, club: s.club, at: to } });
+      else setError("Couldn't save that shot. Try again.");
+    } catch {
+      setError("No signal. Try again in a moment.");
+    }
     setBusy(false);
   }
-  function setClub(club: string | null) {
-    if (!last) return;
-    save({ ...s, marks: s.marks.map((m) => (m.id === last.id ? { ...m, club } : m)) });
-    setShotClub(slug, last.id, club).catch(() => {});
+  function setClub(club: string) {
+    if (!s.last) return;
+    save({ ...s, last: { ...s.last, club } });
+    setShotClub(slug, s.last.id, club).catch(() => {});
   }
   function undo() {
-    if (!last) return;
-    save({ ...s, marks: s.marks.slice(0, -1) });
-    undoShot(slug, last.id).catch(() => {});
+    if (!s.last) return;
+    undoShot(slug, s.last.id).catch(() => {});
+    save({ ...s, last: null });
   }
-  return { marks: s.marks, tee: s.tee, last, from, busy, ready: fix != null, mark, setClub, undo };
+  const done = () => save({ ...s, last: null });
+  // The saved shot folds away by itself once the player has walked on (40 m) to play their next one.
+  const away = s.last && fix ? (shotMetres(s.last.at, fix) ?? 0) > 40 : false;
+  useEffect(() => {
+    if (away) done();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [away]);
+
+  return { measuring: s.start != null, from: s.start, club: s.club, last: s.last, walked, busy, error, ready: fix != null, start, cancel, finish, setClub, undo, done };
 }
 
-/** The small bar under the map: a quiet "Mark ball" button, then the shot just marked with an optional club. */
-export function ShotBar({
-  shots,
-  bag,
-  unit,
-  here = null,
-}: {
-  shots: ReturnType<typeof useShots>;
-  bag: BagClub[];
-  unit: Unit;
-  /** Where the player stands now (live GPS): shows how far the last shot went before they mark it. */
-  here?: Fix | null;
-}) {
-  const { marks, last, busy, ready, mark, setClub, undo, from } = shots;
-  // Walking to the ball: the distance from where they last hit (tee or last mark) to here.
-  const walked = here && from ? shotMetres(from, here) : null;
-  const clubs = bag.filter((c) => c.inBag && c.name !== "Putter");
-  return (
-    <div className="border-b border-line bg-white px-4 py-2.5 text-sm" data-testid="shot-bar">
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-muted" data-testid="shot-info">
-          {walked != null ? (
-            <>
-              Last shot <strong className="text-base text-ink">{formatDistance(walked, unit)}</strong>
-            </>
-          ) : last ? (
-            <>
-              Shot {marks.length}
-              {last.metres != null ? (
-                <>
-                  {" "}· <strong className="text-base text-ink">{formatDistance(last.metres, unit)}</strong>
-                </>
-              ) : (
-                " marked"
-              )}
-            </>
-          ) : (
-            "At your ball?"
-          )}
-        </span>
-        <span className="flex items-center gap-2">
-          {last && (
-            <button type="button" className="min-h-11 px-2 font-medium text-muted" onClick={undo}>
-              Undo
-            </button>
-          )}
-          <button
-            type="button"
-            className="inline-flex min-h-11 items-center gap-2 rounded-full bg-brand-soft px-4 font-semibold text-brand active:bg-brand/15 disabled:opacity-50"
-            disabled={busy || !ready}
-            onClick={mark}
-            data-testid="mark-shot"
-          >
-            <span className="size-2.5 rounded-full border-2 border-current" aria-hidden />
-            {busy ? "Marking…" : ready ? "Mark ball" : "Waiting for GPS…"}
-          </button>
-        </span>
-      </div>
-      {last && last.metres != null && (
-        <div className="-mx-4 mt-2 flex gap-1.5 overflow-x-auto px-4 pb-1" data-testid="shot-clubs" aria-label="Club for that shot (optional)">
-          {clubs.map((c) => (
-            <button
-              key={c.name}
-              type="button"
-              aria-pressed={last.club === c.name}
-              onClick={() => setClub(last.club === c.name ? null : c.name)}
-              className={`min-h-9 flex-none whitespace-nowrap rounded-full border px-3.5 text-[13px] font-medium ${
-                last.club === c.name ? "border-brand bg-brand text-white" : "border-line bg-white text-ink"
-              }`}
-            >
-              {c.name}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
+export type Measure = ReturnType<typeof useMeasure>;
 
-/**
- * The Mark ball button for the hole screen's score bar (beside Add score), so the two share one row. Under the
- * words: how far the last shot went while walking to the ball, or the last marked shot.
- */
-export function ShotButton({ shots, unit, here = null }: { shots: ReturnType<typeof useShots>; unit: Unit; here?: Fix | null }) {
-  const { marks, last, busy, ready, mark, from } = shots;
-  const walked = here && from ? shotMetres(from, here) : null;
-  const sub =
-    walked != null ? `Last ${formatDistance(walked, unit)}` : last ? `Shot ${marks.length}${last.metres != null ? ` · ${formatDistance(last.metres, unit)}` : ""}` : null;
+/** The "Measure shot" button: on the floating bar, or beside Add score while a round is being scored. */
+export function MeasureButton({ m, onStart, wide = false }: { m: Measure; onStart: () => void; wide?: boolean }) {
   return (
     <button
       type="button"
-      className="inline-flex min-h-12 shrink-0 flex-col items-center justify-center rounded-xl bg-brand-soft px-3.5 leading-tight font-semibold text-brand active:bg-brand/15 disabled:opacity-50"
-      disabled={busy || !ready}
-      onClick={mark}
-      data-testid="mark-shot"
+      className={`inline-flex min-h-12 shrink-0 items-center justify-center gap-2 rounded-xl bg-brand-soft px-4 text-[17px] font-bold text-brand active:bg-brand/15 disabled:opacity-50 ${wide ? "w-full" : ""}`}
+      disabled={!m.ready}
+      onClick={onStart}
+      data-testid="measure-shot"
     >
-      <span className="flex items-center gap-1.5 text-[15px]">
-        <span className="size-2.5 rounded-full border-2 border-current" aria-hidden />
-        {busy ? "Marking…" : ready ? "Mark ball" : "GPS…"}
-      </span>
-      {sub && (
-        <span className="text-[13px] font-bold text-ink tabular-nums" data-testid="shot-info">
-          {sub}
-        </span>
-      )}
+      <RulerIcon />
+      {m.ready ? "Measure shot" : "GPS…"}
     </button>
   );
 }
 
 /**
- * Right after a ball is marked: which club it was (optional), and Undo. Folds away once a club is picked or the
- * player has walked on (30 m), so the bottom of the map stays clear.
+ * While measuring, and just after: one big panel at the bottom of the hole screen (large text, for players
+ * without their glasses). Measuring: the distance walked and "At my ball". Saved: the distance and the club, with
+ * big club buttons to change it.
  */
-export function ShotClubs({ shots, bag, here = null }: { shots: ReturnType<typeof useShots>; bag: BagClub[]; here?: Fix | null }) {
-  const { last, setClub, undo, from } = shots;
-  if (!last || last.metres == null || last.club) return null;
-  if (here && from && (shotMetres(from, here) ?? 0) > 30) return null;
+export function MeasurePanel({ m, bag, unit }: { m: Measure; bag: BagClub[]; unit: Unit }) {
+  if (!m.measuring && !m.last) return null;
   const clubs = bag.filter((c) => c.inBag && c.name !== "Putter");
   return (
-    <div className="flex items-center gap-1.5 bg-white/90 px-2 py-1.5 backdrop-blur-xl" data-testid="shot-clubs" aria-label="Club for that shot (optional)">
-      <button type="button" className="min-h-9 flex-none px-2 text-[13px] font-medium text-muted" onClick={undo}>
-        Undo
-      </button>
-      <div className="flex gap-1.5 overflow-x-auto">
-        {clubs.map((c) => (
-          <button
-            key={c.name}
-            type="button"
-            aria-pressed={last.club === c.name}
-            onClick={() => setClub(last.club === c.name ? null : c.name)}
-            className={`min-h-9 flex-none whitespace-nowrap rounded-full border px-3.5 text-[13px] font-medium ${
-              last.club === c.name ? "border-brand bg-brand text-white" : "border-line bg-white text-ink"
-            }`}
-          >
-            {c.name}
-          </button>
-        ))}
+    <div className="absolute inset-x-0 bottom-0 z-40 px-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)]" data-testid="measure-panel">
+      <div className="mx-auto max-w-2xl rounded-[var(--radius-card)] bg-white p-4 shadow-[var(--shadow-raised)]">
+        {m.measuring ? (
+          <>
+            <p className="text-center text-base font-semibold text-muted">Walk to your ball</p>
+            <p className="num text-center text-[4.5rem] leading-none font-extrabold text-ink" data-testid="measure-distance">
+              {m.walked != null ? formatDistance(m.walked, unit) : `0 ${unit}`}
+            </p>
+            {m.club && <p className="mt-1 text-center text-lg font-semibold text-brand">{m.club}</p>}
+            {m.error && (
+              <p className="note-warn mt-2 text-base" role="alert">
+                {m.error}
+              </p>
+            )}
+            <button type="button" className="btn mt-3 min-h-16 w-full rounded-xl text-xl" disabled={m.busy} onClick={m.finish} data-testid="at-my-ball">
+              {m.busy ? "Saving…" : "At my ball"}
+            </button>
+            <button type="button" className="mt-1 min-h-12 w-full text-base font-medium text-muted" onClick={m.cancel}>
+              Cancel
+            </button>
+          </>
+        ) : (
+          m.last && (
+            <>
+              <p className="text-center text-base font-semibold text-muted">Shot saved</p>
+              <p className="num text-center text-[3.5rem] leading-none font-extrabold text-ink" data-testid="measure-saved">
+                {formatDistance(m.last.metres, unit)}
+              </p>
+              <p className="mt-3 mb-1.5 text-center text-base text-muted">Club (tap to change)</p>
+              <div className="grid max-h-48 grid-cols-3 gap-2 overflow-y-auto" data-testid="measure-clubs">
+                {clubs.map((c) => (
+                  <button
+                    key={c.name}
+                    type="button"
+                    aria-pressed={m.last!.club === c.name}
+                    onClick={() => m.setClub(c.name)}
+                    className={`min-h-14 rounded-xl border-2 px-1 text-[17px] leading-tight font-bold ${
+                      m.last!.club === c.name ? "border-brand bg-brand text-white" : "border-line bg-white text-ink"
+                    }`}
+                  >
+                    {c.name}
+                  </button>
+                ))}
+              </div>
+              <div className="mt-3 flex gap-2">
+                <button type="button" className="min-h-14 px-4 text-base font-medium text-muted" onClick={m.undo} data-testid="measure-undo">
+                  Delete
+                </button>
+                <button type="button" className="btn min-h-14 flex-1 rounded-xl text-xl" onClick={m.done} data-testid="measure-done">
+                  Done
+                </button>
+              </div>
+            </>
+          )
+        )}
       </div>
     </div>
+  );
+}
+
+function RulerIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <circle cx="5.5" cy="18.5" r="2" />
+      <circle cx="18.5" cy="5.5" r="2" fill="currentColor" />
+      <path d="M7 17 17 7" strokeDasharray="2.5 2.5" />
+    </svg>
   );
 }

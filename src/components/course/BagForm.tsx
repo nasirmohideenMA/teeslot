@@ -25,8 +25,15 @@ export default function BagForm({ slug, initial, shots = [] }: { slug: string; i
   };
   const [stats, setStats] = useState(shots);
   const stat = new Map(stats.map((x) => [x.club, x]));
-  // Only clubs with enough marked shots, and only where they differ from what the player typed.
-  const usable = stats.filter((x) => x.shots >= MIN_SHOTS && bag.some((c) => c.name === x.club && c.inBag && c.yards !== x.yards));
+  // "Use": the measured average becomes the club's distance, saved at once. Nothing changes until the player taps it.
+  const use = (name: string, yards: number) => {
+    const next = bag.map((c) => (c.name === name ? { ...c, yards } : c));
+    setBag(next);
+    start(async () => {
+      const r = await saveBag(slug, next);
+      setMsg(r?.error ? r : { ok: `${name} set to ${yards} yd.` });
+    });
+  };
   const carried = bag.filter((c) => c.inBag);
   const kindOf = new Map(CLUB_LIST.map((c) => [c.name, c.kind]));
   const noteOf = new Map(CLUB_LIST.map((c) => [c.name, c.note]));
@@ -48,7 +55,8 @@ export default function BagForm({ slug, initial, shots = [] }: { slug: string; i
           {carried.map((c) => {
             const putter = c.name === "Putter";
             return (
-              <li key={c.name} className="flex min-h-14 items-center gap-3 px-3 py-2">
+              <li key={c.name} className="px-3 py-2">
+                <div className="flex min-h-10 items-center gap-3">
                 <input
                   type="checkbox"
                   className="size-5 shrink-0 accent-[var(--brand)]"
@@ -59,11 +67,6 @@ export default function BagForm({ slug, initial, shots = [] }: { slug: string; i
                 <span className="min-w-0 flex-1">
                   <span className="block font-medium leading-tight">{c.name}</span>
                   {noteOf.get(c.name) && <span className="block text-xs text-muted">{noteOf.get(c.name)}</span>}
-                  {stat.get(c.name) && (
-                    <span className="block text-xs text-muted" data-testid={`shots-${c.name}`}>
-                      Your shots: {stat.get(c.name)!.yards} yd ({stat.get(c.name)!.shots})
-                    </span>
-                  )}
                 </span>
                 {putter ? (
                   <span className="pr-1 text-sm text-faint">No distance</span>
@@ -89,6 +92,8 @@ export default function BagForm({ slug, initial, shots = [] }: { slug: string; i
                     </button>
                   </>
                 )}
+                </div>
+                {!putter && stat.get(c.name) && <Measured s={stat.get(c.name)!} set={c.yards} onUse={() => use(c.name, stat.get(c.name)!.yards)} busy={saving} />}
               </li>
             );
           })}
@@ -141,22 +146,6 @@ export default function BagForm({ slug, initial, shots = [] }: { slug: string; i
           </div>
         </section>
       )}
-      {usable.length > 0 && (
-        <button
-          type="button"
-          className="btn-quiet w-full"
-          data-testid="use-shots"
-          onClick={() => {
-            setBag((b) => b.map((c) => {
-              const x = usable.find((u) => u.club === c.name);
-              return x ? { ...c, yards: x.yards } : c;
-            }));
-            setMsg({ ok: "Filled in from your shots. Press Save to keep them." });
-          }}
-        >
-          Use my shot distances ({usable.length} {usable.length === 1 ? "club" : "clubs"})
-        </button>
-      )}
       <details className="text-sm">
         <summary className="cursor-pointer text-muted">Don&apos;t know your distances?</summary>
         <div className="mt-2 flex items-center gap-2">
@@ -180,12 +169,12 @@ export default function BagForm({ slug, initial, shots = [] }: { slug: string; i
       </details>
       {stats.length > 0 && (
         <p className="text-xs text-neutral-500">
-          &quot;Your shots&quot; come from balls you marked on the course, roll included.{" "}
+          &quot;Measured&quot; is your average from Measure shot on the course, roll included. Odd shots, far shorter or longer than usual, are left out.{" "}
           <button
             type="button"
             className="underline"
             onClick={() => {
-              if (!confirm("Forget all your marked shots?")) return;
+              if (!confirm("Forget all your measured shots?")) return;
               setStats([]);
               clearShots(slug).catch(() => {});
             }}
@@ -193,6 +182,32 @@ export default function BagForm({ slug, initial, shots = [] }: { slug: string; i
             Clear
           </button>
         </p>
+      )}
+    </div>
+  );
+}
+
+/** Under a club: its measured average and how many shots, with Use; or how many more shots it needs. */
+function Measured({ s, set, onUse, busy }: { s: ShotStat; set: number; onUse: () => void; busy: boolean }) {
+  if (s.shots < MIN_SHOTS) {
+    const more = MIN_SHOTS - s.shots;
+    return (
+      <p className="mt-1 pl-8 text-sm text-muted" data-testid={`shots-${s.club}`}>
+        Measured: {more} more {more === 1 ? "shot" : "shots"} needed
+      </p>
+    );
+  }
+  return (
+    <div className="mt-1 flex items-center justify-between gap-2 pl-8" data-testid={`shots-${s.club}`}>
+      <span className="text-sm text-muted">
+        Measured <strong className="num text-base text-ink">{s.yards} yd</strong> · {s.shots} shots
+      </span>
+      {s.yards !== set ? (
+        <button type="button" className="btn-quiet btn-sm min-h-10 px-4 font-semibold" disabled={busy} onClick={onUse} data-testid={`use-${s.club}`}>
+          Use
+        </button>
+      ) : (
+        <span className="text-sm font-medium text-brand">In use</span>
       )}
     </div>
   );
