@@ -5,14 +5,15 @@ import { coachOf, listNotices, requireClubUser } from "@/lib/extras-data";
 import { sortNotices } from "@/lib/extras";
 import { upcomingEvents } from "@/lib/events-data";
 import { openGames } from "@/lib/games-data";
-import { resultsBetween, seasons } from "@/lib/league-data";
-import { orderOfMerit, formatPoints } from "@/lib/leagues";
+import { latestPaperResults } from "@/lib/tournaments";
+import { topOfSections } from "@/lib/paper";
 import { dayBlocks, dayBookings } from "@/lib/data";
 import { reservedAt, reservedTimes } from "@/lib/booking-data";
 import { weekdayOf } from "@/lib/booking";
 import { bookableDates, blockFor, minutesUntil, slotTimes } from "@/lib/rules";
 import { formatDate, formatTime } from "@/lib/time";
 import type { Member } from "@/lib/data";
+import type { PaperSection } from "@/lib/tournaments";
 import type { Club } from "@/lib/data";
 type ClubNow = ReturnType<typeof import("@/lib/time").clubNow>;
 
@@ -81,16 +82,12 @@ async function MemberClub({
   range: boolean;
 }) {
   const c = `/${slug}`;
-  const [free, games, events, allSeasons] = await Promise.all([
+  const [free, games, events, latest] = await Promise.all([
     nextFreeTime(club, member, now),
     openGames(club.id, now.date),
     upcomingEvents(club.id, now.date),
-    seasons(club.id),
+    latestPaperResults(club.id),
   ]);
-  const season = allSeasons.find((s) => s.starts_on <= now.date && s.ends_on >= now.date) ?? allSeasons[0];
-  const table = season ? orderOfMerit(await resultsBetween(club.id, season.starts_on, season.ends_on)) : [];
-  const leader = table[0];
-  const me = table.find((r) => r.member_id === member.id);
   const max = club.rules.maxPlayers;
   const game = games.find((g) => g.players.length < max && !g.players.some((p) => p.id === member.id)) ?? games[0];
   const event = events[0];
@@ -163,24 +160,30 @@ async function MemberClub({
           )}
         </Live>
 
-        <div className="grid grid-cols-2 gap-3">
-          <Link href={`${c}/leagues`} className="card flex min-h-[8.5rem] flex-col gap-1.5 p-4" data-testid="club-merit">
-            <span className="flex items-center gap-2">
-              <Icon name="chart" className="size-4 shrink-0 text-brand" />
-              <span className="eyebrow truncate text-muted">Order of merit</span>
-            </span>
-            {leader ? (
-              <>
-                <span className="mt-1 text-xs text-muted">Leader</span>
-                <span className="truncate font-semibold">{leader.name}</span>
-                <span className="num mt-auto text-sm text-muted">
-                  {me ? `You: ${ordinal(me.rank)} · ${formatPoints(me.points)} pts` : `${formatPoints(leader.points)} pts`}
-                </span>
-              </>
-            ) : (
-              <span className="mt-1 text-sm text-muted">{season ? "No results yet this season." : "No season yet."}</span>
-            )}
-          </Link>
+        {latest && (
+          <Live title="Latest results" icon="trophy" href={`${c}/competitions/${latest.id}`} testid="club-results">
+            <Link href={`${c}/competitions/${latest.id}`} className="mt-2 block">
+              <span className="block truncate font-semibold">{latest.name}</span>
+              <span className="num block text-sm text-muted">{formatDate(latest.play_date)}</span>
+            </Link>
+            {topOfSections(latest.sections).map((s) => (
+              <div key={s.title} className="mt-3">
+                <p className="eyebrow text-muted">{s.title}</p>
+                <ol className="mt-1">
+                  {s.rows.map((r, i) => (
+                    <li key={`${i}${r.name}`} className={`flex items-center gap-3 py-1 ${r.member_id && r.member_id === member.id ? "font-semibold text-brand" : ""}`}>
+                      <span className="num w-6 shrink-0 text-xs text-muted">{r.place}</span>
+                      <span className="min-w-0 flex-1 truncate">{r.member_id === member.id ? "You" : r.name}</span>
+                      <span className="num shrink-0 text-sm">{score(r)}</span>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            ))}
+          </Live>
+        )}
+
+        <div className="grid grid-cols-1 gap-3">
           <Link href={`${c}/club/notices`} className="card flex min-h-[8.5rem] flex-col gap-1.5 p-4" data-testid="club-notices">
             <span className="flex items-center gap-2">
               <Icon name="bell" className="size-4 shrink-0 text-brand" />
@@ -237,7 +240,9 @@ function DateBadge({ date }: { date: string }) {
   );
 }
 
-const ordinal = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? "th" : (["th", "st", "nd", "rd"][n % 10] ?? "th")}`;
+/** Stableford points if the sheet has them, else net, else gross. */
+const score = (r: PaperSection["rows"][number]) =>
+  r.points != null ? `${r.points} pts` : r.net != null ? `Net ${r.net}` : r.gross != null ? `${r.gross}` : "";
 
 /** The first tee time the member could book, looking at today and the next day (any start hole). */
 async function nextFreeTime(club: Club, member: Member, now: ClubNow): Promise<{ date: string; time: string } | null> {
