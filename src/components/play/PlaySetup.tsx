@@ -26,6 +26,7 @@ export default function PlaySetup({
   handicap,
   guestPlayer = false,
   saved = false,
+  bagSet = false,
 }: {
   slug: string;
   active: { next: number; thru: number; strokes: number; groupId: string } | null;
@@ -43,6 +44,8 @@ export default function PlaySetup({
   guestPlayer?: boolean;
   /** Just finished a round (guests come back here). */
   saved?: boolean;
+  /** A guest has set up a (temporary) My bag: the hole screen suggests clubs. */
+  bagSet?: boolean;
 }) {
   const router = useRouter();
   const [fresh, setFresh] = useState(false);
@@ -128,6 +131,12 @@ export default function PlaySetup({
         <h1 className="text-[1.75rem]">Play</h1>
         {!editHcp && <HandicapLine handicap={handicap} editable={guestPlayer} onEdit={() => setEditHcp(true)} />}
       </div>
+      {guestPlayer && (
+        <Link href={`/${slug}/bag`} className="flex min-h-12 items-center justify-between rounded-[var(--radius-chip)] border border-line-strong px-3.5 text-[15px]" data-testid="guest-bag">
+          <span>{bagSet ? "My bag set" : "Typical bag for your handicap"}</span>
+          <span className="text-sm font-medium text-brand">{bagSet ? "Change" : "Set up"}</span>
+        </Link>
+      )}
       {editHcp && <HandicapForm slug={slug} handicap={handicap} onDone={() => setEditHcp(false)} />}
       {saved && <p className="note-ok py-2 text-sm font-medium">Round saved. Casual round: it doesn&apos;t count for handicaps.</p>}
       {compToday && comp && (

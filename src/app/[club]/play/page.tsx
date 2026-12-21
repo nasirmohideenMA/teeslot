@@ -67,6 +67,7 @@ export default async function PlayPage({
           handicap={handicap}
           guestPlayer={guest}
           saved={guest && !!sp.saved}
+          bagSet={guest && !!(member as { bag?: unknown }).bag}
         />
       )}
     </div>

@@ -16,11 +16,10 @@ export default async function HolePage({ params }: { params: Promise<{ club: str
   const { club: slug, hole: h } = await params;
   const { club, member, now } = await requireMember(slug, undefined, { guests: true });
   const n = Number(h);
-  const [holes, tees, prefs, bag, heights, groupId] = await Promise.all([
+  const [holes, tees, prefs, heights, groupId] = await Promise.all([
     courseHoles(club.id),
     teeSets(club.id),
     gpsPrefs(member.id),
-    memberBag(member.id),
     courseHeights(club.id),
     activeGroupId(club.id, member.id, now.date),
   ]);
@@ -33,6 +32,8 @@ export default async function HolePage({ params }: { params: Promise<{ club: str
       .then((m) => m.get(member.id)?.index ?? null)
       .catch(() => null),
   ]);
+  // Their bag, or a typical bag for their handicap if they never set one.
+  const bag = await memberBag(member.id, myIndex);
   // Forecast wind and air (temperature, humidity, pressure), all used for plays-like. The hole screen turns the
   // forecast wind into the wind felt on each hole (open or sheltered).
   const windNow = windOf(weather?.now);
@@ -104,7 +105,7 @@ export default async function HolePage({ params }: { params: Promise<{ club: str
       scorePar={tee?.par ?? null}
       scoreSi={tee?.stroke_index ?? null}
       bag={bag}
-      noClubs={!!member.play_guest}
+      reachDefault
       handicap={myIndex}
       heights={heights}
       wind={wind}
