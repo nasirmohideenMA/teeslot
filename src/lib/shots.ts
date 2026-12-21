@@ -1,4 +1,4 @@
-// Optional one-tap shot marking: pure helpers (no database), shared by the phone and the server.
+// Measure shot (where the player hit, then at the ball): pure helpers (no database), shared by the phone and the server.
 import { CLUBS, clubName, haversine, type HoleMap, type LatLng } from "./course";
 
 /** A tee counts as "where you hit from" when the phone was this close to it. */
@@ -36,9 +36,16 @@ export function median(xs: number[]): number | null {
   return s.length % 2 ? s[i] : (s[i - 1] + s[i]) / 2;
 }
 
-export type ShotStat = { club: string; yards: number; shots: number };
+/** A measured shot this far off the player's usual distance with that club is odd (a top, a flier) and left out. */
+export const ODD_SHOT = 0.2;
 
-/** The player's real distance with each club (median, in yards), from shots where they said the club. */
+/** A club's measured distance: `shots` counted, `dropped` left out as odd. */
+export type ShotStat = { club: string; yards: number; shots: number; dropped: number };
+
+/**
+ * The player's real distance with each club (average, in yards), from shots where they said the club. Shots more than
+ * 20% shorter or longer than the club's middle shot are left out, so one topped or flushed shot doesn't move it.
+ */
 export function clubStats(shots: { club: string | null; metres: number | null }[]): ShotStat[] {
   const by = new Map<string, number[]>();
   for (const s of shots)
@@ -47,7 +54,11 @@ export function clubStats(shots: { club: string | null; metres: number | null }[
       by.set(n, [...(by.get(n) ?? []), s.metres]);
     }
   return CLUBS.filter(([n]) => by.has(n)).map(([n]) => {
-    const m = by.get(n)!;
-    return { club: n, yards: Math.round(median(m)! / 0.9144), shots: m.length };
+    const all = by.get(n)!;
+    const mid = median(all)!;
+    const close = all.filter((m) => Math.abs(m - mid) <= mid * ODD_SHOT);
+    const kept = all.length >= MIN_SHOTS && close.length ? close : all;
+    const avg = kept.reduce((a, b) => a + b, 0) / kept.length;
+    return { club: n, yards: Math.round(avg / 0.9144), shots: kept.length, dropped: all.length - kept.length };
   });
 }

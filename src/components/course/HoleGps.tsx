@@ -44,7 +44,7 @@ import type { LiveCard } from "@/lib/play-data";
 import { holeInPlay } from "@/lib/play";
 import ScoreBar, { CARD_STATE_EVENT, OPEN_CARD_EVENT } from "../play/ScoreBar";
 import { APPROACH_KEY, DEFAULT_APPROACH, extraKey, makePlan, MAX_EXTRA, MAX_POINTS, planKey, readNumber, readSaved, snapToLine, writeNumber, writeSaved, type Plan } from "@/lib/plan";
-import { ShotBar, ShotButton, ShotClubs, useShots, type Mark } from "./ShotMarker";
+import { MeasureButton, MeasurePanel, useMeasure } from "./ShotMarker";
 import { dot, esc, GREEN_COLOUR, HAZARD_COLOURS, ll, pointUp, TEE_COLOUR, useLeafletMap, type L } from "./leaflet";
 
 type Fix = LatLng & { accuracy: number };
@@ -318,9 +318,10 @@ export default function HoleGps({
     writeSaved(teeKey, null);
     setSaved(null);
   };
-  // Optional shot marking: only on the course with live GPS.
+  // Measure shot: started only on the course with live GPS; once started it follows the player wherever the ball went.
   const live = !dist.fromTee && good != null;
-  const shots = useShots(slug, memberId, hole, today, live ? good : null);
+  const measure = useMeasure(slug, memberId, today, good);
+  const startMeasure = () => measure.start(hole.hole, nextClub);
   const n = hole.hole;
   const prev = n > 1 ? n - 1 : 18;
   const next = n < 18 ? n + 1 : 1;
@@ -411,7 +412,7 @@ export default function HoleGps({
   const bars = gpsBars(fix?.accuracy);
   const gpsShort = gpsError?.startsWith("Location is blocked") && !fix ? "Off" : fix ? (fix.accuracy > 20 ? "Weak" : `±${Math.round(fix.accuracy)}m`) : "…";
   const si = scoreSi?.[n - 1] ?? null;
-  const showShots = live || shots.marks.length > 0;
+  const showShots = live;
   // On the tee (within 30 yards of one of this hole's tees, or measuring from the tee): driver and the next four.
   const onTee = !!dist.origin && (dist.fromTee || hole.tees.some((t) => haversine(t, dist.origin!) <= ON_TEE_METRES));
   const reachList = useMemo(
@@ -447,8 +448,7 @@ export default function HoleGps({
         hole={hole}
         origin={dist.origin}
         player={dist.fromTee ? null : good}
-        marks={shots.marks}
-        tee={shots.marks.length ? shots.tee : null}
+        measureFrom={measure.from}
         plan={plan}
         onMovePoint={movePoint}
         onAddPoint={addPointAt}
@@ -635,15 +635,8 @@ export default function HoleGps({
       </div>
       {showShots && !tall && (
         <div className="absolute inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+6rem)] z-20">
-          <div className="mx-auto max-w-2xl overflow-hidden rounded-[var(--radius-card)] shadow-[var(--shadow-raised)]">
-            <ShotBar shots={shots} bag={bag} unit={unit} here={live ? good : null} />
-          </div>
-        </div>
-      )}
-      {showShots && tall && (
-        <div className="absolute inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+9.25rem)] z-20">
-          <div className="mx-auto max-w-2xl overflow-hidden rounded-full shadow-[var(--shadow-raised)]">
-            <ShotClubs shots={shots} bag={bag} here={live ? good : null} />
+          <div className="mx-auto max-w-2xl rounded-[var(--radius-card)] bg-white p-2 shadow-[var(--shadow-raised)]">
+            <MeasureButton m={measure} onStart={startMeasure} wide />
           </div>
         </div>
       )}
@@ -774,7 +767,8 @@ export default function HoleGps({
         </MoreSheet>
       )}
 
-      {hasBar && <ScoreBar slug={slug} memberId={memberId} hole={n} par={scorePar!} si={scoreSi!} initial={card} hcps={hcps} hcpNote={hcpNote} onHole={goTo} stripCard extra={showShots && tall ? <ShotButton shots={shots} unit={unit} here={live ? good : null} /> : null} />}
+      {hasBar && <ScoreBar slug={slug} memberId={memberId} hole={n} par={scorePar!} si={scoreSi!} initial={card} hcps={hcps} hcpNote={hcpNote} onHole={goTo} stripCard extra={showShots && tall ? <MeasureButton m={measure} onStart={startMeasure} /> : null} />}
+      <MeasurePanel m={measure} bag={bag} unit={unit} />
     </div>
   );
 }
@@ -855,8 +849,7 @@ function HoleMapView({
   hole,
   origin,
   player,
-  marks,
-  tee,
+  measureFrom = null,
   plan,
   onMovePoint,
   onAddPoint,
@@ -871,8 +864,8 @@ function HoleMapView({
   hole: HoleMap;
   origin: LatLng | null;
   player: Fix | null;
-  marks: Mark[];
-  tee: LatLng | null;
+  /** Where the player hit from, while they walk to their ball measuring the shot. */
+  measureFrom?: LatLng | null;
   plan: Plan | null;
   onMovePoint: (i: number, p: LatLng) => void;
   onAddPoint: (p: LatLng) => void;
@@ -959,13 +952,12 @@ function HoleMapView({
       L.circle(ll(player), { radius: player.accuracy, color: "#3b82f6", weight: 1, fillOpacity: 0.15 }).addTo(g);
       L.marker(ll(player), { icon: dot(L, "#2563eb", "", 18), keyboard: false, zIndexOffset: 600 }).bindTooltip("You").addTo(g);
     }
-    // Shots the player marked on this hole: white dots joined from where they teed off.
-    if (marks.length) {
-      const path = [tee, ...marks.map((m) => m.at)].filter(Boolean).map((p) => ll(p!));
-      if (path.length > 1) L.polyline(path, { color: "#fff", weight: 2, opacity: 0.9 }).addTo(g);
-      marks.forEach((m, i) => L.marker(ll(m.at), { icon: dot(L, "#fff", String(i + 1), 16, "#111"), keyboard: false }).addTo(g));
+    // Measuring a shot: a white dot where the player hit from, and a dashed line to where they are now.
+    if (measureFrom) {
+      if (player) L.polyline([ll(measureFrom), ll(player)], { color: "#fff", weight: 3, opacity: 0.95, dashArray: "6 6" }).addTo(g);
+      L.marker(ll(measureFrom), { icon: dot(L, "#fff", "", 16, "#111"), keyboard: false }).addTo(g);
     }
-  }, [ready, player, hole, marks, tee]);
+  }, [ready, player, hole, measureFrom]);
 
   // The flag: big enough to grab with a thumb when it can be moved (near the green).
   useEffect(() => {

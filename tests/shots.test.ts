@@ -23,20 +23,23 @@ test("shot marking: distance only when both ends are known and sensible", () => 
   assert.equal(shotMetres(tee, fix(offset(tee, 0, 500))), null); // lost signal
 });
 
-test("shot marking: club distances are the middle shot, in yards, from shots with a club", () => {
+test("measure shot: club distances are the average, in yards, with odd shots left out", () => {
   assert.equal(median([1, 9, 3]), 3);
   assert.equal(median([]), null);
   const y = (yd: number) => yd * 0.9144;
   const s = clubStats([
     { club: "7 iron", metres: y(150) },
-    { club: "7 iron", metres: y(90) }, // topped
-    { club: "7 iron", metres: y(155) },
+    { club: "7 iron", metres: y(90) }, // topped: left out
+    { club: "7 iron", metres: y(156) },
+    { club: "7 iron", metres: y(144) },
     { club: "Driver", metres: y(240) },
     { club: null, metres: y(200) },
     { club: "Bazooka", metres: y(300) },
   ]);
   assert.deepEqual(s, [
-    { club: "Driver", yards: 240, shots: 1 },
-    { club: "7 iron", yards: 150, shots: 3 },
+    { club: "Driver", yards: 240, shots: 1, dropped: 0 },
+    { club: "7 iron", yards: 150, shots: 3, dropped: 1 },
   ]);
+  // Too few shots to judge: all count.
+  assert.deepEqual(clubStats([{ club: "9 iron", metres: y(120) }, { club: "9 iron", metres: y(60) }]), [{ club: "9 iron", yards: 90, shots: 2, dropped: 0 }]);
 });
