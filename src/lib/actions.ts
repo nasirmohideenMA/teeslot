@@ -64,7 +64,11 @@ export async function requestCode(slug: string, _: FormState, form: FormData): P
   if (phone.length !== 10) return { error: "Enter your 10 digit mobile number." };
   const [m] = await db()`select name, club_role from members where club_id = ${club.id} and phone = ${phone} and active
     union all select name, null from visitors where club_id = ${club.id} and phone = ${phone} and active`;
-  if (!m) return { error: "This number is not on the club's member list. Please call the desk." };
+  if (!m) {
+    const [g] = await db()`select 1 from members where club_id = ${club.id} and phone = ${phone} and play_guest`;
+    if (g) return { error: "You play here as a guest. Tap Play as guest below." };
+    return { error: "This number is not on the club's member list. Please call the desk, or tap Play as guest below." };
+  }
   await sendCode(phone);
   // Greet them by name (and club title), so they know the number is the right one.
   // First name only, never the club title: anyone can type a number here, so say as little as possible.
@@ -420,7 +424,7 @@ export async function saveClub(slug: string, _: FormState, form: FormData): Prom
     maxUpcoming: num("maxUpcoming"),
     cancelCutoffHours: num("cancelCutoffHours"),
     confirmDays: form.has("confirmDays") ? num("confirmDays") : club.rules.confirmDays,
-    handicapSource: form.has("handicapSource") ? (str("handicapSource") === "club" ? "club" : "ghin") : club.rules.handicapSource,
+    handicapSource: "club",
     startTees: str("startTees").split(",").map((s) => s.trim()).filter(Boolean),
     weekday: { first: str("weekdayFirst"), last: str("weekdayLast") },
     weekend: { first: str("weekendFirst"), last: str("weekendLast") },

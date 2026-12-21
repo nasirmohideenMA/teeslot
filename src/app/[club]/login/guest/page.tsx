@@ -1,0 +1,30 @@
+import { redirect } from "next/navigation";
+import { currentMember } from "@/lib/data";
+import Link from "@/components/ui/Link";
+import GuestForm from "@/components/play/GuestForm";
+
+/** Golfers from other clubs (no membership number here) play as guests: name and mobile, Play only. */
+export default async function GuestPage({ params }: { params: Promise<{ club: string }> }) {
+  const slug = (await params).club;
+  const { club, member } = await currentMember(slug);
+  if (member) redirect(`/${slug}/${member.play_guest ? "play" : ""}`);
+  return (
+    <div className="rise mx-auto max-w-sm pt-2">
+      <h1>Play as guest</h1>
+      <p className="mt-1.5 text-[0.9375rem] text-muted">For golfers from other clubs playing at {club.name}.</p>
+      <p className="note-warn mt-4" data-testid="guest-bag-note">
+        Without a My bag with your club yardages, the app cannot suggest the best club for each shot. For that, ask the
+        club admin to create a login for you.
+      </p>
+      <div className="card mt-4 p-5">
+        <GuestForm slug={slug} />
+      </div>
+      <p className="mt-4 text-center text-sm text-muted">
+        Guest rounds are casual: they don&apos;t count for competitions or handicaps.
+      </p>
+      <Link href={`/${slug}/login`} className="btn-quiet mt-2 w-full">
+        Member? Sign in
+      </Link>
+    </div>
+  );
+}

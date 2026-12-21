@@ -14,7 +14,7 @@ import type { RoundPace } from "@/components/course/PaceChip";
 
 export default async function HolePage({ params }: { params: Promise<{ club: string; hole: string }> }) {
   const { club: slug, hole: h } = await params;
-  const { club, member, now } = await requireMember(slug);
+  const { club, member, now } = await requireMember(slug, undefined, { guests: true });
   const n = Number(h);
   const [holes, tees, prefs, bag, heights, groupId] = await Promise.all([
     courseHoles(club.id),
@@ -104,6 +104,7 @@ export default async function HolePage({ params }: { params: Promise<{ club: str
       scorePar={tee?.par ?? null}
       scoreSi={tee?.stroke_index ?? null}
       bag={bag}
+      noClubs={!!member.play_guest}
       handicap={myIndex}
       heights={heights}
       wind={wind}

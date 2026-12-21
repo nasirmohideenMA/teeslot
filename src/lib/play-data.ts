@@ -6,6 +6,7 @@ export type LivePlayer = {
   id: string;
   memberId: string | null;
   name: string;
+  /** Not a member's handicap round: a guest by name, or a guest from another club signed in to play. */
   guest: boolean;
   holes: Record<number, HoleScore>;
   roundId: string | null;
@@ -55,7 +56,7 @@ export async function liveCard(clubId: string, groupId: string): Promise<LiveCar
     from play_groups where id = ${groupId} and club_id = ${clubId}`;
   if (!g) return null;
   const players = await sql`
-    select p.id, p.member_id, coalesce(m.name, p.guest_name) as name, p.member_id is null as guest, p.round_id,
+    select p.id, p.member_id, coalesce(m.name, p.guest_name) as name, (p.member_id is null or coalesce(m.play_guest, false)) as guest, p.round_id,
            r.status as round_status, r.marker_id, r.attested_at is not null as accepted, p.from_hole, p.to_hole
     from play_players p left join members m on m.id = p.member_id left join rounds r on r.id = p.round_id
     where p.group_id = ${groupId} order by p.position, p.id`;

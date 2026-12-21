@@ -137,6 +137,9 @@ export async function playingIndexes(clubId: string, source: "ghin" | "club", on
   const just = only ? sql`and id in ${sql(only)}` : sql``;
   const ladies = new Set((await sql`select id from members where club_id = ${clubId} and lady ${just}`).map((r) => r.id as string));
   for (const [id, h] of await clubIndexes(clubId, only)) if (h.index != null) out.set(id, { index: h.index, from: "club", lady: ladies.has(id) });
+  // Guests from other clubs play off the club handicap they gave us.
+  const guests = await sql`select id, own_handicap::float8 as v from members where club_id = ${clubId} and play_guest and own_handicap is not null ${just}`;
+  for (const g of guests) out.set(g.id as string, { index: g.v as number, from: "club", lady: ladies.has(g.id as string) });
   if (source === "ghin") {
     const rows = await sql`select id, official_index::float8 as v from members where club_id = ${clubId} and official_index is not null ${just}`;
     for (const r of rows) out.set(r.id as string, { index: r.v as number, from: "ghin", lady: ladies.has(r.id as string) });

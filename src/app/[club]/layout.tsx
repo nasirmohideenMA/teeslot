@@ -49,7 +49,11 @@ export default async function ClubLayout({
   const visitor = member ? null : await currentVisitor(slug);
   // Menu: a few tabs (bottom bar on phones, top bar on desktop). "match" lists the pages that belong to each tab.
   const manage = !!member && member.role !== "member";
-  const tabs: Tab[] = member
+  // Guests from other clubs only ever see Play: no tabs, just a way to sign out.
+  const guest = !!member?.play_guest;
+  const tabs: Tab[] = guest
+    ? []
+    : member
     ? [
         { href: "", label: "Home", icon: "home", match: ["", "/golf", "/bookings", "/scores", "/competitions", "/course", "/weather"] },
         { href: "/club", label: "Club", icon: "pillars", match: ["/club", "/tee-times", "/book", "/slot", "/checkin", "/events", "/games", "/leagues", "/directory", "/players", "/sponsor"] },
@@ -69,13 +73,13 @@ export default async function ClubLayout({
       : [];
   // Privacy consent is asked once, at first sign-in, only after the club turns it on (at rollout).
   const consent = needsConsent(club, member);
-  const showNav = !!((member && !consent) || visitor);
+  const showNav = !guest && !!((member && !consent) || visitor);
   return (
     <div style={{ ["--brand" as string]: club.brand_color }} className="min-h-dvh" data-marks={club.card_marks === "club" ? "club" : undefined}>
       <header className="sticky top-0 z-30 bg-gradient-to-b from-brand to-brand-dark pt-[env(safe-area-inset-top)] text-white shadow-[0_1px_0_rgb(0_0_0/0.06)] print:hidden">
         <div className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-3 px-[max(1rem,env(safe-area-inset-left))]">
           <Link
-            href={visitor ? `/${slug}/club` : `/${slug}`}
+            href={visitor ? `/${slug}/club` : guest ? `/${slug}/play` : `/${slug}`}
             className="flex min-w-0 items-center gap-3 text-[1.0625rem] font-semibold tracking-[-0.01em]"
           >
             {club.logo && (
@@ -85,7 +89,7 @@ export default async function ClubLayout({
             <span className="truncate">{club.name}</span>
           </Link>
           {showNav && <AppNav slug={slug} tabs={tabs} place="top" />}
-          {visitor && (
+          {(visitor || guest) && (
             <form action={signOut.bind(null, slug)}>
               <button className="min-h-11 px-1 text-sm text-white/80 hover:text-white">Sign out</button>
             </form>
@@ -93,7 +97,7 @@ export default async function ClubLayout({
         </div>
       </header>
       <main className={`mx-auto max-w-5xl px-[max(1.125rem,env(safe-area-inset-left))] pt-6 ${showNav ? "pb-[calc(var(--nav-h)+env(safe-area-inset-bottom)+2rem)] md:pb-10" : "pb-10"}`}>
-        {member && !consent && (
+        {member && !guest && !consent && (
           <SubTabs
             slug={slug}
             items={[

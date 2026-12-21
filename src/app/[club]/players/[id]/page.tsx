@@ -27,7 +27,7 @@ export default async function PlayerPage({ params }: { params: Promise<{ club: s
         <h1>{p.name as string}</h1>
         <div className="text-right">
           <div className="text-3xl font-semibold">{formatIndex(history.index)}</div>
-          <div className="text-xs text-muted">Club handicap index</div>
+          <div className="text-xs text-muted">Club handicap</div>
         </div>
       </div>
       <p className="mt-1 text-sm text-muted">
@@ -36,7 +36,7 @@ export default async function PlayerPage({ params }: { params: Promise<{ club: s
         {st.best18 && ` · best ${st.best18.gross}`}
       </p>
       {p.official_index != null && (
-        <p className="mt-1 text-sm text-neutral-600">Official GHIN index {formatIndex(p.official_index as number)} · {p.official_on as string}</p>
+        <p className="mt-1 text-sm text-neutral-600">Handicap Index (GHIN) {formatIndex(p.official_index as number)} · {p.official_on as string}</p>
       )}
       {can(member, "scores") && (
         <OfficialIndexForm slug={slug} memberId={id} ghin={p.ghin_number as string | null} index={p.official_index == null ? "" : formatIndex(p.official_index as number)} />

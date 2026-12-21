@@ -11,7 +11,7 @@ import { liveCard } from "./play-data";
 export async function closeGroup(clubId: string, groupId: string): Promise<"finished" | "abandoned" | null> {
   const card = await liveCard(clubId, groupId);
   if (!card || card.status !== "playing") return null;
-  const members = card.players.filter((p) => p.memberId).map((p) => p.memberId!);
+  const members = card.players.filter((p) => p.memberId && !p.guest).map((p) => p.memberId!);
   const sql = db();
   return sql.begin(async (tx) => {
     const kept = card.players.filter((p) => p.memberId && closedRound(card.order, p).played.length > 0);
@@ -20,7 +20,7 @@ export async function closeGroup(clubId: string, groupId: string): Promise<"fini
     if (!g) return null;
     for (const p of kept) {
       const { kind } = closedRound(card.order, p);
-      if (!kind) continue;
+      if (!kind || p.guest) continue; // guests' rounds are casual: kept on the card only
       const holes = Array.from({ length: kind.holes }, (_, i) => kind.start + i);
       const ok = holes.map((h) => p.holes[h]) as { strokes: number; putts: number | null }[];
       const putts = ok.every((s) => s.putts != null) ? ok.map((s) => s.putts!) : null;
