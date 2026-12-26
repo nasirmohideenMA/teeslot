@@ -57,6 +57,15 @@ export const NINE_LATER_MINUTES = 100;
 export const SKIP_SECONDS = 40;
 /** Or seen on that tee and, this many minutes later, down its fairway. */
 export const SKIP_WALK_MINUTES = 4;
+/**
+ * A first look this close to a green is no guide to the hole: clubhouses, practice greens and the next tee all
+ * stand beside greens, and nobody needs a yardage from there. The phone waits for a tee or a fairway.
+ */
+export const BY_GREEN_METRES = 60;
+/** With the phone away this long (a morning round, then lunch), a tee the player stands on starts the day afresh. */
+export const STALE_MINUTES = 180;
+/** This close to the middle of a green: standing on it. */
+export const ON_GREEN_METRES = 12;
 /** Seen this close to the middle of the green: the player has reached it. */
 export const AT_GREEN_METRES = 25;
 /** Then seen this much further from it: they have stepped off the green. */
@@ -104,8 +113,9 @@ function stepsOn(order: number[], from: number, hole: number, loop: boolean): nu
 
 /**
  * Where a player is when the phone knows nothing yet: the hole whose tee they are standing on, else the hole whose
- * line of play they are on. Where two holes fit (a shared tee or fairway), the one played first, or the one that
- * comes soonest after `after`. Null when the player is not on any hole (the clubhouse, the car park).
+ * line of play they are on (but not beside its green: see BY_GREEN_METRES). Where two holes fit (a shared tee or
+ * fairway), the one played first, or the one that comes soonest after `after`. Null when the player is not on
+ * any hole (the clubhouse, the car park).
  */
 export function findHole(holes: HoleMap[], order: number[], p: LatLng, after: number | null = null, loop = false): number | null {
   return locate(holes, order, p, after, loop)?.hole ?? null;
@@ -116,7 +126,10 @@ function locate(holes: HoleMap[], order: number[], p: LatLng, after: number | nu
   const rank = (hole: number) => (after != null && order.includes(after) ? stepsOn(order, after, hole, loop) : order.indexOf(hole));
   const onTee = pick(all.map((x) => ({ hole: x.hole, d: teeDistance(x.h, p) })).filter((x) => x.d <= ON_TEE_METRES), rank);
   if (onTee) return { hole: onTee.hole, tee: true };
-  const onLine = pick(all.filter((x) => x.d <= ON_LINE_METRES), rank);
+  const onLine = pick(
+    all.filter((x) => x.d <= ON_LINE_METRES && haversine(p, greenMiddle(x.h)!) > BY_GREEN_METRES),
+    rank,
+  );
   return onLine ? { hole: onLine.hole, tee: false } : null;
 }
 
@@ -172,6 +185,11 @@ export function followHole(holes: HoleMap[], order: number[], prev: Track | null
   const dT = distanceToHole(T, p);
   const own = teeDistance(T, p);
   const gap = Math.max(0, now - prev.seen) / 60000;
+  // Hours later (an earlier round today), standing on a tee: a new start, on the hole that tee is played first.
+  if (gap >= STALE_MINUTES) {
+    const at = locate(holes, order, p, null, loop);
+    if (at?.tee) return startTrack(holes, at.hole, p, now);
+  }
   const moved = prev.spot ? haversine(prev.spot, p) : Infinity;
   /** Walked off this green: further from it than the closest they had been. */
   const left = prev.near != null && toGreen > prev.near + LEFT_GREEN_METRES;
@@ -210,10 +228,19 @@ export function followHole(holes: HoleMap[], order: number[], prev: Track | null
     if (own > 40 || (played && next.d + 5 < own)) return startTrack(holes, next.hole, p, now, true, T.hole);
   }
 
-  // A first guess gives way to any tee the player stands on, and is dropped once they are off its hole.
+  // A first guess gives way to any tee the player stands on, to another hole's green they are seen putting on (the
+  // back-nine twin shares the fairway but has its own green), and is dropped once they are off its hole.
   if (!prev.sure) {
     const tee = own > 40 ? pick(tees, soonest) : null;
     if (tee) return startTrack(holes, tee.hole, p, now, true, after);
+    const green = pick(
+      lines(holes, order, p)
+        .filter((x) => x.hole !== T.hole)
+        .map((x) => ({ hole: x.hole, d: haversine(p, greenMiddle(x.h)!) }))
+        .filter((x) => x.d <= ON_GREEN_METRES && toGreen >= x.d + 15),
+      soonest,
+    );
+    if (green) return startTrack(holes, green.hole, p, now, true, prev.last);
     if (!playing && dT > ON_LINE_METRES) return afresh(prev.last) ?? stay;
   }
 

@@ -315,17 +315,39 @@ test("how soon the next hole can be reached grows with the hole", () => {
   assert.ok(leastMinutes(115) >= 6 && leastMinutes(465) <= 12);
 });
 
-test("opened beside the 9th green on the way to the 1st tee: a guess, put right on the tee", () => {
-  // Past the back of the 9th green, as from a clubhouse beside it.
+test("opened beside the 9th green on the way to the 1st tee: no hole yet, then the 1st on its tee", () => {
+  // Past the back of the 9th green, as from a clubhouse beside it: no yardage is wanted there, and no "Hole 9".
   const g = greenMiddle(H(9))!;
   const by = offset(g, bearing(path(H(9)).at(-2)!, g), 25);
-  let t = followHole(PILIKULA, ALL, null, by, 0, true)!;
-  assert.equal(t.sure, false, "only a guess");
-  // Twenty minutes over a coffee, then the 1st tee (which is the 10th tee too): the round starts on the 1st.
-  t = followHole(PILIKULA, ALL, t, by, 20 * MIN, true)!;
-  t = followHole(PILIKULA, ALL, t, H(1).tees[0], 24 * MIN, true)!;
+  assert.ok(distanceToHole(H(9), by) < 60 && H(1).tees.every((x) => haversine(x, by) > 30));
+  assert.equal(followHole(PILIKULA, ALL, null, by, 0, true), null);
+  // The 1st tee (which is the 10th tee too): the round starts on the 1st.
+  const t = followHole(PILIKULA, ALL, null, H(1).tees[0], 24 * MIN, true)!;
   assert.equal(t.hole, 1);
   assert.equal(t.sure, true);
+});
+
+test("a first guess on a shared fairway is put right on the green: each twin has its own", () => {
+  // First opened on the fairway the 4th and 13th share: the 4th is the guess. They are really on the 13th.
+  let t = followHole(PILIKULA, ALL, null, spot(13, 0.5), 0, true)!;
+  assert.equal(t.hole, 4);
+  assert.equal(t.sure, false, "only a guess");
+  assert.ok(haversine(greenMiddle(H(13))!, greenMiddle(H(4))!) > 25);
+  t = followHole(PILIKULA, ALL, t, greenMiddle(H(13))!, 4 * MIN, true)!;
+  assert.equal(t.hole, 13, "putting on the 13th green");
+  assert.equal(t.sure, true);
+  t = followHole(PILIKULA, ALL, t, H(14).tees[0], 7 * MIN, true)!;
+  assert.equal(t.hole, 14);
+  // A hole the player is surely on is never swapped for its twin this way (a ball on the wrong green).
+  let s = startTrack(PILIKULA, 4, spot(4, 0.5), 0);
+  s = followHole(PILIKULA, ALL, s, greenMiddle(H(13))!, 4 * MIN, true)!;
+  assert.equal(s.hole, 4);
+});
+
+test("back in the afternoon after a morning round: the 1st tee starts afresh", () => {
+  let t = startTrack(PILIKULA, 12, spot(12, 0.5), 0);
+  t = followHole(PILIKULA, ALL, t, H(1).tees[0], 240 * MIN, true)!;
+  assert.equal(t.hole, 1);
 });
 
 test("first opened halfway down the 9th: played out, then the same tee is the 10th", () => {

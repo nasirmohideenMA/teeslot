@@ -75,7 +75,7 @@ export default async function MembersAdmin({
                     </span>
                     <span className="block truncate text-sm text-muted">
                       {m.phone} · {m.category}
-                      {m.role !== "member" ? ` · ${m.role}` : ""}
+                      {m.role !== "member" ? ` · ${m.role}` : club.play_only && m.full_app ? " · whole app" : ""}
                       {m.active ? "" : " · inactive"}
                     </span>
                   </span>
@@ -100,6 +100,16 @@ export default async function MembersAdmin({
                       <input type="checkbox" name="lady" className="size-5 accent-brand" defaultChecked={!!m.lady} />
                       Lady (plays off the ladies&apos; course rating)
                     </label>
+                    {club.play_only && m.role === "member" && (
+                      <label className="col-span-2 flex min-h-11 items-start gap-2" data-testid="full-app">
+                        <input type="hidden" name="whole" value="1" />
+                        <input type="checkbox" name="fullApp" className="mt-0.5 size-5 shrink-0 accent-brand" defaultChecked={!!m.full_app} />
+                        <span>
+                          Sees the whole app
+                          <span className="block text-xs text-muted">Members see only Play. Tick for committee members and anyone else who should see everything.</span>
+                        </span>
+                      </label>
+                    )}
                     {m.role === "staff" && (
                       <>
                         <input type="hidden" name="access" value="1" />

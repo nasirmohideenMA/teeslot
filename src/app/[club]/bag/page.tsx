@@ -3,6 +3,7 @@ import { memberBag, memberShotStats } from "@/lib/course-data";
 import BagForm from "@/components/course/BagForm";
 import Link from "@/components/ui/Link";
 import { playingIndexes } from "@/lib/scores";
+import { playOnly } from "@/lib/permissions";
 
 export default async function BagPage({ params }: { params: Promise<{ club: string }> }) {
   const slug = (await params).club;
@@ -14,7 +15,7 @@ export default async function BagPage({ params }: { params: Promise<{ club: stri
   const typical = !(member as { bag?: unknown }).bag;
   return (
     <div className="mx-auto max-w-lg">
-      {member.play_guest && (
+      {playOnly(club, member) && (
         <Link href={`/${slug}/play`} className="-ml-1 inline-flex min-h-11 items-center text-sm font-medium text-muted">← Play</Link>
       )}
       <h1>My bag</h1>
