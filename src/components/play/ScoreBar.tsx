@@ -541,7 +541,7 @@ export default function ScoreBar({
               <button type="button" className="btn-quiet w-full" onClick={() => setOpen("card")}>Check the card</button>
               {/* Scoring is never a must: a round with holes missing can still be ended, keeping what was scored. */}
               {!check.ready && me && (
-                <button type="button" className="min-h-12 w-full text-center text-base font-medium text-red-700" disabled={busy} onClick={leave} data-testid="end-round">
+                <button type="button" className="btn-quiet w-full" disabled={busy} onClick={leave} data-testid="end-round">
                   {alone ? "End round, keep the holes scored" : "Leave the round, keep my holes"}
                 </button>
               )}
