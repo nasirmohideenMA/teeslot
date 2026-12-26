@@ -142,7 +142,7 @@ export async function postPosition(
 
 /** A player saves the clubs in their bag, their carry distances and favourites. */
 export async function saveBag(slug: string, bag: unknown): Promise<FormState> {
-  const { member } = await requireMember(slug);
+  const { member } = await requireMember(slug, undefined, { guests: true });
   const clean = parseBag(bag);
   if (!clean.some((c) => c.inBag)) return { error: "Put at least one club in your bag." };
   if (bagCount(clean) > MAX_CLUBS) return { error: `The rules allow ${MAX_CLUBS} clubs, putter included. Take some out first.` };

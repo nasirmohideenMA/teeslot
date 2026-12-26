@@ -425,6 +425,16 @@ export function defaultBag(sevenIron = DEFAULT_SEVEN_IRON): BagClub[] {
   return CLUB_LIST.map((c) => ({ name: c.name, yards: Math.round(c.yards * k), inBag: !!c.std, fav: false }));
 }
 
+/**
+ * A typical bag for a handicap, for guests who haven't set their own: a 7 iron of about 168 yd for scratch,
+ * 1.5 yd shorter per stroke (about 145 yd at 15, 126 yd at 28), the rest scaled from it.
+ */
+export function typicalBag(handicap: number | null): BagClub[] {
+  if (handicap == null || !Number.isFinite(handicap)) return defaultBag();
+  const h = Math.min(54, Math.max(-5, handicap));
+  return defaultBag(Math.round(Math.min(175, Math.max(110, 168 - 1.5 * h))));
+}
+
 export const bagCount = (bag: BagClub[]) => bag.filter((c) => c.inBag).length;
 
 /**
