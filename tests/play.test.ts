@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { asksAtTurn, atTurn, closedRound, lastScored, startsStraight, carryOn, cardComplete, confirmerFor, groupReady, holeInPlay, holesFor, roundFor, resolveHole, nextInRound, playOrder, puttsFor, running, startChoices, toParText, trend, type PlaySetup } from "../src/lib/play";
+import { asksAtTurn, atTurn, closedRound, lastScored, startsStraight, carryOn, cardComplete, confirmerFor, groupReady, holeInPlay, holesFor, roundFor, resolveHole, nextInRound, playOrder, puttsFor, running, scoreTarget, startChoices, toParText, trend, type PlaySetup } from "../src/lib/play";
 import { cardTotals } from "../src/lib/card-score";
 
 const setup = (o: Partial<PlaySetup>): PlaySetup => ({ tee: "t", holes: 18, nine: 1, start: 1, players: [], ...o });
@@ -227,4 +227,23 @@ test("exit part way: holes up to the last one scored stay; a full nine still mak
     { memberId: "b", holes: ok(order) },
   ];
   assert.equal(groupReady(order, players).ready, true);
+});
+
+test("Add score is for the hole on screen, or the one just played when it has no score yet", () => {
+  const order = playOrder(setup({ start: 3 }));
+  const scored = (...holes: number[]) => (h: number) => holes.includes(h);
+  // Standing on the first hole of the round: that hole.
+  assert.equal(scoreTarget(order, 3, scored()), 3);
+  // The screen moved on to the 4th by GPS before the 3rd was scored: the 3rd first.
+  assert.equal(scoreTarget(order, 4, scored()), 3);
+  // The 3rd is in: the 4th.
+  assert.equal(scoreTarget(order, 4, scored(3)), 4);
+  // Looking back at a hole already scored: change that hole.
+  assert.equal(scoreTarget(order, 4, scored(3, 4)), 4);
+  // Never further back than one hole: a player who keeps no score for a while is not walked back through them.
+  assert.equal(scoreTarget(order, 7, scored(3)), 6);
+  // Across the turn of a round started on the 3rd (9, then 1): the one before in the order played.
+  assert.equal(scoreTarget(order, 1, scored(3, 4, 5, 6, 7, 8)), 9);
+  // A hole that is not on the card (looking around): itself.
+  assert.equal(scoreTarget([1, 2, 3], 12, scored()), 12);
 });

@@ -179,6 +179,17 @@ export function holeInPlay(
   return last + 1 < order.length ? order[last + 1] : null;
 }
 
+/**
+ * The hole the Add score button is for. Usually the hole on screen; but the screen follows the player, and most
+ * people score a hole on the next tee, so when the hole on screen has no score yet and the one before it has none
+ * either, it is the one before.
+ */
+export function scoreTarget(order: number[], hole: number, scored: (hole: number) => boolean): number {
+  const i = order.indexOf(hole);
+  if (i <= 0 || scored(hole)) return hole;
+  return scored(order[i - 1]) ? hole : order[i - 1];
+}
+
 /** A hole still holding up the finish: someone has no score on it, or two different scores. */
 export type Gap = { hole: number; playerId?: string; name?: string; kind: "missing" | "flagged" };
 

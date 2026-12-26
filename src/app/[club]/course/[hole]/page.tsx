@@ -11,16 +11,23 @@ import { windOf } from "@/lib/weather";
 import { courseHandicaps, handicapNote } from "@/lib/card-handicaps";
 import { roundStartMinutes } from "@/lib/pace-data";
 import type { RoundPace } from "@/components/course/PaceChip";
+import { playOnly } from "@/lib/permissions";
 
-export default async function HolePage({ params }: { params: Promise<{ club: string; hole: string }> }) {
+export default async function HolePage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ club: string; hole: string }>;
+  searchParams: Promise<{ on?: string }>;
+}) {
   const { club: slug, hole: h } = await params;
+  const sp = await searchParams;
   const { club, member, now } = await requireMember(slug, undefined, { guests: true });
   const n = Number(h);
-  const [holes, tees, prefs, bag, heights, groupId] = await Promise.all([
+  const [holes, tees, prefs, heights, groupId] = await Promise.all([
     courseHoles(club.id),
     teeSets(club.id),
     gpsPrefs(member.id),
-    memberBag(member.id),
     courseHeights(club.id),
     activeGroupId(club.id, member.id, now.date),
   ]);
@@ -33,14 +40,19 @@ export default async function HolePage({ params }: { params: Promise<{ club: str
       .then((m) => m.get(member.id)?.index ?? null)
       .catch(() => null),
   ]);
+  // Their bag, or a typical bag for their handicap if they never set one.
+  const bag = await memberBag(member.id, myIndex);
   // Forecast wind and air (temperature, humidity, pressure), all used for plays-like. The hole screen turns the
   // forecast wind into the wind felt on each hole (open or sheltered).
   const windNow = windOf(weather?.now);
   const wind = windNow
     ? { ...windNow, tempC: weather?.now.temp ?? null, humidity: weather?.now.humidity ?? null, pressureHpa: weather?.now.pressure ?? null }
     : null;
-  // Par and stroke index from the tees the group is playing (the first tees otherwise).
-  const tee = tees.find((t) => t.id === card?.teeId) ?? tees[0];
+  // Par and stroke index from the tees the group is playing. With no card: the ladies' tees for a lady, else the
+  // first tees, until the player picks their own on the hole map.
+  const ladies = member.lady ? tees.find((t) => /red|lad/i.test(t.name)) : undefined;
+  const tee = tees.find((t) => t.id === card?.teeId) ?? ladies ?? tees[0];
+  const lean = playOnly(club, member);
   // Each member's strokes on these tees, for net scores and Stableford points on the card.
   const { hcps, from } = card
     ? await courseHandicaps(club.id, card.players.flatMap((p) => (p.memberId ? [p.memberId] : [])), tee, club.rules.handicapSource)
@@ -85,7 +97,7 @@ export default async function HolePage({ params }: { params: Promise<{ club: str
           <HoleArrow href={`/${slug}/course/${next}`} label="Next hole" show dir="next" />
         </div>
         <p className="card mt-5 p-6 text-center text-muted">This hole has no map yet.</p>
-        {tee && <ScoreBar slug={slug} memberId={member.id} hole={n} par={tee.par} si={tee.stroke_index} initial={card} hcps={hcps} hcpNote={hcpNote} />}
+        {tee && <ScoreBar slug={slug} memberId={member.id} hole={n} par={tee.par} si={tee.stroke_index} initial={card} hcps={hcps} hcpNote={hcpNote} lean={lean} />}
       </div>
     );
   }
@@ -103,8 +115,13 @@ export default async function HolePage({ params }: { params: Promise<{ club: str
       card={card}
       scorePar={tee?.par ?? null}
       scoreSi={tee?.stroke_index ?? null}
+      teeSets={tees.map((t) => ({ name: t.name, yards: t.yards ?? null, par: t.par, si: t.stroke_index }))}
+      startTees={club.rules.startTees}
+      follow={sp.on === "1"}
+      homeHref={lean ? `/${slug}/play` : `/${slug}`}
+      lean={lean}
       bag={bag}
-      noClubs={!!member.play_guest}
+      reachDefault
       handicap={myIndex}
       heights={heights}
       wind={wind}

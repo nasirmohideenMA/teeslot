@@ -5,7 +5,7 @@ import { db } from "./db";
 import { currentMember, getClubOr404, type Club, type Member } from "./data";
 import { readSession } from "./session";
 import { clubNow } from "./time";
-import { can } from "./permissions";
+import { can, playOnly } from "./permissions";
 import { coachPayout, monthEnd, normalizeExtras, type ExtrasSettings, type Hours } from "./extras";
 
 export type Visitor = { id: string; club_id: string; name: string; phone: string; active: boolean };
@@ -103,7 +103,7 @@ export async function requireClubUser(slug: string): Promise<ClubUser> {
   const { club, member } = await currentMember(slug);
   const visitor = member ? null : await currentVisitor(slug);
   if (!member && !visitor) redirect(`/${slug}/login`);
-  if (member?.play_guest) redirect(`/${slug}/play`); // guests from other clubs only reach Play
+  if (playOnly(club, member)) redirect(`/${slug}/play`); // guests, and members of a Play-only club, only reach Play
   return { club, member, visitor, now: clubNow(club.timezone), extras: await clubExtras(club.id) };
 }
 

@@ -1,22 +1,22 @@
 "use client";
 
-import Link from "@/components/ui/Link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { playOrder, startChoices, startsStraight, type Person } from "@/lib/play";
 import { startGroup } from "@/lib/play-actions";
 import { saveGuestHandicap } from "@/lib/guest-actions";
-import { usePause } from "@/lib/pause";
-import PauseExit from "./PauseExit";
 
 type Player = Person & { guest?: boolean };
 
 type Mode = "18" | "front" | "back";
 
+export type SetupProps = Parameters<typeof PlaySetup>[0];
+
+/** Keep score: choose tees, 9 or 18, the starting hole and who you're with. Always optional: Play works without it. */
 export default function PlaySetup({
   slug,
-  active,
   tees,
+  defaultTee,
   startTees,
   competition: compToday,
   mapped,
@@ -25,11 +25,13 @@ export default function PlaySetup({
   members,
   handicap,
   guestPlayer = false,
-  saved = false,
+  startAt,
+  onBack,
 }: {
   slug: string;
-  active: { next: number; thru: number; strokes: number; groupId: string } | null;
   tees: Person[];
+  /** The tees chosen to begin with (the ladies' tees for a lady); the first otherwise. */
+  defaultTee?: string;
   startTees: string[];
   /** Today's competition the member is entered in, if any: the round starts as a competition round. */
   competition: string | null;
@@ -41,16 +43,16 @@ export default function PlaySetup({
   handicap: { club: number | null; index: number | null };
   /** A guest from another club: plays alone on their card, types their own club handicap. */
   guestPlayer?: boolean;
-  /** Just finished a round (guests come back here). */
-  saved?: boolean;
+  /** The hole the phone has the player on today: scoring starts there (someone who starts scoring part way round). */
+  startAt?: number | null;
+  /** Back to the Play page. */
+  onBack?: () => void;
 }) {
   const router = useRouter();
-  const [fresh, setFresh] = useState(false);
-  const { paused, resume } = usePause(active?.groupId);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [guest, setGuest] = useState("");
-  const [tee, setTee] = useState(tees[0]?.id ?? "");
+  const [tee, setTee] = useState(defaultTee ?? tees[0]?.id ?? "");
   const [mode, setMode] = useState<Mode>(booking?.holes === 9 ? (booking.start > 9 ? "back" : "front") : "18");
   const holes = mode === "18" ? 18 : 9;
   const nine = mode === "back" ? 10 : 1;
@@ -67,40 +69,19 @@ export default function PlaySetup({
     const list = choiceKey.split(",").map(Number);
     if (!list.includes(start)) setStart(list[0]);
   }, [choiceKey, start]);
-
-  if (active && !fresh)
-    return (
-      <div className="space-y-3" data-testid="resume">
-        <h1>Play</h1>
-        <div className="card-hero p-6 text-center">
-          <p className="eyebrow text-white/70">{paused ? "Round paused" : "Next up"}</p>
-          <p className="mt-1 text-5xl font-bold tracking-tight">Hole {active.next}</p>
-          <p className="mt-2 text-sm text-white/80">
-            {paused
-              ? "GPS and the round clock are off on this phone."
-              : `Your group has a round under way${active.thru ? `: ${active.thru} ${active.thru === 1 ? "hole" : "holes"} in` : ""}.`}
-          </p>
-        </div>
-        {paused ? (
-          <Link href={`/${slug}/course/${active.next}`} className="btn min-h-14 w-full text-lg" onClick={resume} data-testid="resume-round">
-            Resume at hole {active.next}
-          </Link>
-        ) : (
-          <>
-            <Link href={`/${slug}/course/${active.next}`} className="btn min-h-14 w-full text-lg">Carry on at hole {active.next}</Link>
-            <PauseExit slug={slug} groupId={active.groupId} />
-          </>
-        )}
-        <button type="button" className="btn-quiet w-full" onClick={() => setFresh(true)}>
-          Start a new round instead
-        </button>
-      </div>
-    );
+  // Already out on the course (no booking to go by): scoring starts on the hole the player is on.
+  const [moved, setMoved] = useState(false);
+  useEffect(() => {
+    if (startAt && !booking && !moved && choiceKey.split(",").map(Number).includes(startAt)) setStart(startAt);
+  }, [startAt, booking, moved, choiceKey]);
 
   const q = query.trim().toLowerCase();
   const found = q.length < 2 ? [] : members.filter((m) => m.name.toLowerCase().includes(q) && !group.some((g) => g.id === m.id)).slice(0, 6);
   const at = Math.max(0, choices.indexOf(start));
-  const step = (by: number) => setStart(choices[(at + by + choices.length) % choices.length]);
+  const step = (by: number) => {
+    setMoved(true);
+    setStart(choices[(at + by + choices.length) % choices.length]);
+  };
 
   async function begin() {
     setBusy(true);
@@ -118,18 +99,22 @@ export default function PlaySetup({
       setBusy(false);
       return setError(r.error ?? "Couldn't start the round.");
     }
-    router.push(`/${slug}/course/${start}`);
+    router.push(`/${slug}/course/${start}?on=1`);
   }
 
   // One phone screen, no scrolling: tees, holes, starting hole, who you're with, handicap, Start.
   return (
     <div className="space-y-3" data-testid="play-setup">
+      {onBack && (
+        <button type="button" onClick={onBack} className="-mb-2 -ml-1 inline-flex min-h-11 items-center text-sm font-medium text-muted" data-testid="setup-back">
+          ← Play
+        </button>
+      )}
       <div className="flex items-center justify-between gap-3">
-        <h1 className="text-[1.75rem]">Play</h1>
+        <h1 className="text-[1.75rem]">Keep score</h1>
         {!editHcp && <HandicapLine handicap={handicap} editable={guestPlayer} onEdit={() => setEditHcp(true)} />}
       </div>
       {editHcp && <HandicapForm slug={slug} handicap={handicap} onDone={() => setEditHcp(false)} />}
-      {saved && <p className="note-ok py-2 text-sm font-medium">Round saved. Casual round: it doesn&apos;t count for handicaps.</p>}
       {compToday && comp && (
         <p className="note-ok py-2 text-sm font-medium" data-testid="comp-note">{compToday}: competition round.</p>
       )}
@@ -210,7 +195,7 @@ export default function PlaySetup({
       {error && <p className="text-sm text-red-700">{error}</p>}
       <div className="sticky bottom-[calc(var(--nav-h)+env(safe-area-inset-bottom)+0.5rem)] z-10 md:bottom-4">
         <button type="button" className="btn min-h-14 w-full text-lg shadow-[var(--shadow-raised)]" onClick={begin} disabled={!tee || busy} data-testid="start-round-btn">
-          {busy ? "Starting…" : "Start round"}
+          {busy ? "Starting…" : `Start scoring · hole ${start}`}
         </button>
       </div>
       {!mapped.includes(start) && mapped.length > 0 && (
@@ -280,7 +265,7 @@ export default function PlaySetup({
 }
 
 /** "Club handicap 14.2 · Index 12.3", beside the title. Guests type their own: tap to change. */
-function HandicapLine({ handicap, editable, onEdit }: { handicap: { club: number | null; index: number | null }; editable: boolean; onEdit: () => void }) {
+export function HandicapLine({ handicap, editable, onEdit }: { handicap: { club: number | null; index: number | null }; editable: boolean; onEdit: () => void }) {
   const text = (
     <span className="block text-right leading-tight">
       <span className="block text-[15px] text-ink-soft">
@@ -299,7 +284,7 @@ function HandicapLine({ handicap, editable, onEdit }: { handicap: { club: number
 }
 
 /** A guest types their club handicap, and their Handicap Index if they have one. */
-function HandicapForm({ slug, handicap, onDone }: { slug: string; handicap: { club: number | null; index: number | null }; onDone: () => void }) {
+export function HandicapForm({ slug, handicap, onDone }: { slug: string; handicap: { club: number | null; index: number | null }; onDone: () => void }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);

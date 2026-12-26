@@ -7,6 +7,7 @@ import ConsentScreen from "@/components/booking/ConsentScreen";
 import { currentVisitor } from "@/lib/extras-data";
 import InstallPrompt from "@/components/ui/InstallPrompt";
 import { appName } from "@/lib/app-icons";
+import { playOnly } from "@/lib/permissions";
 
 // Installed on a phone's home screen, the app opens full screen (no browser bar): see manifest.webmanifest.
 export async function generateMetadata({ params }: { params: Promise<{ club: string }> }): Promise<Metadata> {
@@ -49,9 +50,11 @@ export default async function ClubLayout({
   const visitor = member ? null : await currentVisitor(slug);
   // Menu: a few tabs (bottom bar on phones, top bar on desktop). "match" lists the pages that belong to each tab.
   const manage = !!member && member.role !== "member";
-  // Guests from other clubs only ever see Play: no tabs, just a way to sign out.
+  // Guests from other clubs only ever see Play: no tabs, just a way to sign out. So do the ordinary members of a
+  // club that shows its members only Play (they sign out from the Play page).
   const guest = !!member?.play_guest;
-  const tabs: Tab[] = guest
+  const lean = playOnly(club, member);
+  const tabs: Tab[] = lean
     ? []
     : member
     ? [
@@ -73,13 +76,13 @@ export default async function ClubLayout({
       : [];
   // Privacy consent is asked once, at first sign-in, only after the club turns it on (at rollout).
   const consent = needsConsent(club, member);
-  const showNav = !guest && !!((member && !consent) || visitor);
+  const showNav = !lean && !!((member && !consent) || visitor);
   return (
     <div style={{ ["--brand" as string]: club.brand_color }} className="min-h-dvh" data-marks={club.card_marks === "club" ? "club" : undefined}>
       <header className="sticky top-0 z-30 bg-gradient-to-b from-brand to-brand-dark pt-[env(safe-area-inset-top)] text-white shadow-[0_1px_0_rgb(0_0_0/0.06)] print:hidden">
         <div className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-3 px-[max(1rem,env(safe-area-inset-left))]">
           <Link
-            href={visitor ? `/${slug}/club` : guest ? `/${slug}/play` : `/${slug}`}
+            href={visitor ? `/${slug}/club` : lean ? `/${slug}/play` : `/${slug}`}
             className="flex min-w-0 items-center gap-3 text-[1.0625rem] font-semibold tracking-[-0.01em]"
           >
             {club.logo && (
@@ -97,7 +100,7 @@ export default async function ClubLayout({
         </div>
       </header>
       <main className={`mx-auto max-w-5xl px-[max(1.125rem,env(safe-area-inset-left))] pt-6 ${showNav ? "pb-[calc(var(--nav-h)+env(safe-area-inset-bottom)+2rem)] md:pb-10" : "pb-10"}`}>
-        {member && !guest && !consent && (
+        {member && !lean && !consent && (
           <SubTabs
             slug={slug}
             items={[

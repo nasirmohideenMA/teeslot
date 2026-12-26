@@ -17,6 +17,7 @@ import {
   reachClubs,
   arcCentre,
   ON_TEE_METRES,
+  distanceToHole,
   inReach,
   playsLikeWithClub,
   feltWind,
@@ -41,7 +42,9 @@ import PauseExit, { PausedScreen } from "@/components/play/PauseExit";
 import { usePause } from "@/lib/pause";
 import { setDistanceUnit, setShareLocation, type postPosition } from "@/lib/course-actions";
 import type { LiveCard } from "@/lib/play-data";
-import { holeInPlay } from "@/lib/play";
+import { holeInPlay, holesFor } from "@/lib/play";
+import { looksOn, ON_LINE_METRES } from "@/lib/hole-tracker";
+import { useHoleTrack } from "@/lib/use-hole-track";
 import ScoreBar, { CARD_STATE_EVENT, OPEN_CARD_EVENT } from "../play/ScoreBar";
 import { APPROACH_KEY, DEFAULT_APPROACH, extraKey, makePlan, MAX_EXTRA, MAX_POINTS, planKey, readNumber, readSaved, snapToLine, writeNumber, writeSaved, type Plan } from "@/lib/plan";
 import { MeasureButton, MeasurePanel, useMeasure } from "./ShotMarker";
@@ -55,15 +58,21 @@ export default function HoleGps({
   memberId,
   hole: mapHole,
   holes,
-  teeName,
-  yardsAll = null,
+  teeName: cardTee,
+  yardsAll: cardYards = null,
   prefs,
   today,
   card,
-  scorePar,
-  scoreSi,
+  scorePar: cardPar,
+  scoreSi: cardSi,
+  teeSets = [],
+  startTees = [],
+  follow = false,
+  homeHref,
+  lean = false,
   bag,
   noClubs = false,
+  reachDefault = false,
   handicap = null,
   heights,
   hcps,
@@ -88,9 +97,21 @@ export default function HoleGps({
   card: LiveCard | null;
   scorePar: number[] | null;
   scoreSi: number[] | null;
+  /** The club's tees, for a player with no card to pick theirs (a card fixes the tees). */
+  teeSets?: TeeChoice[];
+  /** The club's usual starting holes: the order of play for someone with no card runs from the one they start on. */
+  startTees?: string[];
+  /** Opened from Play: go straight to the hole the phone last had the player on. */
+  follow?: boolean;
+  /** Where the home button goes (Play, for someone who only sees Play). */
+  homeHref?: string;
+  /** This person only sees Play. */
+  lean?: boolean;
   bag: BagClub[];
   /** No club advice (a guest with no My bag): distances only, no club names or reach arcs. */
   noClubs?: boolean;
+  /** Club reach arcs on unless the player turned them off on this phone (on for everyone since 21 Dec 2026). */
+  reachDefault?: boolean;
   /** The player's handicap index: wider club reach arcs for higher handicaps. */
   handicap?: number | null;
   heights: HeightGrid | null;
@@ -123,13 +144,34 @@ export default function HoleGps({
   // weak signal or a busy server that broke off half way and crashed the screen). The address follows along.
   const [holeNo, setHoleNo] = useState(mapHole.hole);
   const shown = holes.find((h) => h.hole === holeNo) ?? mapHole;
-  const goTo = (h: number) => {
-    if (!holes.some((x) => x.hole === h)) return;
+  const holeRef = useRef(holeNo);
+  holeRef.current = holeNo;
+  const show = (h: number) => {
+    if (!holes.some((x) => x.hole === h)) return false;
     setHoleNo(h);
     try {
       window.history.replaceState(window.history.state, "", `/${slug}/course/${h}`);
     } catch {}
+    return true;
   };
+  // With no card the player picks their tees here (kept on this phone); a card fixes them for the group.
+  const [teePick, setTeePick] = useState<string | null>(null);
+  useEffect(() => {
+    try {
+      setTeePick(localStorage.getItem(`teeslot:tee:${slug}`));
+    } catch {}
+  }, [slug]);
+  const pickTee = (name: string) => {
+    setTeePick(name);
+    try {
+      localStorage.setItem(`teeslot:tee:${slug}`, name);
+    } catch {}
+  };
+  const ownTee = !card && teeSets.length ? (teeSets.find((t) => t.name === teePick) ?? teeSets.find((t) => t.name === cardTee) ?? teeSets[0]) : null;
+  const teeName = ownTee?.name ?? cardTee;
+  const yardsAll = ownTee?.yards ?? cardYards;
+  const scorePar = ownTee?.par ?? cardPar;
+  const scoreSi = ownTee?.si ?? cardSi;
   // Only the wind felt on this hole is shown or used: about half the forecast, less on a sheltered hole.
   const isSheltered = sheltered.includes(holeNo);
   const wind = useMemo(() => feltWind(forecastWind, isSheltered), [forecastWind, isSheltered]);
@@ -204,18 +246,59 @@ export default function HoleGps({
     window.addEventListener(CARD_STATE_EVENT, on);
     return () => window.removeEventListener(CARD_STATE_EVENT, on);
   }, []);
-  // The hole being played: the one after the last score entered (the first hole of the round to start with). A
-  // score forgotten: standing on the next hole's tee moves on to it.
-  const playing = useMemo(() => {
-    const h = holeInPlay(liveCard, memberId);
-    if (h == null || !good || !liveCard) return h;
-    const after = liveCard.order[liveCard.order.indexOf(h) + 1];
-    const nextMap = after != null ? holes.find((x) => x.hole === after) : null;
-    return nextMap && nextMap.tees.some((t) => haversine(t, good) <= ON_TEE_METRES) ? after : h;
-  }, [liveCard, memberId, good, holes]);
-  // Only the hole being played measures from where the player stands; every other hole, and every hole before a
-  // round starts, from its tee (so planning at the clubhouse shows each hole as from its tee).
+  // The hole being played is followed by GPS from hole to hole (lib/hole-tracker): the tee the player stands on, the
+  // fairway they walk down, the order of play. No score is needed for it, and no card either. A card only gives the
+  // order of the holes, and where a new round starts.
+  const playingCard = liveCard?.status === "playing" ? liveCard : null;
+  const trackCard = useMemo(() => {
+    if (!playingCard) return null;
+    const me = playingCard.players.find((p) => p.memberId === memberId);
+    const order = me ? holesFor(playingCard.order, me.fromHole, me.toHole) : playingCard.order;
+    return order.length ? { id: playingCard.id, order, start: holeInPlay(playingCard, memberId) ?? order[0] } : null;
+  }, [playingCard, memberId]);
+  // The screen follows the player onto each hole. Turning to another hole to look at it stops that until they go
+  // back, say they are on it, or move on to a new hole.
+  const [following, setFollowing] = useState(true);
+  const [announce, setAnnounce] = useState<number | null>(null);
+  useEffect(() => {
+    if (announce == null) return;
+    const t = setTimeout(() => setAnnounce(null), 2800);
+    return () => clearTimeout(t);
+  }, [announce]);
+  const track = useHoleTrack({
+    slug,
+    memberId,
+    today,
+    holes,
+    card: trackCard,
+    startTees,
+    fix: paused ? null : fix,
+    onAuto: (h, why) => {
+      if (why === "load" && !follow && h !== holeRef.current) return setFollowing(false);
+      setFollowing(true);
+      if (h !== holeRef.current && show(h) && why === "move") setAnnounce(h);
+    },
+  });
+  const playing = track.tracked;
+  /** The player turns to a hole: theirs if they are standing on it, otherwise just a look. */
+  const goTo = (h: number) => {
+    if (!show(h)) return;
+    if (h === playing) return setFollowing(true);
+    if (track.fix && looksOn(holes, h, playing, track.fix)) {
+      track.choose(h);
+      setFollowing(true);
+    } else setFollowing(playing == null);
+  };
+  /** "I'm on this hole": the player's word beats the phone's guess. */
+  const imHere = () => {
+    track.choose(holeNo);
+    setFollowing(true);
+  };
+  // Only the hole being played measures from where the player stands, once they have reached it; every other hole
+  // from its tee (so looking ahead, or planning at the clubhouse, shows each hole as from its tee).
   const dist = useMemo(() => holeDistances(hole, good, holes, playing === hole.hole), [hole, good, holes, playing]);
+  // Looking at another hole while standing near it (a shared fairway, or the phone guessed wrong): one tap fixes it.
+  const couldBeHere = playing !== hole.hole && !!track.fix && distanceToHole(hole, track.fix) <= ON_LINE_METRES;
   const middle = greenMiddle(hole);
   // Today's flag, when the desk set one and this green has the dots to place it: the big number, plays-like and the
   // club are then to the flag. Otherwise everything is to the middle, as always.
@@ -327,12 +410,13 @@ export default function HoleGps({
   const next = n < 18 ? n + 1 : 1;
   const mapped = new Set(holes.map((h) => h.hole));
   const [more, setMore] = useState(false);
+  const [picker, setPicker] = useState(false);
   // The Scorecard box under the strip: shown while the group has a card (the score bar says when it does).
   const hasCard = !!liveCard;
   const [tip, setTip] = useState<"gps" | "wind" | "layers" | null>(null);
   // Map layers the player can turn on and off (kept on this phone): rings round the green, club reach arcs.
   const [layers, setLayers] = useState<Layers>({ rings: true, reach: false });
-  useEffect(() => setLayers(readLayers()), []);
+  useEffect(() => setLayers(readLayers(reachDefault)), [reachDefault]);
   const toggleLayer = (k: keyof Layers) => {
     const next = { ...layers, [k]: !layers[k] };
     setLayers(next);
@@ -400,15 +484,30 @@ export default function HoleGps({
   useEffect(() => {
     setMore(false);
     setTip(null);
+    setPicker(false);
   }, [n]);
 
   const status = dist.fromTee
     ? fix && !good
       ? `GPS signal is weak (±${Math.round(fix.accuracy)} m), so distances are from the ${hole.tees[0]?.name ?? ""} tee for now.`
       : fix
-        ? `You're not on this hole, so distances are from the ${hole.tees[0]?.name ?? ""} tee.`
+        ? playing === n
+          ? `Distances are from the ${hole.tees[0]?.name ?? ""} tee until you reach it.`
+          : `You're not on this hole, so distances are from the ${hole.tees[0]?.name ?? ""} tee.`
         : (gpsError ?? "Finding your location… distances are from the tee for now.")
     : `Live GPS ±${Math.round(good!.accuracy)} m`;
+  // One short line for the bottom bar when no score is being kept.
+  const statusShort = dist.fromTee
+    ? fix && !good
+      ? "Weak GPS: from the tee"
+      : fix
+        ? playing === n
+          ? "From the tee until you reach it"
+          : "From the tee: you're not on this hole"
+        : gpsError?.startsWith("Location is blocked")
+          ? "Location is off: from the tee"
+          : "Finding you… from the tee"
+    : "From where you stand";
   const bars = gpsBars(fix?.accuracy);
   const gpsShort = gpsError?.startsWith("Location is blocked") && !fix ? "Off" : fix ? (fix.accuracy > 20 ? "Weak" : `±${Math.round(fix.accuracy)}m`) : "…";
   const si = scoreSi?.[n - 1] ?? null;
@@ -431,9 +530,14 @@ export default function HoleGps({
   const hasBar = !!(scorePar && scoreSi);
   // Floating boxes sit above the score bar (and the shot bar when it shows).
   // A round being scored has the taller two-row score bar (players, then Add score).
-  const tall = hasBar && card?.status === "playing";
+  const tall = hasBar && !!playingCard;
+  // No score being kept: one slim bar with Measure shot (or why the distances are from the tee) and Keep score.
+  const idle = hasBar && (!liveCard || liveCard.status === "abandoned");
+  // The group's pace counts the holes played: those scored, or those the player has walked past.
+  const paceNow = pace && trackCard && playing != null ? { ...pace, holesDone: Math.max(pace.holesDone, trackCard.order.indexOf(playing)) } : pace;
   // While scoring, Mark ball sits in the score bar's bottom row, so it adds no height.
-  const above = showShots && !tall
+  const shotBar = showShots && !tall && !idle;
+  const above = shotBar
     ? "bottom-[calc(env(safe-area-inset-bottom)+11rem)]"
     : hasBar
       ? tall
@@ -442,7 +546,7 @@ export default function HoleGps({
       : "bottom-[calc(env(safe-area-inset-bottom)+1rem)]";
 
   return (
-    <div className={`fixed inset-0 z-[45] overflow-hidden bg-neutral-900 [--bar-lift:1.25rem] ${showShots && !tall ? "hole-shots" : ""} ${tall ? "hole-tall" : ""}`} data-testid="hole-screen">
+    <div className={`fixed inset-0 z-[45] overflow-hidden bg-neutral-900 [--bar-lift:1.25rem] ${shotBar ? "hole-shots" : ""} ${tall ? "hole-tall" : ""}`} data-testid="hole-screen" data-playing={playing ?? ""} data-live={live ? "1" : ""}>
       {paused && myCard && <PausedScreen slug={slug} groupId={myCard} hole={n} />}
       <HoleMapView
         hole={hole}
@@ -464,24 +568,48 @@ export default function HoleGps({
       {/* Top: leave, hole with previous/next, more. */}
       <div className="pointer-events-none absolute inset-x-0 top-0 z-20 px-3 pt-[calc(env(safe-area-inset-top)+0.75rem)]" data-testid="hole-top">
         <div className="mx-auto flex max-w-2xl items-center gap-2">
-          <Link href={`/${slug}`} prefetch={false} aria-label="Leave the hole map" className="float-btn pointer-events-auto" data-testid="hole-exit">
-            <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" aria-hidden>
-              <path d="M6 6l12 12M18 6L6 18" />
+          <Link href={homeHref ?? `/${slug}`} prefetch={false} aria-label="Home" className="float-btn pointer-events-auto" data-testid="hole-exit">
+            <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth={2.1} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <path d="M4 11.5 12 4l8 7.5" />
+              <path d="M6.5 10v9.5h11V10" />
+              <path d="M10 19.5v-5h4v5" />
             </svg>
           </Link>
           <div className="pointer-events-auto flex h-14 min-w-0 flex-1 items-center rounded-[var(--radius-card)] bg-white/95 shadow-[var(--shadow-raised)] backdrop-blur-xl">
             <BarArrow onClick={() => goTo(prev)} label="Previous hole" show={mapped.has(prev)} dir="prev" />
-            <div className="min-w-0 flex-1 text-center">
-              <h1 className="text-lg leading-tight font-bold tracking-tight">Hole {n}</h1>
-              <p className="num truncate text-xs font-medium text-muted" data-testid="hole-info">
+            <button type="button" className="min-w-0 flex-1 rounded-xl py-1 text-center active:bg-sunken" onClick={() => setPicker(true)} aria-label={`Hole ${n}. Choose another hole`} data-testid="hole-title">
+              <h1 className="flex items-center justify-center gap-1.5 text-[1.375rem] leading-tight font-bold tracking-tight">
+                {playing === n && <span className="size-2.5 rounded-full bg-blue-600 ring-2 ring-blue-200" aria-hidden data-testid="here-dot" />}
+                Hole {n}
+                <svg viewBox="0 0 24 24" className="size-4 text-muted" fill="none" stroke="currentColor" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                  <path d="M6 9l6 6 6-6" />
+                </svg>
+              </h1>
+              <p className="num truncate text-[13px] font-medium text-muted" data-testid="hole-info">
                 {[par ? `Par ${par}` : null, length ? formatDistance(length, unit) : null, si ? `SI ${si}` : null].filter(Boolean).join(" · ")}
               </p>
-            </div>
+            </button>
             <BarArrow onClick={() => goTo(next)} label="Next hole" show={mapped.has(next)} dir="next" />
           </div>
         </div>
+        {/* Looking at another hole than the one being played: one tap back, or one tap to say "I'm on this one". */}
+        {(couldBeHere || (!following && playing != null && playing !== n)) && (
+          <div className="mt-2 flex flex-wrap justify-center gap-2" data-testid="hole-pills">
+            {playing != null && playing !== n && (
+              <button type="button" className="pointer-events-auto inline-flex min-h-11 items-center gap-2 rounded-full bg-neutral-900/90 px-4 text-[15px] font-semibold text-white shadow-lg" onClick={() => goTo(playing)} data-testid="back-to-mine">
+                <span className="size-2.5 rounded-full bg-blue-400" aria-hidden />
+                Back to hole {playing}
+              </button>
+            )}
+            {couldBeHere && (
+              <button type="button" className="pointer-events-auto inline-flex min-h-11 items-center rounded-full bg-white px-4 text-[15px] font-semibold text-brand shadow-lg" onClick={imHere} data-testid="im-here">
+                I&apos;m on this hole
+              </button>
+            )}
+          </div>
+        )}
         <div className="mt-2 flex flex-wrap justify-center gap-2">
-          {pace && <PaceChip pace={pace} />}
+          {paceNow && <PaceChip pace={paceNow} />}
           {rainAt && (
             <span className="pointer-events-auto rounded-full bg-sky-50/95 px-3 py-1 text-xs font-medium text-sky-900 shadow-sm" data-testid="rain">
               Rain likely around {rainAt}
@@ -512,6 +640,11 @@ export default function HoleGps({
           </div>
         )}
         <div className="pointer-events-auto rounded-[var(--radius-card)] bg-white/95 px-2.5 pt-2 pb-2.5 text-center shadow-[var(--shadow-raised)] backdrop-blur-xl" data-testid="green-distances">
+          {/* The one thing a player must be able to trust at a glance: is this from me, or from the tee? */}
+          <p className={`mb-1 flex items-center justify-center gap-1.5 rounded-full py-0.5 text-[11px] font-bold tracking-wide uppercase ${live ? "bg-blue-50 text-blue-700" : "bg-sunken text-muted"}`} data-testid="dist-from">
+            {live && <span className="size-2 rounded-full bg-blue-600" aria-hidden />}
+            {live ? "From you" : "From tee"}
+          </p>
           <EdgeRow label="Back" m={dist.back} unit={unit} />
           <div className="my-0.5">
             <span className="sr-only">{toPin != null && pinWord ? pinWord : "Middle"}</span>
@@ -633,7 +766,7 @@ export default function HoleGps({
           </p>
         )}
       </div>
-      {showShots && !tall && (
+      {shotBar && (
         <div className="absolute inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+6rem)] z-20">
           <div className="mx-auto max-w-2xl rounded-[var(--radius-card)] bg-white p-2 shadow-[var(--shadow-raised)]">
             <MeasureButton m={measure} onStart={startMeasure} wide />
@@ -759,17 +892,159 @@ export default function HoleGps({
               </p>
             )}
           </section>
-          <p className="mt-4 text-center">
-            <Link href={`/${slug}/course`} className="inline-flex min-h-11 items-center text-sm font-medium text-brand">
-              All holes
-            </Link>
-          </p>
+          {!lean && (
+            <p className="mt-4 text-center">
+              <Link href={`/${slug}/course`} className="inline-flex min-h-11 items-center text-sm font-medium text-brand">
+                All holes
+              </Link>
+            </p>
+          )}
         </MoreSheet>
       )}
 
-      {hasBar && <ScoreBar slug={slug} memberId={memberId} hole={n} par={scorePar!} si={scoreSi!} initial={card} hcps={hcps} hcpNote={hcpNote} onHole={goTo} stripCard extra={showShots && tall ? <MeasureButton m={measure} onStart={startMeasure} /> : null} />}
+      {hasBar && (
+        <ScoreBar
+          slug={slug}
+          memberId={memberId}
+          hole={n}
+          par={scorePar!}
+          si={scoreSi!}
+          initial={card}
+          hcps={hcps}
+          hcpNote={hcpNote}
+          lean={lean}
+          onHole={(h, scored) => {
+            // A hole just scored: the player moves on to the next, wherever the phone thinks they are standing.
+            if (scored == null) return goTo(h);
+            track.scored(scored, h);
+            show(h);
+            setFollowing(true);
+          }}
+          stripCard
+          extra={showShots && tall ? <MeasureButton m={measure} onStart={startMeasure} /> : null}
+          idle={
+            <>
+              {live ? (
+                <span className="min-w-0 flex-1">
+                  <MeasureButton m={measure} onStart={startMeasure} wide />
+                </span>
+              ) : (
+                <button type="button" className="flex min-h-12 min-w-0 flex-1 items-center gap-2 pl-2 text-left text-[15px] leading-tight font-medium text-ink-soft" onClick={() => setTip(tip === "gps" ? null : "gps")} data-testid="idle-status">
+                  <span className={`size-2.5 shrink-0 rounded-full ${fix && good ? "bg-amber-400" : "bg-neutral-300"}`} aria-hidden />
+                  <span className="min-w-0">{statusShort}</span>
+                </button>
+              )}
+              <Link href={`/${slug}/play?score=1`} prefetch={false} className="btn-quiet min-h-12 shrink-0 rounded-xl px-4 text-[15px]" data-testid="keep-score">
+                Keep score
+              </Link>
+            </>
+          }
+        />
+      )}
+      {announce != null && <Announce hole={announce} par={scorePar?.[announce - 1] ?? null} yards={yardsAll?.[announce - 1] ?? null} unit={unit} />}
+      {picker && (
+        <HolePicker
+          holes={holes.map((h) => h.hole)}
+          par={scorePar}
+          shown={n}
+          playing={playing}
+          tees={card ? [] : teeSets.map((t) => t.name)}
+          tee={teeName ?? null}
+          onTee={pickTee}
+          onPick={(h) => {
+            setPicker(false);
+            goTo(h);
+          }}
+          onClose={() => setPicker(false)}
+        />
+      )}
       <MeasurePanel m={measure} bag={bag} unit={unit} />
     </div>
+  );
+}
+
+/** A club's tees as the hole map needs them: name, and yards, par and stroke index for each hole. */
+export type TeeChoice = { name: string; yards: (number | null)[] | null; par: number[]; si: number[] };
+
+/** "Hole 7", big, for a moment when the phone moves the player on to a new hole (large: read without glasses). */
+function Announce({ hole, par, yards, unit }: { hole: number; par: number | null; yards: number | null; unit: Unit }) {
+  return (
+    <div className="pointer-events-none absolute inset-x-0 top-[26%] z-40 flex justify-center px-6" role="status" aria-live="polite" data-testid="hole-announce">
+      <div className="hole-announce rounded-[1.75rem] bg-neutral-900/90 px-9 py-5 text-center text-white shadow-2xl backdrop-blur">
+        <p className="text-sm font-semibold tracking-[0.2em] text-white/70 uppercase">Hole</p>
+        <p className="num text-[5.5rem] leading-none font-extrabold tracking-tight">{hole}</p>
+        {(par || yards) && (
+          <p className="num mt-1 text-xl font-semibold text-white/90">
+            {[par ? `Par ${par}` : null, yards ? formatDistance(yards * 0.9144, unit) : null].filter(Boolean).join(" · ")}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** Every hole on one sheet, big enough to tap without glasses; the hole being played is marked. Tees too, with no card. */
+function HolePicker({
+  holes,
+  par,
+  shown,
+  playing,
+  tees,
+  tee,
+  onTee,
+  onPick,
+  onClose,
+}: {
+  holes: number[];
+  par: number[] | null;
+  shown: number;
+  playing: number | null;
+  tees: string[];
+  tee: string | null;
+  onTee: (name: string) => void;
+  onPick: (hole: number) => void;
+  onClose: () => void;
+}) {
+  const nines = [holes.filter((h) => h <= 9), holes.filter((h) => h > 9)].filter((l) => l.length);
+  return (
+    <MoreSheet title="Go to hole" onClose={onClose}>
+      <div className="space-y-4" data-testid="hole-picker">
+        {nines.map((list, i) => (
+          <div key={i} className="grid grid-cols-3 gap-2">
+            {list.map((h) => (
+              <button
+                key={h}
+                type="button"
+                onClick={() => onPick(h)}
+                aria-current={h === shown ? "true" : undefined}
+                className={`relative flex min-h-[4.25rem] flex-col items-center justify-center rounded-2xl border-2 active:bg-sunken ${h === shown ? "border-brand bg-brand-soft" : "border-line bg-white"}`}
+                data-testid={`pick-${h}`}
+              >
+                <span className="num text-[1.75rem] leading-none font-bold text-ink">{h}</span>
+                {par?.[h - 1] ? <span className="mt-1 text-xs font-medium text-muted">Par {par[h - 1]}</span> : null}
+                {h === playing && (
+                  <span className="absolute top-1.5 right-1.5 flex items-center gap-1 rounded-full bg-blue-600 px-1.5 py-0.5 text-[10px] font-bold text-white" data-testid="pick-here">
+                    You
+                  </span>
+                )}
+              </button>
+            ))}
+          </div>
+        ))}
+        {tees.length > 1 && (
+          <div data-testid="tee-pick">
+            <p className="eyebrow mb-1.5 text-muted">My tees</p>
+            <div className="flex gap-2">
+              {tees.map((t) => (
+                <button key={t} type="button" aria-pressed={t === tee} onClick={() => onTee(t)} className="chip min-h-12 flex-1 text-base">
+                  {t}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+    </MoreSheet>
   );
 }
 
@@ -1336,14 +1611,15 @@ function playsParts(p: { rise: number; wind: number; air?: number }, unit: Unit)
 }
 
 type Layers = { rings: boolean; reach: boolean };
-const LAYERS_KEY = "teeslot:map-layers";
+// v2 (21 Dec 2026): club arcs became on by default for everyone, so earlier saved choices start afresh.
+const LAYERS_KEY = "teeslot:map-layers-v2";
 const AWAKE_KEY = "teeslot:keep-awake";
-function readLayers(): Layers {
+function readLayers(reachDefault = false): Layers {
   try {
     const v = JSON.parse(localStorage.getItem(LAYERS_KEY) ?? "null") as Partial<Layers> | null;
-    if (v && typeof v === "object") return { rings: v.rings !== false, reach: v.reach === true };
+    if (v && typeof v === "object") return { rings: v.rings !== false, reach: typeof v.reach === "boolean" ? v.reach : reachDefault };
   } catch {}
-  return { rings: true, reach: false };
+  return { rings: true, reach: reachDefault };
 }
 
 function LayerSwitch({ on, onChange, label }: { on: boolean; onChange: () => void; label: string }) {

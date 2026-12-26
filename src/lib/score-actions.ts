@@ -120,7 +120,7 @@ export async function confirmRound(slug: string, id: string, confirm: boolean) {
 
 /** One tap on a finished group card: confirm every other member's round from it. */
 export async function confirmGroupRounds(slug: string, groupId: string) {
-  const { club, member } = await requireMember(slug);
+  const { club, member } = await requireMember(slug, undefined, { play: true });
   if (!/^[0-9a-f-]{36}$/i.test(groupId)) return;
   await db()`
     update rounds r set status = 'confirmed', confirmed_at = now(), marker_id = ${member.id}
@@ -132,7 +132,7 @@ export async function confirmGroupRounds(slug: string, groupId: string) {
 
 /** The player accepts their own score from a group card ("This is my score"), or says it's wrong: then the secretary checks it. */
 export async function acceptRound(slug: string, id: string, ok: boolean) {
-  const { club, member } = await requireMember(slug);
+  const { club, member } = await requireMember(slug, undefined, { play: true });
   await db()`update rounds set ${ok ? db()`attested_at = now()` : db()`disputed_at = now()`}
     where id = ${id} and club_id = ${club.id} and member_id = ${member.id} and status = 'pending'
       and attested_at is null and disputed_at is null`;
