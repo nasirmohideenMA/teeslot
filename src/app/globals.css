@@ -285,6 +285,30 @@ details.fold[open] > summary::after {
   .btn, .btn-quiet, .chip { transition: none; }
 }
 
+/* "Hole 7", shown for a moment when the phone moves the player on to a new hole. */
+.hole-announce {
+  animation: hole-announce 2.8s var(--ease-out) both;
+}
+@keyframes hole-announce {
+  0% { opacity: 0; transform: scale(0.86); }
+  9% { opacity: 1; transform: scale(1); }
+  82% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(0.98); }
+}
+/* The Play button breathes a little, so the eye lands on it. */
+.play-pulse {
+  animation: play-pulse 2.6s ease-in-out infinite;
+}
+@keyframes play-pulse {
+  0%, 100% { box-shadow: 0 14px 40px -10px rgb(0 0 0 / 0.55), 0 0 0 0 rgb(255 255 255 / 0.35); }
+  50% { box-shadow: 0 14px 40px -10px rgb(0 0 0 / 0.55), 0 0 0 16px rgb(255 255 255 / 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hole-announce { animation: hole-announce-still 2.8s linear both; }
+  .play-pulse { animation: none; }
+}
+@keyframes hole-announce-still { 0%, 85% { opacity: 1; } 100% { opacity: 0; } }
+
 /* Round button floating over a full-screen map (hole screen). */
 .float-btn {
   @apply flex size-13 shrink-0 items-center justify-center gap-0.5 rounded-full bg-white/95 text-ink shadow-[var(--shadow-raised)] backdrop-blur-xl active:bg-sunken;

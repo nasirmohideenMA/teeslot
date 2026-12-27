@@ -43,3 +43,15 @@ captions `text-xs`. `.section-title` / `.eyebrow` for the small capitals label a
 
 4 px rhythm. Page padding 18 px on phones. Cards pad `p-4` (dense) or `p-5`. Gap between cards `space-y-3`,
 between sections `mt-8` (`.section-title` already has it). Tap targets at least 44 px.
+
+## Play first
+
+- A club can show ordinary members only Play (`clubs.play_only`, Manage > Club details). The committee and staff (any
+  `staff` or `admin` role) always see the whole app; the secretary can tick "Sees the whole app" for anyone else
+  (`members.full_app`). One rule decides it everywhere: `playOnly(club, member)` in `lib/permissions.ts`.
+- Play is one big button to the hole map. Keeping score is a choice under it, never a must: nothing on the hole map
+  waits for a score.
+- The hole being played is followed by GPS and the order of play (`lib/hole-tracker.ts`, kept for the day on the phone
+  by `lib/use-hole-track.ts`), never by scores. Only that hole measures from where the player stands; the box says
+  "From you" or "From tee" so it can be trusted at a glance. Turning to another hole is a look, with one tap back.
+- Play text is large (the hole number, the distances, the "Hole N" announcement): members play without glasses.

@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { PERMISSIONS, landingFor } from "./permissions";
+import { PERMISSIONS, landingFor, playOnly } from "./permissions";
 import { redirect } from "next/navigation";
 import { db } from "./db";
 import {
@@ -79,7 +79,7 @@ export async function verifySignIn(slug: string, _: FormState, form: FormData): 
   const club = await getClubOr404(slug);
   const phone = await cleanPhone(String(form.get("phone") ?? ""));
   const code = String(form.get("code") ?? "").trim();
-  const [m] = await db()`select id, role, permissions, exists (select 1 from coaches c where c.member_id = members.id and c.active) as coach
+  const [m] = await db()`select *, exists (select 1 from coaches c where c.member_id = members.id and c.active) as coach
     from members where club_id = ${club.id} and phone = ${phone} and active`;
   if (!m) {
     // Not a member: a non-member login (academy parent, lesson client or outside coach) goes to the Club page only.
@@ -94,7 +94,9 @@ export async function verifySignIn(slug: string, _: FormState, form: FormData): 
   await db()`insert into usage_daily (member_id, club_id, day, area, requests)
     values (${m.id}, ${club.id}, (now() at time zone 'Asia/Kolkata')::date, 'signin', 1)
     on conflict (member_id, day, area) do update set requests = usage_daily.requests + 1, last_at = now()`.catch(() => {});
-  // Straight to the screen their role needs: members book, the secretary manages, staff go to their area.
+  // Straight to the screen their role needs: members book (or play, at a Play-only club), the secretary manages,
+  // staff go to their area.
+  if (playOnly(club, m as { role: string; full_app?: boolean })) redirect(`/${slug}/play`);
   redirect(`/${slug}${landingFor({ role: m.role, permissions: m.permissions }, { coach: m.coach })}`);
 }
 
@@ -466,6 +468,13 @@ export async function saveClub(slug: string, _: FormState, form: FormData): Prom
 }
 
 /** Privacy consent at first sign-in: off while testing, the secretary turns it on when the app is rolled out. */
+/** The secretary chooses what ordinary members see: the whole app, or only Play. The committee and staff always see it all. */
+export async function setPlayOnly(slug: string, form: FormData) {
+  const { club } = await requireMember(slug, ["admin"]);
+  await db()`update clubs set play_only = ${form.get("playOnly") === "on"} where id = ${club.id}`;
+  revalidatePath(`/${slug}`, "layout");
+}
+
 export async function setConsentRequired(slug: string, form: FormData) {
   const { club } = await requireMember(slug, ["admin"]);
   await db()`update clubs set consent_required = ${form.get("consent") === "on"} where id = ${club.id}`;
@@ -567,6 +576,9 @@ export async function setPermissions(slug: string, memberId: string, form: FormD
   const { club } = await requireMember(slug, ["admin"]);
   const title = String(form.get("clubRole") ?? "").trim().slice(0, 40) || null;
   await db()`update members set club_role = ${title}, lady = ${form.get("lady") === "on"} where id = ${memberId} and club_id = ${club.id}`;
+  // An ordinary member given the whole app at a club whose members see only Play.
+  if (form.get("whole") === "1")
+    await db()`update members set full_app = ${form.get("fullApp") === "on"} where id = ${memberId} and club_id = ${club.id} and role = 'member'`;
   if (form.get("access") === "1") {
     const perms = Object.keys(PERMISSIONS).filter((p) => form.get(p) === "on");
     // Nothing ticked would mean "every area" (the default for new staff), so keep at least view-only reports.

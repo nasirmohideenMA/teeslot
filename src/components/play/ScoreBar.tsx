@@ -4,9 +4,9 @@ import Link from "@/components/ui/Link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { addPlayer, agreeHole, answerTurn, findMembers, finishGroup, leaveGroup, saveHoleScores } from "@/lib/play-actions";
-import { confirmGroupRounds } from "@/lib/score-actions";
+import { acceptRound, confirmGroupRounds } from "@/lib/score-actions";
 import type { LiveCard, LivePlayer } from "@/lib/play-data";
-import { asksAtTurn, atTurn, groupReady, holesFor, roundFor, toParText, type Gap, type HoleScore } from "@/lib/play";
+import { asksAtTurn, atTurn, groupReady, holesFor, roundFor, scoreTarget, toParText, type Gap, type HoleScore } from "@/lib/play";
 import { resultName } from "./ScoreMark";
 import CardList from "./CardList";
 import { cardTotals } from "@/lib/card-score";
@@ -101,6 +101,8 @@ export default function ScoreBar({
   onHole,
   stripCard = false,
   extra = null,
+  idle = null,
+  lean = false,
 }: {
   slug: string;
   memberId: string;
@@ -111,8 +113,15 @@ export default function ScoreBar({
   /** Course handicap by member id; members without one get gross only. */
   hcps?: Record<string, number>;
   hcpNote?: string | null;
-  /** Moves to another hole on the phone (the hole map); without it the page changes. */
-  onHole?: (hole: number) => void;
+  /**
+   * Moves to another hole on the phone (the hole map); without it the page changes. `scored` is the hole the group
+   * has just scored when that is why they are moving on.
+   */
+  onHole?: (hole: number, scored?: number) => void;
+  /** What the bar shows while no score is being kept (the hole map's own: Measure shot and Keep score). */
+  idle?: React.ReactNode;
+  /** This person only sees Play: after a round they go back there, not to My golf. */
+  lean?: boolean;
   /** The hole map shows its own Scorecard box in the right-hand strip, so the bar leaves its Card button out. */
   stripCard?: boolean;
   /** Something to sit beside Add score in the bottom row (the hole map's Mark ball button). */
@@ -137,6 +146,13 @@ export default function ScoreBar({
   const [error, setError] = useState<string | null>(null);
   const [offline, setOffline] = useState(false);
   const id = card?.id;
+  // The hole in the score sheet when the player picked one themself (from the card, a gap, or the sheet's arrows).
+  // The map stays on the hole they are playing.
+  // While the sheet is open its hole stays put, even if the player walks onto the next hole meanwhile.
+  const [picked, setPicked] = useState<number | null>(null);
+  useEffect(() => {
+    if (open !== "hole") setPicked(null);
+  }, [open, hole]);
 
   // Send anything saved while there was no signal, then fetch the latest card.
   const sync = useCallback(async () => {
@@ -179,45 +195,74 @@ export default function ScoreBar({
   if (!card || card.status === "abandoned")
     return (
       <Bar>
-        <span className="min-w-0 pl-2 text-sm text-muted">Keep score for your group as you play</span>
-        <Link href={`/${slug}/play`} className="btn shrink-0 rounded-xl px-4" data-testid="start-round">Play a round</Link>
+        {idle ?? (
+          <>
+            <span className="min-w-0 pl-2 text-sm text-muted">Keep score for your group as you play</span>
+            <Link href={`/${slug}/play?score=1`} className="btn shrink-0 rounded-xl px-4" data-testid="start-round">Keep score</Link>
+          </>
+        )}
       </Bar>
     );
 
   const me = card.players.find((p) => p.memberId === memberId);
   const check = groupReady(card.order, card.players);
+  // The hole to score. The map follows the player, and a hole is often scored on the next tee: so it is the hole on
+  // screen, or the one before it while that has no score. Scoring is never a must: the map moves on without it.
+  const mine = me ?? card.players[0];
+  const viewed = hole;
+  const target = picked ?? scoreTarget(holesFor(card.order, mine?.fromHole, mine?.toHole), viewed, (h) => (mine?.holes[h]?.state ?? "empty") !== "empty");
   // Someone who joined part way round only has holes from where they joined.
-  const playingHere = card.players.filter((p) => holesFor(card.order, p.fromHole, p.toHole).includes(hole));
-  const flaggedHere = playingHere.filter((p) => p.holes[hole]?.state === "flagged").length;
-  const allIn = playingHere.every((p) => p.holes[hole]?.state === "ok");
-  const inRound = card.order.includes(hole);
-  const nextHole = card.order[card.order.indexOf(hole) + 1];
-  const isLast = card.order[card.order.length - 1] === hole;
-  const goHole = (h: number) => {
+  const playingHere = card.players.filter((p) => holesFor(card.order, p.fromHole, p.toHole).includes(target));
+  const flaggedHere = playingHere.filter((p) => p.holes[target]?.state === "flagged").length;
+  const allIn = playingHere.length > 0 && playingHere.every((p) => p.holes[target]?.state === "ok");
+  const inRound = card.order.includes(target);
+  const at = card.order.indexOf(target);
+  const nextHole = card.order[at + 1];
+  const isLast = card.order[card.order.length - 1] === target;
+  const goHole = (h: number, scored?: number) => {
     setOpen(null);
     setError(null);
-    if (onHole) onHole(h);
+    if (onHole) onHole(h, scored);
     else router.push(`/${slug}/course/${h}`);
+  };
+  /** Score a hole the player picks (from the card, or one holding up the finish) without moving the map. */
+  const enter = (h: number) => {
+    setError(null);
+    if (!onHole && h !== viewed) return router.push(`/${slug}/course/${h}`);
+    setPicked(h);
+    setOpen("hole");
+  };
+  const alone = !!me && card.players.filter((p) => p.memberId && p.toHole == null).length === 1;
+  /** Leave the round, keeping the holes scored (the last member out ends it). */
+  const leave = async () => {
+    if (!confirm(alone ? "End this round now? The holes you scored are kept." : "Exit this round? Your holes stay on the card and the group plays on.")) return;
+    setBusy(true);
+    await leaveGroup(slug, card.id).catch(() => null);
+    setBusy(false);
+    setCard(null);
+    setOpen(null);
+    if (lean) router.push(`/${slug}/play`);
+    router.refresh();
   };
 
   async function save(rows: Row[]): Promise<LiveCard | null> {
     setBusy(true);
     setError(null);
     try {
-      const r = await saveHoleScores(slug, card!.id, hole, rows);
+      const r = await saveHoleScores(slug, card!.id, target, rows);
       if (r.error) setError(r.error);
       if (r.card) setCard(r.card);
       setBusy(false);
       return r.card ?? null;
     } catch {
       // No signal: keep it on the phone and send it with the next check.
-      writePending(memberId, [...readPending(memberId), { groupId: card!.id, hole, rows }]);
+      writePending(memberId, [...readPending(memberId), { groupId: card!.id, hole: target, rows }]);
       setOffline(true);
       setCard({
         ...card!,
         players: card!.players.map((p) => {
           const row = rows.find((x) => x.playerId === p.id);
-          return row?.strokes ? { ...p, holes: { ...p.holes, [hole]: { state: "ok", strokes: row.strokes, putts: row.putts } } } : p;
+          return row?.strokes ? { ...p, holes: { ...p.holes, [target]: { state: "ok", strokes: row.strokes, putts: row.putts } } } : p;
         }),
       });
     }
@@ -232,25 +277,18 @@ export default function ScoreBar({
       si={si}
       hcpOf={hcpOf}
       hcpNote={hcpNote}
-      hole={hole}
+      hole={viewed}
       memberId={memberId}
       onLeave={onLeave}
       onAdd={onLeave && !me?.guest && card.status === "playing" && card.players.length < 8 ? () => setOpen("add") : undefined}
-      onEnter={
-        onLeave
-          ? (h: number) => {
-              goHole(h);
-              setOpen("hole");
-            }
-          : undefined
-      }
+      onEnter={onLeave ? enter : undefined}
     />
   );
 
   if (card.status === "finished")
     return (
       <>
-        <Finished slug={slug} card={card} memberId={memberId} par={par} onCard={() => setOpen("card")} />
+        <Finished slug={slug} card={card} memberId={memberId} par={par} lean={lean} onCard={() => setOpen("card")} />
         {open === "card" && <Sheet onClose={() => setOpen(null)}>{cardView()}</Sheet>}
       </>
     );
@@ -306,11 +344,14 @@ export default function ScoreBar({
             <button
               type="button"
               className={`btn min-w-0 flex-1 rounded-xl px-3 ${flaggedHere ? "bg-amber-500 hover:bg-amber-600" : ""}`}
-              onClick={() => setOpen("hole")}
+              onClick={() => {
+                setPicked(target);
+                setOpen("hole");
+              }}
               data-testid="add-score"
               disabled={!inRound}
             >
-              {flaggedHere ? "Agree score" : allIn ? "Change" : "Add score"} · hole {hole}
+              {flaggedHere ? "Agree score" : allIn ? "Change" : "Add score"} · hole {target}
             </button>
           )}
         </div>
@@ -320,17 +361,19 @@ export default function ScoreBar({
         <Sheet onClose={() => setOpen(null)}>
           {open === "hole" && (
             <HoleEntry
-              key={`${hole}:${card.version}`}
-              hole={hole}
-              par={par[hole - 1]}
-              si={si[hole - 1]}
+              key={`${target}:${card.version}`}
+              hole={target}
+              par={par[target - 1]}
+              si={si[target - 1]}
+              onPrev={at > 0 ? () => setPicked(card.order[at - 1]) : undefined}
+              onNext={nextHole ? () => setPicked(nextHole) : undefined}
               players={playingHere}
               memberId={memberId}
               busy={busy}
               error={error}
               onAgree={async (playerId, strokes) => {
                 setBusy(true);
-                const r = await agreeHole(slug, card.id, playerId, hole, strokes).catch(
+                const r = await agreeHole(slug, card.id, playerId, target, strokes).catch(
                   () => ({ error: "No signal. Try again in a moment." }) as { error: string; card?: LiveCard },
                 );
                 if (r.card) setCard(r.card);
@@ -339,11 +382,11 @@ export default function ScoreBar({
               }}
               onSave={async (rows) => {
                 // A first score moves on to the next hole; changing a hole already scored stays on it.
-                const changing = playingHere.some((p) => p.holes[hole] && p.holes[hole].state !== "empty");
+                const changing = playingHere.some((p) => p.holes[target] && p.holes[target].state !== "empty");
                 const saved = await save(rows);
                 setOpen(null);
                 // Ninth hole of an 18-hole round: ask whether to play on or finish here.
-                if (!changing && asksAtTurn(card) && !card.turnAnswered && !card.endedAfter && hole === card.order[8]) {
+                if (!changing && asksAtTurn(card) && !card.turnAnswered && !card.endedAfter && target === card.order[8]) {
                   try {
                     localStorage.setItem(`teeslot:turn:${card.id}`, "1");
                   } catch {}
@@ -351,7 +394,8 @@ export default function ScoreBar({
                 }
                 // Every score is in (this was the last hole, or the last gap filled): straight to Finish.
                 else if (saved && groupReady(saved.order, saved.players).ready) setOpen("finish");
-                else if (nextHole && !changing) goHole(nextHole);
+                // The hole on screen scored: on to the next. An earlier hole scored (from the next tee): stay here.
+                else if (nextHole && !changing && target === viewed) goHole(nextHole, target);
                 else if (!nextHole) setOpen("finish");
               }}
               onCard={() => setOpen("card")}
@@ -359,14 +403,7 @@ export default function ScoreBar({
           )}
           {open === "card" && (
             <>
-              {cardView(async () => {
-                const alone = me && card.players.filter((p) => p.memberId && p.toHole == null).length === 1;
-                if (!confirm(alone ? "End this round now? The holes you played are kept." : "Exit this round? Your holes stay on the card and the group plays on.")) return;
-                await leaveGroup(slug, card.id);
-                setCard(null);
-                setOpen(null);
-                router.refresh();
-              })}
+              {cardView(leave)}
               <button
                 type="button"
                 className="btn mt-4 min-h-14 w-full text-lg"
@@ -384,7 +421,7 @@ export default function ScoreBar({
             <AddPlayer
               slug={slug}
               groupId={card.id}
-              hole={inRound ? hole : (card.order.find((h) => card.players.some((p) => p.holes[h]?.state !== "ok")) ?? card.order[0])}
+              hole={card.order.includes(viewed) ? viewed : (card.order.find((h) => card.players.some((p) => p.holes[h]?.state !== "ok")) ?? card.order[0])}
               onAdded={(c) => {
                 setCard(c);
                 setOpen("card");
@@ -405,7 +442,7 @@ export default function ScoreBar({
                 if (choice === "nine") setOpen("finish");
                 else {
                   const tenth = card.order[9];
-                  if (tenth) goHole(tenth);
+                  if (tenth) goHole(tenth, card.order[8]);
                   else setOpen(null);
                 }
               }}
@@ -463,10 +500,7 @@ export default function ScoreBar({
                       key={`${g.hole}:${g.kind}`}
                       type="button"
                       className="flex min-h-14 w-full items-center justify-between gap-3 rounded-[var(--radius-control)] bg-amber-50 px-4 text-left active:bg-amber-100"
-                      onClick={() => {
-                        goHole(g.hole);
-                        setOpen("hole");
-                      }}
+                      onClick={() => enter(g.hole)}
                       data-testid="finish-gap"
                     >
                       <span className="min-w-0">
@@ -498,13 +532,19 @@ export default function ScoreBar({
                   setBusy(false);
                   if (r.error) return setError(r.error);
                   setOpen(null);
-                  // Guests' rounds are casual: back to Play (they see nothing else).
-                  router.push(me?.guest ? `/${slug}/play?saved=1` : `/${slug}/golf?saved=1`);
+                  // Guests' rounds are casual: back to Play (they see nothing else). So do members who only see Play.
+                  router.push(me?.guest || lean ? `/${slug}/play?saved=1` : `/${slug}/golf?saved=1`);
                 }}
               >
                 {busy ? "Sending…" : "Finish and send"}
               </button>
               <button type="button" className="btn-quiet w-full" onClick={() => setOpen("card")}>Check the card</button>
+              {/* Scoring is never a must: a round with holes missing can still be ended, keeping what was scored. */}
+              {!check.ready && me && (
+                <button type="button" className="btn-quiet w-full" disabled={busy} onClick={leave} data-testid="end-round">
+                  {alone ? "End round, keep the holes scored" : "Leave the round, keep my holes"}
+                </button>
+              )}
               {card.endedAfter && (
                 <button
                   type="button"
@@ -534,13 +574,15 @@ export default function ScoreBar({
   );
 }
 
-function Finished({ slug, card, memberId, par, onCard }: { slug: string; card: LiveCard; memberId: string; par: number[]; onCard: () => void }) {
+function Finished({ slug, card, memberId, par, lean, onCard }: { slug: string; card: LiveCard; memberId: string; par: number[]; lean: boolean; onCard: () => void }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const toConfirm = card.players.filter((p) => p.memberId && p.memberId !== memberId && p.roundStatus === "pending" && p.accepted);
   const inIt = card.players.some((p) => p.memberId === memberId);
-  const mine = card.players.find((p) => p.memberId === memberId && p.roundId && p.roundStatus === "pending" && !p.accepted);
+  const [accepted, setAccepted] = useState(false);
+  const mine = accepted ? undefined : card.players.find((p) => p.memberId === memberId && p.roundId && p.roundStatus === "pending" && !p.accepted);
   const me = card.players.find((p) => p.memberId === memberId);
+  const toPlay = !!me?.guest || lean;
   return (
     <Bar>
       <CardButton onClick={onCard} />
@@ -550,7 +592,24 @@ function Finished({ slug, card, memberId, par, onCard }: { slug: string; card: L
           {card.players.map((p) => `${firstName(p.name)} ${totals(p, par).strokes}`).join(" · ")}
         </span>
       </span>
-      {mine ? (
+      {mine && lean ? (
+        // Someone who only sees Play has no Scores pages: they accept their score here, in one tap.
+        <button
+          type="button"
+          className="btn shrink-0 rounded-xl px-4"
+          disabled={busy}
+          data-testid="accept-mine"
+          onClick={async () => {
+            setBusy(true);
+            await acceptRound(slug, mine.roundId!, true).catch(() => null);
+            setBusy(false);
+            setAccepted(true);
+            router.refresh();
+          }}
+        >
+          My score is right
+        </button>
+      ) : mine ? (
         <Link href={`/${slug}/scores/${mine.roundId}`} className="btn shrink-0 py-2" data-testid="check-mine">Check my score</Link>
       ) : inIt && toConfirm.length > 0 ? (
         <button
@@ -568,7 +627,7 @@ function Finished({ slug, card, memberId, par, onCard }: { slug: string; card: L
           Attest their scores
         </button>
       ) : (
-        <Link href={`/${slug}/${me?.guest ? "play" : "golf"}`} className="btn-quiet shrink-0 rounded-xl">{me?.guest ? "Play" : "My golf"}</Link>
+        <Link href={`/${slug}/${toPlay ? "play" : "golf"}`} className="btn-quiet shrink-0 rounded-xl">{toPlay ? "Play" : "My golf"}</Link>
       )}
     </Bar>
   );
@@ -645,10 +704,15 @@ function HoleEntry({
   onAgree,
   onSave,
   onCard,
+  onPrev,
+  onNext,
 }: {
   hole: number;
   par: number;
   si: number;
+  /** Turn to the hole before or after in the round, to score that one instead. */
+  onPrev?: () => void;
+  onNext?: () => void;
   players: LivePlayer[];
   memberId: string;
   busy: boolean;
@@ -672,9 +736,11 @@ function HoleEntry({
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center gap-2 pr-12">
-        <h2 className="text-2xl font-semibold tracking-tight">Hole {hole}</h2>
-        <span className="pill">Par {par}</span>
+      <div className="flex items-center gap-1.5 pr-12" data-testid="entry-head">
+        <SheetArrow dir="prev" onClick={onPrev} />
+        <h2 className="min-w-[5.5rem] text-center text-2xl font-semibold tracking-tight" data-testid="entry-hole">Hole {hole}</h2>
+        <SheetArrow dir="next" onClick={onNext} />
+        <span className="pill ml-1">Par {par}</span>
         <span className="pill bg-sunken text-muted">Index {si}</span>
       </div>
 
@@ -751,12 +817,30 @@ function HoleEntry({
           )
         }
       >
-        {busy ? "Saving…" : "Save · next hole"}
+        {busy ? "Saving…" : "Save"}
       </button>
       <button type="button" className="min-h-11 w-full text-center text-sm font-medium text-brand" onClick={onCard}>
         See the card
       </button>
     </div>
+  );
+}
+
+/** Earlier or later hole, in the score sheet's heading. */
+function SheetArrow({ dir, onClick }: { dir: "prev" | "next"; onClick?: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={!onClick}
+      aria-label={dir === "prev" ? "Score the hole before" : "Score the hole after"}
+      className="flex size-11 shrink-0 items-center justify-center rounded-full bg-sunken text-ink active:bg-line disabled:opacity-25"
+      data-testid={`entry-${dir}`}
+    >
+      <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+        <path d={dir === "prev" ? "M15 5l-7 7 7 7" : "M9 5l7 7-7 7"} />
+      </svg>
+    </button>
   );
 }
 

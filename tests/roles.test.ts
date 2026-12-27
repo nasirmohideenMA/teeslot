@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { can, landingFor } from "../src/lib/permissions";
+import { can, landingFor, playOnly } from "../src/lib/permissions";
 import { isClock, isDay } from "../src/lib/time";
 
 const staff = (permissions: string[]) => ({ role: "staff" as const, permissions });
@@ -57,4 +57,20 @@ test("committee members still play and pay; employees do not", async () => {
   assert.equal(isClubMember({ role: "staff", category: "PM" }), true); // captain with staff access
   assert.equal(isClubMember({ role: "staff", category: "Staff" }), false); // manager, coach
   assert.equal(isClubMember({ role: "admin", category: "Staff" }), false);
+});
+
+test("a Play-only club: members see only Play, the committee and staff see everything", () => {
+  const on = { play_only: true };
+  const off = { play_only: false };
+  const m = (role: string, o: { full_app?: boolean; play_guest?: boolean } = {}) => ({ role, ...o });
+  assert.equal(playOnly(on, m("member")), true);
+  assert.equal(playOnly(on, m("member", { full_app: true })), false, "the secretary ticked 'Sees the whole app'");
+  for (const role of ["staff", "admin"]) assert.equal(playOnly(on, m(role)), false, role);
+  // Switch off: every member has the whole app, as before.
+  assert.equal(playOnly(off, m("member")), false);
+  assert.equal(playOnly({}, m("member")), false);
+  // A visiting guest is Play only whatever the club chose, and no tick changes that.
+  assert.equal(playOnly(off, m("member", { play_guest: true })), true);
+  assert.equal(playOnly(on, m("member", { play_guest: true, full_app: true })), true);
+  assert.equal(playOnly(on, null), false);
 });

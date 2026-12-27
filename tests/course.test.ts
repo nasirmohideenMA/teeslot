@@ -585,3 +585,12 @@ test("today's flag sits halfway between the middle and the front or back dot; no
   const noFront = { ...hole, green: { middle: mid, back: hole.green.back } } as typeof hole;
   assert.equal(flagPoint(noFront, "front"), null);
 });
+
+test("typical bag scales with handicap", async () => {
+  const { typicalBag } = await import("../src/lib/course");
+  const seven = (h: number | null) => typicalBag(h).find((c) => c.name === "7 iron")!.yards;
+  assert.equal(seven(0), 168);
+  assert.equal(seven(28), 126);
+  assert.ok(seven(10) > seven(20));
+  assert.equal(seven(null), 150);
+});

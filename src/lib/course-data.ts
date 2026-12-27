@@ -1,6 +1,6 @@
 import "server-only";
 import { db } from "./db";
-import { FRESH_MINUTES, parseBag, type BagClub, type HeightGrid, type HoleMap, type Unit } from "./course";
+import { FRESH_MINUTES, parseBag, typicalBag, type BagClub, type HeightGrid, type HoleMap, type Unit } from "./course";
 import { clubStats, type ShotStat } from "./shots";
 
 /** Every mapped hole of the club, in order. */
@@ -55,9 +55,10 @@ export async function livePositions(clubId: string): Promise<LivePosition[]> {
 }
 
 /** The player's bag (the standard bag until they change it). */
-export async function memberBag(memberId: string): Promise<BagClub[]> {
+/** The player's bag, or (never set) a typical bag for their handicap: members and guests alike (Nasir, 21 Dec 2026). */
+export async function memberBag(memberId: string, handicap: number | null = null): Promise<BagClub[]> {
   const [r] = await db()`select bag from members where id = ${memberId}`;
-  return parseBag(r?.bag);
+  return r?.bag ? parseBag(r.bag) : typicalBag(handicap);
 }
 
 /** Ground heights over the club's course, if known. */

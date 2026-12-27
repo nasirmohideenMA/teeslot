@@ -164,6 +164,29 @@ export function distanceToHole(h: HoleMap, p: LatLng): number {
   return best;
 }
 
+/** How far off the line of the hole being played a player can be and still be measured from where they stand. */
+export const IN_PLAY_METRES = 150;
+
+/**
+ * Has the player reached the hole they are playing, for measuring from where they stand? Yes on its tee, or anywhere
+ * level with the tee or past it within IN_PLAY_METRES of the line of play (a neighbouring fairway counts). Not while
+ * still walking to the tee from the last green: the hole is then shown from its tee, like a yardage book.
+ */
+export function reachedHole(h: HoleMap, p: LatLng): boolean {
+  const g = greenMiddle(h);
+  const tee = h.tees[0];
+  if (!g || !tee) return false;
+  if (h.tees.some((t) => haversine(t, p) <= ON_TEE_METRES)) return true;
+  if (distanceToHole(h, p) > IN_PLAY_METRES) return false;
+  // Level with the tee or past it, looking down the first leg of the hole (to the dogleg corner, or the green).
+  const corners = h.hazards.filter((z) => z.type === "dogleg").sort((a, b) => haversine(b, g) - haversine(a, g));
+  const to = corners[0] ?? g;
+  const k = Math.cos(rad(tee.lat));
+  const x = (q: LatLng) => (q.lng - tee.lng) * k;
+  const y = (q: LatLng) => q.lat - tee.lat;
+  return x(p) * x(to) + y(p) * y(to) >= 0;
+}
+
 /**
  * Everything the hole screen shows. Measured from the player when they are on or near this hole; otherwise (no GPS,
  * away from the course, or over on another hole looking ahead) from the first tee, so the line of play always runs
@@ -174,8 +197,8 @@ export function holeDistances(
   player: LatLng | null,
   allHoles: HoleMap[] = [h],
   /**
-   * During a round: whether this is the hole being played. Only that hole measures from the player (even from a
-   * neighbouring fairway); every other hole, and every hole when no round is going (false), from its tee.
+   * Whether this is the hole the player is on (see lib/hole-tracker). Only that hole measures from the player, even
+   * from a neighbouring fairway, once they have reached its tee; every other hole from its tee.
    * Left out: from the player when they stand near this hole.
    */
   inPlay?: boolean,
@@ -183,7 +206,7 @@ export function holeDistances(
   const far =
     !player ||
     distanceToCourse(allHoles, player) > OFF_COURSE_METRES ||
-    (inPlay === undefined ? distanceToHole(h, player) > NEAR_HOLE_METRES : !inPlay);
+    (inPlay === undefined ? distanceToHole(h, player) > NEAR_HOLE_METRES : !inPlay || !reachedHole(h, player));
   const origin = far ? (h.tees[0] ?? null) : player;
   const d = (q: LatLng | null) => (origin && q ? haversine(origin, q) : null);
   const edges = origin ? greenEdges(h, origin) : null;
@@ -400,6 +423,16 @@ export type BagClub = { name: string; yards: number; inBag: boolean; fav: boolea
 export function defaultBag(sevenIron = DEFAULT_SEVEN_IRON): BagClub[] {
   const k = (Number.isFinite(sevenIron) && sevenIron >= 60 && sevenIron <= 250 ? sevenIron : DEFAULT_SEVEN_IRON) / 150;
   return CLUB_LIST.map((c) => ({ name: c.name, yards: Math.round(c.yards * k), inBag: !!c.std, fav: false }));
+}
+
+/**
+ * A typical bag for a handicap, for guests who haven't set their own: a 7 iron of about 168 yd for scratch,
+ * 1.5 yd shorter per stroke (about 145 yd at 15, 126 yd at 28), the rest scaled from it.
+ */
+export function typicalBag(handicap: number | null): BagClub[] {
+  if (handicap == null || !Number.isFinite(handicap)) return defaultBag();
+  const h = Math.min(54, Math.max(-5, handicap));
+  return defaultBag(Math.round(Math.min(175, Math.max(110, 168 - 1.5 * h))));
 }
 
 export const bagCount = (bag: BagClub[]) => bag.filter((c) => c.inBag).length;

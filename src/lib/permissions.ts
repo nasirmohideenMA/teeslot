@@ -56,5 +56,19 @@ export function landingLabel(path: string): string {
   );
 }
 
+/**
+ * Does this person see only Play? Guests from other clubs always do. Ordinary members do once the club has chosen
+ * "Play only", unless the secretary has given them the whole app. The committee and staff (any staff or secretary
+ * role) always see everything.
+ */
+export function playOnly(
+  club: { play_only?: boolean | null },
+  m: { role: string; play_guest?: boolean | null; full_app?: boolean | null } | null | undefined,
+): boolean {
+  if (!m) return false;
+  if (m.play_guest) return true;
+  return !!club.play_only && m.role === "member" && !m.full_app;
+}
+
 /** Plays at the club (and pays dues): ordinary members, and committee members who hold staff access. Not employees. */
 export const isClubMember = (m: { role: string; category: string }) => m.role === "member" || m.category.toLowerCase() !== "staff";

@@ -6,7 +6,7 @@ import { normalizeRules, type Block, type Rules } from "./rules";
 import { normalizeBilling, type BillingSettings } from "./billing";
 import { readSession } from "./session";
 import { clubNow } from "./time";
-import { can, type Permission } from "./permissions";
+import { can, playOnly, type Permission } from "./permissions";
 
 export type Club = {
   id: string;
@@ -25,6 +25,7 @@ export type Club = {
   flag?: "front" | "middle" | "back" | null; // the day's flag position, set by the desk
   flag_on?: string | null; // the day (YYYY-MM-DD) that flag is for
   sheltered_holes?: number[]; // holes sheltered by trees: less wind felt there (secretary marks them)
+  play_only?: boolean; // ordinary members see only Play; the committee and staff see the whole app
 };
 
 export type Member = {
@@ -50,6 +51,8 @@ export type Member = {
   play_guest?: boolean;
   /** A guest's own club handicap, typed by them. */
   own_handicap?: number | null;
+  /** An ordinary member the secretary has given the whole app, at a club whose members see only Play. */
+  full_app?: boolean;
 };
 
 export type Player = {
@@ -105,13 +108,15 @@ export const currentMember = cache(async (slug: string) => {
 });
 
 /**
- * Signed-in member of this club, or send them to sign in. Guests from other clubs only ever reach Play:
- * pages and actions they may use pass { guests: true }; everything else sends them to Play.
+ * Signed-in member of this club, or send them to sign in. Some people only ever reach Play (see playOnly): guests
+ * from other clubs, and ordinary members of a club that shows its members only Play. Pages and actions they may
+ * use pass { guests: true } (guests and members) or { play: true } (members, not guests); everything else sends
+ * them to Play.
  */
-export async function requireMember(slug: string, roles?: Member["role"][], opts?: { guests?: boolean }) {
+export async function requireMember(slug: string, roles?: Member["role"][], opts?: { guests?: boolean; play?: boolean }) {
   const { club, member } = await currentMember(slug);
   if (!member) redirect(`/${slug}/login`);
-  if (member.play_guest && !opts?.guests) redirect(`/${slug}/play`);
+  if (member.play_guest ? !opts?.guests : !opts?.guests && !opts?.play && playOnly(club, member)) redirect(`/${slug}/play`);
   if (roles && !roles.includes(member.role)) redirect(`/${slug}`);
   return { club, member, now: clubNow(club.timezone) };
 }
